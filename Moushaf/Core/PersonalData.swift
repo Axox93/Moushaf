@@ -1,0 +1,107 @@
+import SwiftData
+import Foundation
+
+enum PersonalSchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version { .init(1,0,0) }
+    static var models: [any PersistentModel.Type] { [Annotation.self, Bookmark.self, ReadingDay.self, BookmarkCollection.self] }
+    @Model final class Annotation {
+        var id: UUID = UUID()
+        var startID: String = ""
+        var endID: String = ""
+        var page: Int = 1
+        var note: String = ""
+        var category: Int = 0
+        var opacity: Double = 0.3
+        var corrected: Bool = false
+        var review: Bool = false
+        var created: Date = Date()
+        var modified: Date = Date()
+        init(startID: String, endID: String, page: Int, note: String, category: Int, review: Bool) {
+            self.startID=startID; self.endID=endID; self.page=page; self.note=note; self.category=category; self.review=review
+        }
+    }
+    @Model final class Bookmark {
+        var id: UUID = UUID()
+        var page: Int = 1
+        var wordID: String? = nil
+        var collectionID: UUID? = nil
+        var created: Date = Date()
+        init(page: Int, wordID: String? = nil, collectionID: UUID? = nil) { self.page=page; self.wordID=wordID; self.collectionID=collectionID }
+    }
+    @Model final class BookmarkCollection {
+        var id: UUID = UUID()
+        var name: String = ""
+        var color: Int = 0
+        init(name: String, color: Int) { self.name=name; self.color=color }
+    }
+    @Model final class ReadingDay {
+        var id: UUID = UUID()
+        var date: Date = Date()
+        var consulted: [Int] = []
+        var validated: [Int] = []
+        var activeSeconds: Double = 0
+        init(date: Date) { self.date=date }
+    }
+}
+typealias Annotation = PersonalSchemaV1.Annotation
+typealias Bookmark = PersonalSchemaV1.Bookmark
+typealias ReadingDay = PersonalSchemaV1.ReadingDay
+typealias BookmarkCollection = PersonalSchemaV1.BookmarkCollection
+enum PersonalMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [PersonalSchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
+struct PersonalArchive: Codable {
+    var version: Int = 1
+    var annotations: [Note]
+    var bookmarks: [Mark]
+    var collections: [Collection]
+    var days: [Day]
+    struct Note: Codable { let id: UUID; let startID: String; let endID: String; let page: Int; let note: String; let category: Int; let opacity: Double; let corrected: Bool; let review: Bool; let created: Date; let modified: Date }
+    struct Mark: Codable { let id: UUID; let page: Int; let wordID: String?; let collectionID: UUID?; let created: Date }
+    struct Collection: Codable { let id: UUID; let name: String; let color: Int }
+    struct Day: Codable { let id: UUID; let date: Date; let consulted: [Int]; let validated: [Int]; let activeSeconds: Double }
+    @MainActor static func export(from context: ModelContext) throws -> Data {
+        let archive = PersonalArchive(
+            annotations: try context.fetch(FetchDescriptor<Annotation>()).map { .init(id:$0.id,startID:$0.startID,endID:$0.endID,page:$0.page,note:$0.note,category:$0.category,opacity:$0.opacity,corrected:$0.corrected,review:$0.review,created:$0.created,modified:$0.modified) },
+            bookmarks: try context.fetch(FetchDescriptor<Bookmark>()).map { .init(id:$0.id,page:$0.page,wordID:$0.wordID,collectionID:$0.collectionID,created:$0.created) },
+            collections: try context.fetch(FetchDescriptor<BookmarkCollection>()).map { .init(id:$0.id,name:$0.name,color:$0.color) },
+            days: try context.fetch(FetchDescriptor<ReadingDay>()).map { .init(id:$0.id,date:$0.date,consulted:$0.consulted,validated:$0.validated,activeSeconds:$0.activeSeconds) })
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+        return try encoder.encode(archive)
+    }
+    /// Validate everything before mutation. Existing IDs win, making import idempotent.
+    @MainActor static func restore(_ data: Data, into context: ModelContext) throws {
+        let archive = try JSONDecoder().decode(Self.self,from:data)
+        guard archive.version == 1, archive.annotations.count < 100_000,
+              archive.annotations.allSatisfy({ (1...604).contains($0.page) && (0...6).contains($0.category) && (0...1).contains($0.opacity) }),
+              archive.bookmarks.allSatisfy({ (1...604).contains($0.page) }),
+              archive.days.allSatisfy({ $0.activeSeconds >= 0 && ($0.consulted + $0.validated).allSatisfy { (1...604).contains($0) } }) else { throw CocoaError(.fileReadCorruptFile) }
+        var noteIDs = Set(try context.fetch(FetchDescriptor<Annotation>()).map(\.id))
+        var markIDs = Set(try context.fetch(FetchDescriptor<Bookmark>()).map(\.id))
+        var collectionIDs = Set(try context.fetch(FetchDescriptor<BookmarkCollection>()).map(\.id))
+        var dayIDs = Set(try context.fetch(FetchDescriptor<ReadingDay>()).map(\.id))
+        do {
+            for n in archive.annotations where noteIDs.insert(n.id).inserted {
+                let value=Annotation(startID:n.startID,endID:n.endID,page:n.page,note:n.note,category:n.category,review:n.review)
+                value.id=n.id; value.opacity=n.opacity; value.corrected=n.corrected; value.created=n.created; value.modified=n.modified; context.insert(value)
+            }
+            for n in archive.bookmarks where markIDs.insert(n.id).inserted {
+                let value=Bookmark(page:n.page,wordID:n.wordID,collectionID:n.collectionID); value.id=n.id; value.created=n.created; context.insert(value)
+            }
+            for n in archive.collections where collectionIDs.insert(n.id).inserted {
+                let value=BookmarkCollection(name:n.name,color:n.color);value.id=n.id;context.insert(value)
+            }
+            for n in archive.days where dayIDs.insert(n.id).inserted {
+                let value=ReadingDay(date:n.date);value.id=n.id;value.consulted=n.consulted;value.validated=n.validated;value.activeSeconds=n.activeSeconds;context.insert(value)
+            }
+            try context.save()
+        } catch { context.rollback(); throw error }
+    }
+}
+
+/// Integration seam only. Hifdh scheduling and learning behavior belong to V2.
+protocol FutureLearningConsumer {
+    func consumeSelection(startWordID: String, endWordID: String, page: Int) async
+}

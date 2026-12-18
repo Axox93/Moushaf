@@ -1,0 +1,45 @@
+{
+  "release": {
+    "version": null,
+    "updatedOn": "27 May 2025"
+  },
+  "downloadMode": "sign_in",
+  "resource": {
+    "id": 95,
+    "toParam": "french-wbw-translation",
+    "status": "stable",
+    "name": "French wbw translation",
+    "type": "translation",
+    "scriptFamily": null,
+    "language": "French",
+    "granularity": "Word by word",
+    "summary": "French translation, word by word. JSON and SQLite files.",
+    "info": null,
+    "supersededBy": null
+  },
+  "files": [
+    {
+      "id": 163,
+      "name": "json",
+      "filename": "french-wbw-translation.json.zip",
+      "format": "json",
+      "formatLabel": "JSON",
+      "byteSize": 591016,
+      "md5": "29349d71945d9d0c3876ca438bcc878b"
+    },
+    {
+      "id": 164,
+      "name": "sqlite",
+      "filename": "french-wbw-translation.db.zip",
+      "format": "sqlite",
+      "formatLabel": "SQLite",
+      "byteSize": 1102563,
+      "md5": "b526dfe50a2b55ea8ee22f27cef7447f"
+    }
+  ],
+  "licence": null,
+  "attribution": {
+    "line": null,
+    "qul": "Quranic Universal Library: https://qul.tarteel.ai/resources/translation/french-wbw-translation?tab=licence"
+  }
+}

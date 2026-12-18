@@ -1,0 +1,45 @@
+{
+  "release": {
+    "version": null,
+    "updatedOn": "28 May 2025"
+  },
+  "downloadMode": "sign_in",
+  "resource": {
+    "id": 47,
+    "toParam": "v4-glyphs-with-tajweed-word-by-word",
+    "status": "stable",
+    "name": "V4 Glyphs(With Tajweed) - Word by word",
+    "type": "quran-script",
+    "scriptFamily": "Madani",
+    "language": null,
+    "granularity": "Word by word",
+    "summary": "Quran text as glyph codes for page fonts, word by word. JSON and SQLite files.",
+    "info": null,
+    "supersededBy": null
+  },
+  "files": [
+    {
+      "id": 75,
+      "name": "json",
+      "filename": "qpc-v4.json.zip",
+      "format": "json",
+      "formatLabel": "JSON",
+      "byteSize": 1133859,
+      "md5": "3bdc078ed9f0da7c4ecf28a40cd3ff30"
+    },
+    {
+      "id": 76,
+      "name": "sqlite",
+      "filename": "qpc-v4.db.zip",
+      "format": "sqlite",
+      "formatLabel": "SQLite",
+      "byteSize": 1197952,
+      "md5": "d4bc3c8042f8f27f307d9fbbe3ade350"
+    }
+  ],
+  "licence": null,
+  "attribution": {
+    "line": null,
+    "qul": "Quranic Universal Library: https://qul.tarteel.ai/resources/quran-script/v4-glyphs-with-tajweed-word-by-word?tab=licence"
+  }
+}

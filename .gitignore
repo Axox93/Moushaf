@@ -1,0 +1,12 @@
+.DS_Store
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcresult/
+.venv/
+__pycache__/
+*.pyc
+# Ressources non redistribuables : import local uniquement
+Moushaf/Resources/Corpus/*
+!Moushaf/Resources/Corpus/README.md

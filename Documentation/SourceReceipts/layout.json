@@ -1,0 +1,63 @@
+{
+  "release": {
+    "version": null,
+    "updatedOn": "26 May 2025"
+  },
+  "downloadMode": "sign_in",
+  "resource": {
+    "id": 19,
+    "toParam": "kfgqpc-v4-layout-1441h-print",
+    "status": "stable",
+    "name": "KFGQPC V4 layout (1441H print)\t",
+    "type": "mushaf-layout",
+    "scriptFamily": "Madani",
+    "language": null,
+    "granularity": "Page by Page",
+    "summary": "Mushaf layout with 604 pages and 15 lines on each page. SQLite and DOCX files.",
+    "info": "<p>KFGQPC V4 layout, printed in 1441H by the King Fahad Glorious Quran Printing Complex. This layout features 604 pages with 15 lines per page. This layout is rendered using V4 Tajweed fonts, these fonts are glyph based, where each glyph represent one word on the page.&nbsp;</p>\n<p>V4 Tajweed fonts are currently disabled, we're proofreading them and will published them as soon as the proofreading is fininsed.&nbsp;</p>",
+    "supersededBy": null
+  },
+  "files": [
+    {
+      "id": 27,
+      "name": "sqlite",
+      "filename": "qpc-v4-tajweed-15-lines.db.zip",
+      "format": "sqlite",
+      "formatLabel": "SQLite",
+      "byteSize": 99376,
+      "md5": "da3bc6a4c5a207aa2a6d1ba59027cd52"
+    },
+    {
+      "id": 601,
+      "name": "docx",
+      "filename": "pages.zip",
+      "format": "docx",
+      "formatLabel": "Word document",
+      "byteSize": 3736374,
+      "md5": "676a4766d664da7d25a0b14350453bf5"
+    }
+  ],
+  "licence": {
+    "name": "CC BY 4.0",
+    "title": "Creative Commons Attribution 4.0 International",
+    "shortName": "CC BY 4.0",
+    "summary": "Free to use, change and share, including commercially.",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "allowed": "<ul><li>Personal and commercial use</li><li>Changing and building on the resource</li><li>Sharing and redistributing it</li></ul>",
+    "askFirst": null,
+    "prohibited": null,
+    "terms": "<ul><li>Link to the resource's licence page somewhere in your app, for example on a credits page</li><li>Report any issues you find to QUL, https://github.com/TarteelAI/quranic-universal-library/issues</li></ul>",
+    "notes": "<p>The licence covers the layout data compiled by QUL: which page, line and position every word sits on. The Mushaf itself (page design, calligraphy and page scans) belongs to the King Fahd Glorious Quran Printing Complex, and we found no open licence for the scans. The Quran script and font you need to render the layout have their own licences, shown on their resource pages.</p>",
+    "copyrightHolders": "<ul><li>Tarteel, Inc. and QUL contributors</li></ul>",
+    "credits": [],
+    "specialThanks": [],
+    "contact": {
+      "label": "https://github.com/TarteelAI/quranic-universal-library/issues",
+      "href": "https://github.com/TarteelAI/quranic-universal-library/issues"
+    }
+  },
+  "attribution": {
+    "line": null,
+    "qul": "Quranic Universal Library: https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence"
+  }
+}

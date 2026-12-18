@@ -1,0 +1,76 @@
+{
+  "release": {
+    "version": null,
+    "updatedOn": "6 January 2026"
+  },
+  "downloadMode": "sign_in",
+  "resource": {
+    "id": 240,
+    "toParam": "qpc-v4-tajweed-font",
+    "status": "stable",
+    "name": "QPC V4 Tajweed Font",
+    "type": "font",
+    "scriptFamily": "Madani",
+    "language": null,
+    "granularity": "Page by Page",
+    "summary": "Glyph font with one file for each mushaf page. TTF, WOFF and WOFF2 files.",
+    "info": null,
+    "supersededBy": null
+  },
+  "files": [
+    {
+      "id": 607,
+      "name": "ttf",
+      "filename": "ttf.zip",
+      "format": "font",
+      "formatLabel": "Font file",
+      "byteSize": 68739219,
+      "md5": "4b5625697163bcd79c8002783d1fd269"
+    },
+    {
+      "id": 608,
+      "name": "woff",
+      "filename": "woff.zip",
+      "format": "font",
+      "formatLabel": "Font file",
+      "byteSize": 68538681,
+      "md5": "0032a6c1a167d6df9a63c087bf8a0683"
+    },
+    {
+      "id": 609,
+      "name": "woff2",
+      "filename": "woff2.zip",
+      "format": "font",
+      "formatLabel": "Font file",
+      "byteSize": 50952476,
+      "md5": "ee3652f8c4cbaedb8885330a3f0078f0"
+    }
+  ],
+  "licence": {
+    "name": "Non-commercial",
+    "title": "Sadaqa-e-Jaria (non-commercial)",
+    "shortName": "Non-commercial",
+    "summary": "Released by Ayman Siddiqui as Sadaqa-e-Jaria. Free to use in free apps, sites and projects, including bundling it with your app and republishing it. Commercial use needs written permission from Ayman Siddiqui.",
+    "url": null,
+    "allowed": "<ul><li>Use in free, non-commercial apps, sites and projects</li><li>Bundling it with your app</li><li>Republishing it</li></ul>",
+    "askFirst": "<ul><li>Commercial use: written permission from Ayman Siddiqui, https://zoopernet.com/</li></ul>",
+    "prohibited": null,
+    "terms": null,
+    "notes": "<p>The Mushaf fonts are developed by and are a property of the <a href=\"https://qurancomplex.gov.sa/\">King Fahad Glorious Quran Printing Complex</a>, based in Madinah, Saudi Arabia. The tajweed colours are based on the Tajweed Quran (Easy Quran) Mushaf by <a href=\"https://easyquran.com/ar/\">Dar Al-Maarifah</a>, developed by Dr. Eng. Taha Subhi, Damascus, Syria.</p><p>The tajweed colour font features of the King Fahad Glorious Quran Printing Complex V4 Mushaf fonts were invented and developed by Ayman Siddiqui and co-developed by the team: Rania, Amena, Naveed Ahmed, Mohammed Zahid, Tooba and Anza, for Sadaqa-e-Jaria (non-commercial) purposes only.</p>",
+    "copyrightHolders": "<ul><li>Ayman Siddiqui</li></ul>",
+    "credits": [
+      "<ul><li>King Fahad Glorious Quran Printing Complex, for the Mushaf fonts</li><li>Dar Al-Maarifah and Dr. Eng. Taha Subhi, for the tajweed colours of the Tajweed Quran (Easy Quran) Mushaf</li><li><a href=\"https://zoopernet.com\">Ayman Siddiqui</a>, who developed the Uthmanic Mushaf V4 Tajweed fonts</li></ul>"
+    ],
+    "specialThanks": [
+      "<ul><li>Rania, Amena, Naveed Ahmed, Mohammed Zahid, Tooba and Anza, who co-developed the tajweed colour font features</li></ul>"
+    ],
+    "contact": {
+      "label": "https://zoopernet.com/",
+      "href": "https://zoopernet.com/"
+    }
+  },
+  "attribution": {
+    "line": null,
+    "qul": "Quranic Universal Library: https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence"
+  }
+}

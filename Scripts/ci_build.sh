@@ -4,19 +4,19 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 
 if [[ "${1:-test}" == "test" ]]; then
-  xcrun simctl list devices available -j > build/devices.json
+  xcodebuild -project Moushaf.xcodeproj -scheme Moushaf -showdestinations \
+    > build/destinations.log 2>&1
   simulator_id=$(python3 - <<'PY'
-import json
-with open('build/devices.json') as f:
-    devices=json.load(f)['devices']
-for runtime in sorted(devices,reverse=True):
-    if '.iOS-' not in runtime:
-        continue
-    for device in devices[runtime]:
-        if device.get('isAvailable') and device['name'].startswith('iPhone'):
-            print(device['udid'])
+import re
+with open('build/destinations.log') as f:
+    destinations=f.read().split('Ineligible destinations')[0]
+for line in destinations.splitlines():
+    if re.search(r'platform:\s*iOS Simulator',line) and re.search(r'name:\s*iPhone',line):
+        match=re.search(r'id:\s*([0-9A-Fa-f-]{36})',line)
+        if match:
+            print(match[1])
             raise SystemExit(0)
-raise SystemExit('No available iPhone simulator')
+raise SystemExit('No iPhone simulator supported by the active Xcode; see destinations.log')
 PY
 )
   xcrun simctl boot "$simulator_id" || true

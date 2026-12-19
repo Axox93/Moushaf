@@ -23,11 +23,15 @@ struct ArchiveDocument:FileDocument {
     var body:some View {
         NavigationStack { Form {
             Section("Apparence") {
+                Text("Lecture active : texte Unicode Tanzil avec Amiri Quran. La taille du texte se règle dans le lecteur. Les options ci-dessous concernent le moteur QPC optionnel.").font(.caption).foregroundStyle(.secondary)
                 Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
+                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Text("Pour préserver le contraste des couleurs QPC, la page reste claire dans les thèmes Nuit et OLED jusqu’à validation d’une palette sombre sur iPhone.").font(.caption).foregroundStyle(.secondary)
                 Toggle("Tajweed en couleur",isOn:$tajweed)
+                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Toggle("Afficher mes annotations",isOn:$annotations)
                 Picker("Moteur",selection:$renderMode) { ForEach(RenderMode.allCases,id:\.rawValue) { Text($0.rawValue).tag($0.rawValue) } }
+                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Text("Le rendu vectoriel reprend les contours COLR/CPAL de la police QPC officielle. Le mode Core Text permet de vérifier ses couleurs natives sur appareil. Le mode monochrome utilise toujours les contours vectoriels.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Médaillons") { Text("Médaillons QPC originaux conservés. Le remplacement décoratif attend la validation de l’isolation des marqueurs et de leurs largeurs.").foregroundStyle(.secondary) }
@@ -37,10 +41,15 @@ struct ArchiveDocument:FileDocument {
                 Text("Stockage local SwiftData versionné. iCloud n’est pas activé dans cette version ; aucun compte n’est nécessaire.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Sources et licences") {
+                NavigationLink("Lire les notices incluses") { OfflineNoticesView() }
+                Link("Coran : Tanzil, version 1.1 · texte conservé",destination:URL(string:"https://tanzil.net")!)
+                Link("Amiri Quran · SIL Open Font License 1.1",destination:URL(string:"https://github.com/aliftype/amiri")!)
+                Link("Tafsirs français : Kutub · conditions de partage",destination:URL(string:"https://kutub.io/fr/legal/terms")!)
+                Text("Les traductions françaises des tafsirs proviennent du pipeline IA de Kutub et peuvent contenir des erreurs. Les pages françaises absentes sont signalées ; aucun commentaire n’est généré par Moushaf.").font(.caption)
                 Link("Police QPC V4 Tajweed · usage non commercial",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
                 Link("Disposition Médine 1441H · CC BY 4.0",destination:URL(string:"https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence")!)
                 Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajweed : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Redistribution commerciale soumise à autorisation écrite.").font(.caption)
-                Text("Prototype de développement : cinq pages de contrôle. Les licences du jeu de glyphes et de la traduction française restent à confirmer avant diffusion. Consultez SOURCES.md.").font(.caption).foregroundStyle(.secondary)
+                Text("Copie personnelle : Coran Unicode complet et bibliothèque de tafsirs locale. Le jeu QPC V4 reste distinct ; ses ressources ne sont pas incluses dans ce paquet tant que leurs conditions d’utilisation ne sont pas clarifiées.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Réglages")
             .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Moushaf-sauvegarde") { result in if case .failure(let error)=result { message=error.localizedDescription } }
@@ -49,5 +58,20 @@ struct ArchiveDocument:FileDocument {
             }
             .alert("Mes données",isPresented:Binding(get:{message != nil},set:{if !$0 {message=nil}})) { Button("Fermer") {} } message:{Text(message ?? "")}
         }
+    }
+}
+
+@MainActor struct OfflineNoticesView:View {
+    @State private var notices:[OfflineNotice]=[]
+    @State private var error:String?
+    var body:some View {
+        List {
+            ForEach(notices) { notice in
+                Section(notice.id) { Text(notice.text).font(.footnote).textSelection(.enabled);if let url=URL(string:notice.url) { Link("Voir la source officielle",destination:url) } }
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle("Sources et licences")
+        .task { do { notices=try await OfflineLibrary.shared.notices() } catch { self.error=error.localizedDescription } }
     }
 }

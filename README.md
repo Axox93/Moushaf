@@ -1,17 +1,7 @@
-# Moushaf — iPhone natif
+# Moushaf — code du lecteur iPhone
 
-Prototype Swift / SwiftUI iOS 17+, architecture et moteur de lecture Core Text / Core Graphics, annotations SwiftData, signets et audio local AVFoundation.
+Swift / SwiftUI, iOS 17+. Version 0.3.0 : lecture QPC en pages, navigation Sourates / Juz et hizb / Favoris, trois positions de reprise persistantes, et index de navigation vers le commentaire du verset sélectionné.
 
-## Compilation GitHub Actions
+Ce dépôt public et ses artefacts contiennent **uniquement le code**. Les deux dossiers de ressources personnels ne sont pas publiés. Le binaire de CI doit recevoir les ressources locales avant utilisation ; il ne s’agit pas de l’IPA personnel final. Les tests exigeant les corpus sont explicitement ignorés dans ce build, tandis que les tests de l’historique, de géométrie de page, de sauvegarde et de résolution de l’index s’exécutent.
 
-Le workflow **iOS build and tests** compile sur macOS, exécute les tests XCTest sur un simulateur iPhone et construit une application iPhone non signée. Les rapports `.xcresult`, journaux, application simulateur et `.ipa` non signé sont joints à la compilation. L’IPA nécessite votre propre signature Apple avant installation ; ce n’est pas une distribution TestFlight ou App Store.
-
-## Ressources absentes du dépôt public
-
-Le corpus, les fichiers QPC et leurs contours, les images de contrôle, les traductions, récitations et documents originaux fournis par l’utilisateur ne sont pas publiés. Leurs conditions de redistribution doivent être confirmées. La CI publique n’en télécharge aucun. L’application compilée affiche donc explicitement l’état « corpus absent » dans le lecteur.
-
-Cinq tests corpus/rendu sont **ignorés explicitement** quand la base est absente, pas déclarés réussis. Les quatre tests indépendants (page invalide, persistance, archivage invalide et chemins audio) restent exécutés. Importer localement les ressources autorisées selon [le guide](Documentation/IMPORT.md) réactive les tests dépendants des données.
-
-Ouvrir `Moushaf.xcodeproj`, schéma **Moushaf**. Pour un iPhone physique, configurer votre équipe de signature dans Xcode. Le projet se régénère avec `python3 Scripts/generate_project.py`.
-
-Le développement reste partiel ; ce dépôt n’est pas une V1 achevée. Hifdh est réservé à la V2. Voir [les sources et licences](Documentation/SOURCES.md) et [l’état des validations initiales](Documentation/TESTS.md). Les résultats de la CI associée au commit font foi pour la compilation publiée ; les contrôles historiques sous Windows ne constituent pas une compilation iOS.
+Le corpus personnel reste assemblé localement à partir des 604 aperçus et fontes QPC, de Tanzil et des ouvrages As-Sa’di / Al-Qurtubi. Aucun accès protégé n’est contourné. Le programme Hifdh reste réservé à la version 2. Une signature Apple est nécessaire pour installer l’IPA iPhone.

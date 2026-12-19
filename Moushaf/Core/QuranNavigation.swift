@@ -1,0 +1,68 @@
+import Foundation
+import Observation
+
+struct NavigationChapter:Decodable,Identifiable,Sendable {
+    let id:Int
+    let name:String
+    let frenchName:String
+    let arabicName:String
+    let verseCount:Int
+    let startPage:Int
+}
+struct ReadingDivision:Decodable,Identifiable,Sendable {
+    let number:Int
+    let chapter:Int
+    let verse:Int
+    let page:Int
+    var id:Int { number }
+}
+struct QuranNavigation:Decodable,Sendable {
+    let chapters:[NavigationChapter]
+    let juzs:[ReadingDivision]
+    let hizbs:[ReadingDivision]
+    static func bundled()throws->QuranNavigation {
+        guard let url=Bundle.main.url(forResource:"navigation",withExtension:"json",subdirectory:"Library") else { throw CorpusError.missing }
+        return try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
+    }
+    func chapter(_ id:Int)->NavigationChapter? { chapters.first {$0.id==id} }
+    func divisions(chapter:Int,verse:Int)->(juz:Int,hizb:Int) {
+        let juz=juzs.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.number ?? 1
+        let hizb=hizbs.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.number ?? 1
+        return (juz,hizb)
+    }
+}
+
+struct ReadingPosition:Codable,Identifiable,Equatable,Sendable {
+    let id:UUID
+    let chapter:Int
+    let verse:Int
+    let page:Int
+    let updatedAt:Date
+    var reference:String { "\(chapter):\(verse)" }
+}
+
+/// One position per reading session; paging within a session updates its card.
+@MainActor @Observable final class ReadingHistoryStore {
+    static let shared=ReadingHistoryStore()
+    private let defaults:UserDefaults
+    private let key="recentReadingPositions.v1"
+    private(set) var positions:[ReadingPosition]=[]
+    init(defaults:UserDefaults = .standard) {
+        self.defaults=defaults
+        if let data=defaults.data(forKey:key),let saved=try? JSONDecoder().decode([ReadingPosition].self,from:data) {
+            positions=Array(saved.filter { (1...114).contains($0.chapter) && $0.verse>0 && (1...604).contains($0.page) }.prefix(3))
+        }
+        if positions.isEmpty,defaults.bool(forKey:"hasRead") {
+            let saved=defaults.string(forKey:"lastWord") ?? defaults.string(forKey:"unicodeLastReference") ?? ""
+            let parts=saved.split(separator:":").compactMap { Int($0) }
+            if parts.count>=2 { record(chapter:parts[0],verse:parts[1],page:defaults.integer(forKey:"lastPage"),session:UUID()) }
+        }
+    }
+    func record(chapter:Int,verse:Int,page:Int,session:UUID,date:Date=Date()) {
+        guard (1...114).contains(chapter),verse>0,(1...604).contains(page) else { return }
+        positions.removeAll { $0.id==session || ($0.chapter==chapter && $0.verse==verse && $0.page==page) }
+        positions.insert(.init(id:session,chapter:chapter,verse:verse,page:page,updatedAt:date),at:0)
+        positions=Array(positions.prefix(3))
+        if let data=try? JSONEncoder().encode(positions) { defaults.set(data,forKey:key) }
+    }
+}

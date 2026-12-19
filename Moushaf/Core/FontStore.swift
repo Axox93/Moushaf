@@ -1,6 +1,7 @@
 import Foundation
 import CoreText
 import UIKit
+import zlib
 
 struct PathCommand: Decodable {
     let op: String
@@ -53,8 +54,21 @@ struct PageVectors: Decodable {
     private let limit = 5
     func vectors(_ page: Int) throws -> PageVectors {
         if let value = cache[page] { touch(page); return value }
-        guard let url = Bundle.main.url(forResource: "p\(page)-vectors",withExtension: "json",subdirectory: "Corpus") else { throw CorpusError.pageMissing(page) }
-        let value = try JSONDecoder().decode(PageVectors.self,from: Data(contentsOf:url))
+        let data:Data
+        if let url=Bundle.main.url(forResource:"p\(page)-vectors",withExtension:"json.zlib",subdirectory:"Corpus") {
+            let packed=try Data(contentsOf:url)
+            guard packed.count>4 else { throw CorpusError.database("Contours QPC incomplets") }
+            let expected=packed.prefix(4).enumerated().reduce(0) { $0 | (Int($1.element) << ($1.offset*8)) }
+            guard expected>0,expected<40_000_000 else { throw CorpusError.database("Taille des contours QPC invalide") }
+            var output=Data(count:expected);var actual=uLongf(expected)
+            let compressed=packed.dropFirst(4)
+            let status=output.withUnsafeMutableBytes { destination in compressed.withUnsafeBytes { source in
+                uncompress(destination.bindMemory(to:Bytef.self).baseAddress,&actual,source.bindMemory(to:Bytef.self).baseAddress,uLong(compressed.count))
+            } }
+            guard status==Z_OK,actual==uLongf(expected) else { throw CorpusError.database("Contours QPC illisibles") };data=output
+        } else if let url=Bundle.main.url(forResource:"p\(page)-vectors",withExtension:"json",subdirectory:"Corpus") { data=try Data(contentsOf:url) }
+        else { throw CorpusError.pageMissing(page) }
+        let value = try JSONDecoder().decode(PageVectors.self,from:data)
         cache[page] = value; touch(page)
         while recent.count > limit { cache.removeValue(forKey:recent.removeFirst()) }
         return value

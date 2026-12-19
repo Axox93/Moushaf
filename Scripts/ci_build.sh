@@ -21,6 +21,7 @@ PY
 )
   xcrun simctl boot "$simulator_id" || true
   xcrun simctl bootstatus "$simulator_id" -b
+  printf '%s' "$simulator_id" > build/simulator-id.txt
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
     -destination "platform=iOS Simulator,id=$simulator_id" \
     -derivedDataPath build/SimulatorDerivedData \
@@ -29,6 +30,24 @@ PY
   ditto -c -k --sequesterRsrc --keepParent \
     build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app \
     build/Moushaf-Simulator.zip
+  xcrun simctl install "$simulator_id" build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app
+  xcrun simctl launch "$simulator_id" org.moushaf.ios
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Accueil.png
+  if [[ -f Moushaf/Resources/Corpus/corpus.sqlite && -f Moushaf/Resources/Library/library.sqlite ]]; then
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-reader
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Coran.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-tafsir
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Tafsir.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi.png
+  fi
 elif [[ "$1" == "device" ]]; then
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
     -configuration Release -destination 'generic/platform=iOS' \

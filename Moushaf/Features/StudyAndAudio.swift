@@ -1,23 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-@MainActor struct TafsirLibrary:View {
-    var verse:String? = nil
-    var body:some View {
-        NavigationStack { List {
-            if let verse { Section { Text("Verset \(verse)").font(.headline);Text("Le passage exact n’est pas disponible localement. Les liens ouvrent les fiches officielles des ouvrages.").foregroundStyle(.secondary) } }
-            Section("Bibliothèque française · Kutub") {
-                Link(destination:URL(string:"https://kutub.io/fr/book/42")!) { Label("Consulter l’ouvrage As-Sa’di sur Kutub",systemImage:"books.vertical") }
-                Link(destination:URL(string:"https://kutub.io/fr/book/7798")!) { Label("Consulter l’ouvrage At-Tabari sur Kutub",systemImage:"books.vertical") }
-            }
-            Section("Sources") {
-                Text("Aucun commentaire n’est reproduit. L’import du texte, les favoris de passages et la synthèse vocale attendent la confirmation des droits, des auteurs et du statut de traduction française.").font(.callout)
-                Link("Conditions Kutub",destination:URL(string:"https://kutub.io/fr/legal/terms")!)
-            }
-        }.navigationTitle("Tafsirs") }
-    }
-}
-
 @MainActor struct MiniPlayer:View {
     @State private var audio=AudioPlayer.shared
     var body:some View {

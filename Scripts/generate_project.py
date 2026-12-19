@@ -16,13 +16,15 @@ for path in sources+tests:
     obj('build:'+path,'PBXBuildFile',f'fileRef = {uid(path)};')
 obj('Corpus','PBXFileReference','lastKnownFileType = folder; path = Moushaf/Resources/Corpus; sourceTree = "<group>";')
 obj('build:Corpus','PBXBuildFile',f'fileRef = {uid("Corpus")};')
+obj('Library','PBXFileReference','lastKnownFileType = folder; path = Moushaf/Resources/Library; sourceTree = "<group>";')
+obj('build:Library','PBXBuildFile',f'fileRef = {uid("Library")};')
 obj('AppProduct','PBXFileReference','explicitFileType = wrapper.application; path = Moushaf.app; sourceTree = BUILT_PRODUCTS_DIR;')
 obj('TestProduct','PBXFileReference','explicitFileType = wrapper.cfbundle; path = MoushafTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
 obj('Products','PBXGroup',f'children = {ids(["AppProduct","TestProduct"])}; name = Products; sourceTree = "<group>";')
-obj('Root','PBXGroup',f'children = {ids(sources+tests+["Corpus","Products"])}; sourceTree = "<group>";')
+obj('Root','PBXGroup',f'children = {ids(sources+tests+["Corpus","Library","Products"])}; sourceTree = "<group>";')
 for name,files in [('AppSources',sources),('TestSources',tests)]:
     obj(name,'PBXSourcesBuildPhase',f'buildActionMask = 2147483647; files = {ids(["build:"+f for f in files])}; runOnlyForDeploymentPostprocessing = 0;')
-obj('Resources','PBXResourcesBuildPhase',f'buildActionMask = 2147483647; files = {ids(["build:Corpus"])}; runOnlyForDeploymentPostprocessing = 0;')
+obj('Resources','PBXResourcesBuildPhase',f'buildActionMask = 2147483647; files = {ids(["build:Corpus","build:Library"])}; runOnlyForDeploymentPostprocessing = 0;')
 for name in ['AppFrameworks','TestFrameworks']:
     obj(name,'PBXFrameworksBuildPhase','buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
 obj('TestProxy','PBXContainerItemProxy',f'containerPortal = {uid("Project")}; proxyType = 1; remoteGlobalIDString = {uid("App")}; remoteInfo = Moushaf;')
@@ -30,7 +32,7 @@ obj('TestDependency','PBXTargetDependency',f'target = {uid("App")}; targetProxy 
 obj('App','PBXNativeTarget',f'buildConfigurationList = {uid("AppConfigurations")}; buildPhases = {ids(["AppSources","AppFrameworks","Resources"])}; buildRules = (); dependencies = (); name = Moushaf; productName = Moushaf; productReference = {uid("AppProduct")}; productType = "com.apple.product-type.application";')
 obj('Tests','PBXNativeTarget',f'buildConfigurationList = {uid("TestsConfigurations")}; buildPhases = {ids(["TestSources","TestFrameworks"])}; buildRules = (); dependencies = {ids(["TestDependency"])}; name = MoushafTests; productName = MoushafTests; productReference = {uid("TestProduct")}; productType = "com.apple.product-type.bundle.unit-test";')
 common={'IPHONEOS_DEPLOYMENT_TARGET':'17.0','SDKROOT':'iphoneos','SWIFT_VERSION':'5.0','CLANG_ENABLE_MODULES':'YES','CLANG_ENABLE_OBJC_ARC':'YES','SWIFT_STRICT_CONCURRENCY':'targeted','ENABLE_USER_SCRIPT_SANDBOXING':'YES'}
-app={'PRODUCT_BUNDLE_IDENTIFIER':'org.moushaf.ios','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','INFOPLIST_FILE':'Moushaf/Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','CODE_SIGN_STYLE':'Automatic','MARKETING_VERSION':'0.1.0','CURRENT_PROJECT_VERSION':'1','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'YES'}
+app={'PRODUCT_BUNDLE_IDENTIFIER':'org.moushaf.ios','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','INFOPLIST_FILE':'Moushaf/Info.plist','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','CODE_SIGN_STYLE':'Automatic','MARKETING_VERSION':'0.3.0','CURRENT_PROJECT_VERSION':'3','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SWIFT_EMIT_LOC_STRINGS':'YES'}
 test={'PRODUCT_BUNDLE_IDENTIFIER':'org.moushaf.ios.tests','PRODUCT_NAME':'$(TARGET_NAME)','TARGETED_DEVICE_FAMILY':'1','GENERATE_INFOPLIST_FILE':'YES','TEST_HOST':'$(BUILT_PRODUCTS_DIR)/Moushaf.app/Moushaf','BUNDLE_LOADER':'$(TEST_HOST)','CODE_SIGN_STYLE':'Automatic','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks @loader_path/Frameworks'}
 for scope,settings in [('Project',common),('App',app),('Tests',test)]:
     for mode in ['Debug','Release']:

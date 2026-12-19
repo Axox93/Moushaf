@@ -99,6 +99,14 @@ actor CorpusRepository {
             return pages
         }
     }
+    func pageForReference(chapter:Int,verse:Int)throws->Int {
+        guard (1...114).contains(chapter),verse>0 else { throw CorpusError.missing }
+        return try read { db in
+            var result:Int?
+            try query(db,"SELECT page FROM words WHERE chapter=\(chapter) AND verse=\(verse) ORDER BY position LIMIT 1") { result=Int(sqlite3_column_int($0,0)) }
+            guard let result else { throw CorpusError.missing };return result
+        }
+    }
     func page(_ number: Int) throws -> QuranPage {
         guard (1...604).contains(number) else { throw CorpusError.pageMissing(number) }
         return try read { db in

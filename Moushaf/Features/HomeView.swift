@@ -53,8 +53,8 @@ import SwiftData
                         SunsetMosque()
                         VStack(alignment:.leading,spacing:10) {
                             Text(hasRead ? "Dernière lecture" : "Bienvenue dans Moushaf").font(.headline)
-                            Text(hasRead ? "Page \(lastPage)" : "Le Coran, au quotidien").font(.title.bold())
-                            Text(hasRead ? "Retrouvez votre lecture" : "Découvrir la page 520").font(.subheadline)
+                            Text(hasRead ? "Repère \(lastPage)" : "Le Coran, au quotidien").font(.title.bold())
+                            Text(hasRead ? "Retrouvez votre lecture" : "Lire le Coran hors connexion").font(.subheadline)
                             Button { open(hasRead ? lastPage : 520) } label: { Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"arrow.right").font(.headline).padding(.horizontal,18).padding(.vertical,10).background(Palette.ivory,in:Capsule()).foregroundStyle(Palette.burgundy) }.padding(.top,8)
                         }.foregroundStyle(Palette.ivory).padding(22).frame(maxWidth:270,alignment:.leading)
                     }.frame(height:230).clipShape(RoundedRectangle(cornerRadius:22))
@@ -63,7 +63,7 @@ import SwiftData
                             ZStack { Circle().stroke(Palette.burgundy.opacity(0.1),lineWidth:7);Circle().trim(from:0,to:min(1,Double(validated)/Double(max(goal,1)))).stroke(Palette.burgundy,style:StrokeStyle(lineWidth:7,lineCap:.round)).rotationEffect(.degrees(-90));Text("\(Int(min(1,Double(validated)/Double(max(goal,1)))*100)) %").font(.caption.bold()) }.frame(width:62,height:62)
                             VStack(alignment:.leading,spacing:4) { Text("Objectif du jour").font(.headline);Text("\(validated) pages validées sur \(goal)").font(.subheadline) }
                             Spacer();Image(systemName:"chevron.right")
-                        }.foregroundStyle(Palette.burgundy).padding().background(.background,in:RoundedRectangle(cornerRadius:20))
+                        }.foregroundStyle(Palette.burgundy).padding().background(Color.white,in:RoundedRectangle(cornerRadius:20))
                     }
                     HStack {
                         NavigationLink { TafsirLibrary() } label: { tile("Tafsirs","books.vertical",.pink) }

@@ -11,6 +11,24 @@ struct WordHighlight {
     let category:Int
     let opacity:Double
 }
+enum MushafPageGeometry {
+    static func fittedSize(viewport:CGSize,opening:Bool)->CGSize {
+        let width=max(1,viewport.width)
+        return CGSize(width:width,height:min(max(1,viewport.height-16),width*(opening ? 1.10 : 1.55)))
+    }
+}
+
+@MainActor final class MushafScrollView:UIScrollView {
+    weak var canvas:MushafCanvas?
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard zoomScale<=1.001,let canvas,bounds.width>0,bounds.height>0 else { return }
+        let size=MushafPageGeometry.fittedSize(viewport:bounds.size,opening:(canvas.page?.id ?? 3)<=2)
+        if canvas.bounds.size != size { canvas.bounds=CGRect(origin:.zero,size:size);canvas.setNeedsDisplay() }
+        canvas.center=CGPoint(x:bounds.width/2,y:bounds.height/2)
+        if contentSize != bounds.size { contentSize=bounds.size }
+    }
+}
 @MainActor final class WordAccessibilityElement:UIAccessibilityElement {
     var activate:(()->Void)?
     override func accessibilityActivate()->Bool { activate?();return activate != nil }
@@ -22,6 +40,7 @@ struct WordHighlight {
     var vectors: PageVectors?
     var bismillahWords: [QuranWord] = []
     var bismillahVectors: PageVectors?
+    var headings:[Int:String]=[:]
     var selectedID: String?
     var annotations: [String:WordHighlight] = [:]
     var monochrome = false
@@ -33,6 +52,7 @@ struct WordHighlight {
     override init(frame: CGRect) {
         super.init(frame:frame)
         backgroundColor = .clear
+        contentMode = .redraw
         let tap = UITapGestureRecognizer(target:self,action:#selector(tapped(_:)))
         let hold = UILongPressGestureRecognizer(target:self,action:#selector(held(_:)))
         hold.minimumPressDuration = 0.5
@@ -66,7 +86,8 @@ struct WordHighlight {
         // A shared font size for the page, preserving inter-line size consistency.
         let maxAdvance = page.lines.map { line in line.words.reduce(CGFloat.zero) { total,word in total + word.glyph.unicodeScalars.reduce(CGFloat.zero) { $0 + (vectors.glyphs[String($1.value)]?.advance ?? 0) } } }.max() ?? 1
         let metrics=inkMetrics(page.words,vectors:vectors)
-        let scale = min(width/max(maxAdvance,1),height/max(metrics.top-metrics.bottom,1)*0.90)
+        let maximumGaps=CGFloat(page.lines.map { max(0,$0.words.count-1) }.max() ?? 0)
+        let scale = min(max(1,width-maximumGaps*3)/max(maxAdvance,1),height/max(metrics.top-metrics.bottom,1)*0.90)
         for line in page.lines {
             let y = CGFloat(line.number-1)*height
             if line.kind == "surah_name" {
@@ -97,7 +118,7 @@ struct WordHighlight {
         guard !words.isEmpty else { return }
         let advances = words.map { word in word.glyph.unicodeScalars.reduce(CGFloat.zero) { $0 + (vectors.glyphs[String($1.value)]?.advance ?? 0) } * scale }
         let total = advances.reduce(0,+)
-        let gap = centered ? 3 : max(0,(width-total)/CGFloat(max(words.count-1,1)))
+        let gap = centered ? min(3,max(0,(width-total)/CGFloat(max(words.count-1,1)))) : max(0,(width-total)/CGFloat(max(words.count-1,1)))
         var x = margin+width-(centered ? max(0,(width-total-gap*CGFloat(words.count-1))/2) : 0)
         let baseline = y + height*0.5 + (metrics.top+metrics.bottom)*scale*0.5
         for (index,word) in words.enumerated() {
@@ -153,11 +174,20 @@ struct WordHighlight {
     }
     private func drawHeading(_ chapter:Int,in rect:CGRect,context:CGContext) {
         let frame=UIBezierPath(roundedRect:rect,cornerRadius:5)
-        UIColor(red:0.48,green:0.36,blue:0.20,alpha:1).setStroke();frame.lineWidth=0.8;frame.stroke()
+        UIColor.black.withAlphaComponent(0.70).setStroke();frame.lineWidth=0.65;frame.stroke()
         UIBezierPath(roundedRect:rect.insetBy(dx:3,dy:3),cornerRadius:3).stroke()
         // Original vector frame. No screenshot or religious text transcribed from references.
-        let text=ChapterNames.name(chapter)
-        let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:16,weight:.medium),.foregroundColor:UIColor.black]
+        for x in [rect.minX+14,rect.maxX-14] {
+            let center=CGPoint(x:x,y:rect.midY)
+            for petal in 0..<8 {
+                let angle=CGFloat(petal)*CGFloat.pi/4
+                UIBezierPath(ovalIn:CGRect(x:center.x+cos(angle)*5-2,y:center.y+sin(angle)*5-2,width:4,height:4)).stroke()
+            }
+            UIBezierPath(ovalIn:CGRect(x:center.x-10,y:center.y-10,width:20,height:20)).stroke()
+        }
+        let text=headings[chapter].map { "سورة "+$0 } ?? ChapterNames.name(chapter)
+        let font=UIFont(name:"AmiriQuran-Regular",size:min(25,rect.height*0.75)) ?? UIFont.systemFont(ofSize:16,weight:.medium)
+        let attrs:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:UIColor.black]
         let size=(text as NSString).size(withAttributes:attrs)
         (text as NSString).draw(at:CGPoint(x:rect.midX-size.width/2,y:rect.midY-size.height/2),withAttributes:attrs)
     }
@@ -168,6 +198,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let vectors: PageVectors
     let bismillah: [QuranWord]
     let bismillahVectors: PageVectors?
+    let headings:[Int:String]
     let selectedID: String?
     let annotations: [String:WordHighlight]
     let monochrome: Bool
@@ -177,31 +208,33 @@ struct ZoomableMushaf: UIViewRepresentable {
     let onPage: (Int) -> Void
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context:Context) -> UIScrollView {
-        let scroll=UIScrollView();scroll.minimumZoomScale=1;scroll.maximumZoomScale=4;scroll.delegate=context.coordinator
+        let scroll=MushafScrollView();scroll.minimumZoomScale=1;scroll.maximumZoomScale=4;scroll.delegate=context.coordinator
+        scroll.contentInsetAdjustmentBehavior = .never;scroll.showsVerticalScrollIndicator=false;scroll.showsHorizontalScrollIndicator=false;scroll.bounces=false
         let canvas=MushafCanvas(frame:CGRect(x:0,y:0,width:390,height:650))
-        scroll.addSubview(canvas);context.coordinator.canvas=canvas
+        scroll.addSubview(canvas);scroll.canvas=canvas;context.coordinator.canvas=canvas
         let double=UITapGestureRecognizer(target:context.coordinator,action:#selector(Coordinator.doubleTap(_:)));double.numberOfTapsRequired=2
         canvas.addGestureRecognizer(double)
         for recognizer in canvas.gestureRecognizers ?? [] where recognizer !== double && recognizer is UITapGestureRecognizer { recognizer.require(toFail:double) }
+        for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer { scroll.panGestureRecognizer.require(toFail:recognizer) }
         return scroll
     }
     func updateUIView(_ scroll:UIScrollView,context:Context) {
         guard let canvas=context.coordinator.canvas else { return }
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
+        canvas.headings=headings
         canvas.selectedID=selectedID;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
         canvas.setNeedsDisplay()
-        DispatchQueue.main.async {
-            if scroll.zoomScale == 1 {
-                let width=max(scroll.bounds.width,1)
-                let size=CGSize(width:width,height:max(scroll.bounds.height,width*1.52))
-                if canvas.frame.size != size { canvas.frame=CGRect(origin:.zero,size:size);scroll.contentSize=size;canvas.setNeedsDisplay() }
-            }
-        }
+        scroll.setNeedsLayout()
     }
     @MainActor final class Coordinator:NSObject,UIScrollViewDelegate {
         weak var canvas:MushafCanvas?
         func viewForZooming(in scrollView:UIScrollView) -> UIView? { canvas }
+        func scrollViewDidZoom(_ scrollView:UIScrollView) {
+            guard let canvas else { return }
+            canvas.center=CGPoint(x:max(scrollView.contentSize.width,scrollView.bounds.width)/2,y:max(scrollView.contentSize.height,scrollView.bounds.height)/2)
+            for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer { recognizer.isEnabled=scrollView.zoomScale<=1.01 }
+        }
         @objc func doubleTap(_ recognizer:UITapGestureRecognizer) {
             guard let canvas,let scroll=canvas.superview as? UIScrollView else { return }
             let point=recognizer.location(in:canvas)

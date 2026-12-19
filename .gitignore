@@ -10,3 +10,6 @@ __pycache__/
 # Ressources non redistribuables : import local uniquement
 Moushaf/Resources/Corpus/*
 !Moushaf/Resources/Corpus/README.md
+
+Moushaf/Resources/Library/*
+!Moushaf/Resources/Library/README.md

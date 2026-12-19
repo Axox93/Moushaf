@@ -3,7 +3,7 @@
 No sign-in bypass. Optional licensed Unicode/French enrichment joins stable word IDs.
 Run --help. FontTools version is pinned in requirements.txt.
 """
-import json, re, sqlite3, hashlib, shutil, sys, argparse, urllib.request, os, html as html_module
+import json, re, sqlite3, hashlib, shutil, sys, argparse, urllib.request, os, html as html_module,zlib,struct
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from fontTools.ttLib import TTFont
@@ -23,6 +23,7 @@ parser.add_argument('--location-column',default='location')
 parser.add_argument('--glyph-column',default='text')
 parser.add_argument('--kind-column',default='char_type_name',help='Explicit word/end discriminator; adapt to inspected schema, never infer from glyph code')
 parser.add_argument('--accept-source-update',action='store_true',help='Accept an intentional font or normalized page change against the shipped manifest')
+parser.add_argument('--compress-vectors',action='store_true',help='Store exact outlines as length-prefixed zlib JSON')
 args=parser.parse_args()
 lock_path=ROOT/'Moushaf/Resources/Corpus/manifest.json'
 lock=json.loads(lock_path.read_text()) if lock_path.exists() else {}
@@ -108,7 +109,9 @@ for page in pages:
             pen=PathPen(gs);gs[name].draw(pen);painted=[{'color':[0,0,0,1],'ops':pen.ops}]
         layers[str(cp)]={'advance':f['hmtx'][name][0],'layers':painted}
     vector={'unitsPerEm':f['head'].unitsPerEm,'ascent':f['hhea'].ascent,'descent':f['hhea'].descent,'glyphs':layers}
-    (RES/f'p{page}-vectors.json').write_text(json.dumps(vector,separators=(',',':')),encoding='utf-8')
+    vector_data=json.dumps(vector,separators=(',',':')).encode('utf-8')
+    if args.compress_vectors:(RES/f'p{page}-vectors.json.zlib').write_bytes(struct.pack('<I',len(vector_data))+zlib.compress(vector_data,9))
+    else:(RES/f'p{page}-vectors.json').write_bytes(vector_data)
     shutil.copyfile(args.input/f'p{page}.ttf',RES/f'p{page}.ttf')
     sections=re.split(r'<div class="line-container" data-line="(\d+)">',html)
     count=0
@@ -132,6 +135,7 @@ for page in pages:
     semantic_hash=hashlib.sha256(json.dumps(normalized,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
     if semantic_hashes.get(page) and semantic_hash!=semantic_hashes[page] and not args.accept_source_update:raise ValueError(f'Normalized layout/glyphs changed on page {page}. Review before --accept-source-update.')
     manifest['pages'].append({'page':page,'words':count,'fontPostScript':f['name'].getDebugName(6),'colrVersion':f['COLR'].version,'semanticSha256':semantic_hash})
+    if page%20==0 or page==pages[-1]:print(f'Imported QPC page {page}: {count} words/end markers',flush=True)
     for typ,path,url in [('font',RES/f'p{page}.ttf',f'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p{page}.ttf'),('public-preview',args.input/f'page{page}.html',f'https://qul.tarteel.ai/mushaf_layouts/19?page_number={page}')]:
         manifest['sources'].append({'type':typ,'page':page,'url':url,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
 if args.enrichment:

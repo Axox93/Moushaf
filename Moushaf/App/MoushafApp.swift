@@ -26,19 +26,38 @@ enum Palette {
     static let categoryNames=["Erreur","Hésitation","Révision","Maîtrise","Remarque","Mémorisation","Méditation"]
 }
 
-struct PageDestination:Identifiable { let id:Int }
+struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
 @MainActor struct RootView:View {
     @State private var tab=0
     @State private var destination:PageDestination?
+    @State private var previewBook:OfflineBook?
+    @State private var openingError:String?
     var body:some View {
         TabView(selection:$tab) {
             HomeView(open:open).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
-            LibraryView(open:open).tabItem { Label("Coran",systemImage:"book") }.tag(1)
+            LibraryView(open:open,openReference:openReference).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             AudioView().tabItem { Label("Audio",systemImage:"headphones") }.tag(2)
             BookmarksView(open:open).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
             SettingsView().tabItem { Label("Réglages",systemImage:"gearshape") }.tag(4)
         }
-        .fullScreenCover(item:$destination) { ReaderView(initialPage:$0.id) }
+        .fullScreenCover(item:$destination) { destination in
+            ReaderView(initialPage:destination.id,initialReference:destination.reference)
+        }
+        .sheet(item:$previewBook) { book in NavigationStack { TafsirPageView(book:book) } }
+        .task {
+            if CommandLine.arguments.contains("--uitest-reader") { open(520) }
+            if CommandLine.arguments.contains("--uitest-fatiha") { open(1) }
+            if CommandLine.arguments.contains("--uitest-library") { tab=1 }
+            if CommandLine.arguments.contains("--uitest-tafsir") { previewBook=try? await OfflineLibrary.shared.books().first }
+            if CommandLine.arguments.contains("--uitest-qurtubi") { previewBook=try? await OfflineLibrary.shared.books().first { $0.id==20855 } }
+        }
+        .alert("Ouverture du Coran",isPresented:Binding(get:{openingError != nil},set:{if !$0 { openingError=nil }})) { Button("Fermer") {} } message:{ Text(openingError ?? "") }
     }
     private func open(_ page:Int) { destination=PageDestination(id:page) }
+    private func openReference(_ chapter:Int,_ verse:Int) {
+        Task {
+            do { let page=try await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse);destination=PageDestination(id:page,reference:"\(chapter):\(verse)") }
+            catch { openingError=error.localizedDescription }
+        }
+    }
 }

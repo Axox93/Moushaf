@@ -7,4 +7,5 @@
 <key>UIBackgroundModes</key><array><string>audio</string></array>
 <key>UIFileSharingEnabled</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+<key>UIAppFonts</key><array><string>Library/AmiriQuran.ttf</string></array>
 </dict></plist>

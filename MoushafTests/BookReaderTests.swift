@@ -4,7 +4,7 @@ import SQLite3
 @testable import Moushaf
 
 @MainActor final class ReadingHistoryTests:XCTestCase {
-    func testSessionUpdatesAndThreePlacesSurviveRelaunch()throws {
+    func testSessionUpdatesAndTwentyPlacesSurviveRelaunch()throws {
         let suite="moushaf-history-test-\(UUID())"
         let defaults=try XCTUnwrap(UserDefaults(suiteName:suite))
         defer { defaults.removePersistentDomain(forName:suite) }
@@ -18,12 +18,17 @@ import SQLite3
         store.record(chapter:2,verse:1,page:2,session:UUID())
         store.record(chapter:50,verse:36,page:520,session:UUID())
         store.record(chapter:51,verse:1,page:520,session:UUID())
-        XCTAssertEqual(store.positions.map(\.reference),["51:1","50:36","2:1"])
+        XCTAssertEqual(store.positions.map(\.reference),["51:1","50:36","2:1","1:4"])
         XCTAssertEqual(ReadingHistoryStore(defaults:defaults).positions,store.positions)
         store.record(chapter:50,verse:36,page:520,session:UUID())
-        XCTAssertEqual(store.positions.map(\.reference),["50:36","51:1","2:1"])
+        XCTAssertEqual(store.positions.map(\.reference),["50:36","51:1","2:1","1:4"])
         store.record(chapter:0,verse:1,page:0,session:UUID())
-        XCTAssertEqual(store.positions.count,3)
+        XCTAssertEqual(store.positions.count,4)
+        for verse in 1...25 { store.record(chapter:2,verse:verse,page:3,session:UUID()) }
+        XCTAssertEqual(store.positions.count,20)
+        let removed=try XCTUnwrap(store.positions.first?.id)
+        store.remove(removed)
+        XCTAssertFalse(ReadingHistoryStore(defaults:defaults).positions.contains {$0.id==removed})
     }
     func testBookPageFitsPortraitAndLandscapeWithoutVerticalScrolling() {
         for viewport in [CGSize(width:320,height:480),CGSize(width:390,height:650),CGSize(width:600,height:280)] {

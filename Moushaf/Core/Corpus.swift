@@ -101,6 +101,15 @@ actor CorpusRepository {
             return pages
         }
     }
+    func learningWords() throws -> [LearningWord] {
+        try read { db in
+            var words:[LearningWord]=[]
+            try query(db,"SELECT id,page,line,chapter,verse,position FROM words WHERE kind='word' ORDER BY chapter,verse,position") { s in
+                words.append(.init(id:text(s,0)!,page:Int(sqlite3_column_int(s,1)),line:Int(sqlite3_column_int(s,2)),chapter:Int(sqlite3_column_int(s,3)),verse:Int(sqlite3_column_int(s,4)),position:Int(sqlite3_column_int(s,5))))
+            }
+            return words
+        }
+    }
     func pageForReference(chapter:Int,verse:Int)throws->Int {
         guard (1...114).contains(chapter),verse>0 else { throw CorpusError.missing }
         return try read { db in

@@ -14,7 +14,7 @@ struct WordHighlight {
 enum MushafPageGeometry {
     static func fittedSize(viewport:CGSize,opening:Bool)->CGSize {
         let width=max(1,viewport.width)
-        return CGSize(width:width,height:min(max(1,viewport.height-16),width*(opening ? 1.10 : 1.55)))
+        return CGSize(width:width,height:min(max(1,viewport.height-8),width*(opening ? 1.10 : 1.70)))
     }
 }
 
@@ -25,7 +25,7 @@ enum MushafPageGeometry {
         guard zoomScale<=1.001,let canvas,bounds.width>0,bounds.height>0 else { return }
         let size=MushafPageGeometry.fittedSize(viewport:bounds.size,opening:(canvas.page?.id ?? 3)<=2)
         if canvas.bounds.size != size { canvas.bounds=CGRect(origin:.zero,size:size);canvas.setNeedsDisplay() }
-        canvas.center=CGPoint(x:bounds.width/2,y:bounds.height/2)
+        canvas.center=CGPoint(x:bounds.width/2,y:(canvas.page?.id ?? 3)<=2 ? bounds.height/2 : size.height/2+4)
         if contentSize != bounds.size { contentSize=bounds.size }
     }
 }
@@ -42,6 +42,8 @@ enum MushafPageGeometry {
     var bismillahVectors: PageVectors?
     var headings:[Int:String]=[:]
     var selectedID: String?
+    var trackingID:String?
+    var maskedIDs:Set<String>=[]
     var annotations: [String:WordHighlight] = [:]
     var monochrome = false
     var mode: RenderMode = .vector
@@ -56,6 +58,7 @@ enum MushafPageGeometry {
         let tap = UITapGestureRecognizer(target:self,action:#selector(tapped(_:)))
         let hold = UILongPressGestureRecognizer(target:self,action:#selector(held(_:)))
         hold.minimumPressDuration = 0.5
+        tap.require(toFail:hold)
         addGestureRecognizer(tap); addGestureRecognizer(hold)
         for direction in [UISwipeGestureRecognizer.Direction.left,.right] {
             let swipe=UISwipeGestureRecognizer(target:self,action:#selector(swiped(_:)))
@@ -79,7 +82,7 @@ enum MushafPageGeometry {
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext(), let page, let vectors else { return }
         regions = []
-        let margin: CGFloat = 14
+        let margin: CGFloat = 8
         let width = bounds.width - margin*2
         let rows = max(page.lines.count,1)
         let height = bounds.height / CGFloat(rows)
@@ -87,7 +90,9 @@ enum MushafPageGeometry {
         let maxAdvance = page.lines.map { line in line.words.reduce(CGFloat.zero) { total,word in total+vectors.advances(for:word).reduce(0,+) } }.max() ?? 1
         let metrics=inkMetrics(page.words,vectors:vectors)
         let maximumGaps=CGFloat(page.lines.map { max(0,$0.words.count-1) }.max() ?? 0)
-        let scale = min(max(1,width-maximumGaps*3)/max(maxAdvance,1),height/max(metrics.top-metrics.bottom,1)*0.90)
+        // QPC advances already include natural side bearings. Reserve only a
+        // small font-relative gap, not 3 screen points for every possible gap.
+        let scale = min(width/max(maxAdvance+maximumGaps*vectors.unitsPerEm*0.025,1),height/max(metrics.top-metrics.bottom,1)*0.94)
         for line in page.lines {
             let y = CGFloat(line.number-1)*height
             if line.kind == "surah_name" {
@@ -150,6 +155,16 @@ enum MushafPageGeometry {
                     UIColor(red:1,green:0.72,blue:0.47,alpha:0.38).setFill()
                     UIBezierPath(roundedRect:hitRect.insetBy(dx:1,dy:3),cornerRadius:5).fill()
                 }
+                if trackingID == word.id {
+                    UIColor.systemBlue.withAlphaComponent(0.20).setFill()
+                    UIBezierPath(roundedRect:hitRect.insetBy(dx:0,dy:3),cornerRadius:5).fill()
+                }
+            }
+            if maskedIDs.contains(word.id),!word.isMarker {
+                UIColor.secondaryLabel.withAlphaComponent(0.22).setFill()
+                UIBezierPath(roundedRect:hitRect.insetBy(dx:2,dy:height*0.27),cornerRadius:5).fill()
+                x -= gap
+                continue
             }
             if mode == .native && !monochrome, let font = try? FontStore.shared.font(word.page,size:vectors.unitsPerEm*scale) {
                 let string = NSAttributedString(string:word.glyph,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font])
@@ -200,6 +215,8 @@ struct ZoomableMushaf: UIViewRepresentable {
     let bismillahVectors: PageVectors?
     let headings:[Int:String]
     let selectedID: String?
+    var trackingID:String?=nil
+    var maskedIDs:Set<String>=[]
     let annotations: [String:WordHighlight]
     let monochrome: Bool
     let mode: RenderMode
@@ -223,7 +240,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
         canvas.headings=headings
-        canvas.selectedID=selectedID;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
+        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
         canvas.setNeedsDisplay()
         scroll.setNeedsLayout()
     }

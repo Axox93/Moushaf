@@ -11,9 +11,10 @@ import SwiftData
     var error: String?
     var loading = false
     var navigation:QuranNavigation?
-    var title:String { navigation?.chapter(page?.words.first?.chapter ?? 1)?.name ?? page?.title ?? "Coran" }
+    var activeWord:QuranWord? { selected ?? page?.words.first }
+    var title:String { navigation?.chapter(activeWord?.chapter ?? 1)?.name ?? page?.title ?? "Coran" }
     var divisionLabel:String {
-        guard let word=page?.words.first,let parts=navigation?.divisions(chapter:word.chapter,verse:word.verse) else { return "" }
+        guard let word=activeWord,let parts=navigation?.divisions(chapter:word.chapter,verse:word.verse) else { return "" }
         return "Juz \(parts.juz) · Hizb \(parts.hizb)"
     }
     private var generation = UUID()

@@ -37,7 +37,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         TabView(selection:$tab) {
             HomeView(open:open).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
-            AudioView().tabItem { Label("Audio",systemImage:"headphones") }.tag(2)
+            ProgrammeView(open:open).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             BookmarksView(open:open).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
             SettingsView().tabItem { Label("Réglages",systemImage:"gearshape") }.tag(4)
         }

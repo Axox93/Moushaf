@@ -1,0 +1,169 @@
+import Foundation
+import Observation
+
+struct LearningWord:Codable,Hashable,Sendable {
+    let id:String;let page:Int;let line:Int;let chapter:Int;let verse:Int;let position:Int
+    var lineKey:String { "\(page):\(line)" }
+}
+struct LearningPassage:Codable,Hashable,Identifiable,Sendable {
+    let words:[LearningWord]
+    var id:String { "\(words.first?.id ?? "")-\(words.last?.id ?? "")" }
+    var pages:[Int] { Array(Set(words.map(\.page))).sorted() }
+    var lineCount:Int { Set(words.map(\.lineKey)).count }
+    var label:String { guard let first=words.first,let last=words.last else { return "Passage" };return "\(ChapterNames.name(first.chapter)) · \(first.chapter):\(first.verse) à \(last.chapter):\(last.verse)" }
+}
+enum LearningGrade:String,Codable,CaseIterable { case forgotten="Oublié",difficult="Difficile",correct="Correct",mastered="Maîtrisé" }
+enum LearningBlock:String,Codable,CaseIterable,Identifiable { case sabaq="Sabaq",sabqi="Sabqi",manzil="Manzil";var id:String { rawValue } }
+enum LearningDayType:String,Codable,CaseIterable,Identifiable {
+    case morning="Matin",mixed="Mixte",night="Nuit",rest="Repos",busy="Journée chargée"
+    var id:String { rawValue }
+    var defaultLines:Int { switch self { case .morning:3;case .mixed,.night:5;case .rest:10;case .busy:0 } }
+    var defaultReview:Int { switch self { case .morning,.mixed:15;case .night:20;case .rest:30;case .busy:15 } }
+}
+struct LearningConfiguration:Codable {
+    var startPage=1;var endPage=604;var dailyLines=3;var reviewMinutes=15
+    var dayType:LearningDayType = .morning
+    var weekdays:[Int]=[1,2,3,4,5,6,7]
+    var chapter:Int?=nil
+    var reciter="Al-Husary"
+    var repeats=3
+}
+struct LearningResult:Codable,Identifiable {
+    let id:UUID
+    let profileID:UUID
+    let passage:LearningPassage
+    let block:LearningBlock
+    var grade:LearningGrade
+    let completed:Date
+    var due:Date
+    var interval:Int
+    let activeSeconds:Double
+    let hints:[String]
+    let note:String
+}
+struct LearningDraft:Codable {
+    let id:UUID
+    let profileID:UUID
+    let passage:LearningPassage
+    let block:LearningBlock
+    var stage:Int=0
+    var page:Int
+    var hints:[String]=[]
+    var revealed:[String]=[]
+    var seconds:Double=0
+    var repetitions:Int=0
+}
+struct LearningPersonalError:Codable,Identifiable {
+    var id:UUID=UUID()
+    let profileID:UUID
+    let wordID:String
+    let page:Int
+    let category:String
+    var dates:[Date]
+    var corrections:[Date]=[]
+    var corrected=false
+}
+struct LearningArchive:Codable {
+    var version=1
+    var profileID=UUID()
+    var configuration:LearningConfiguration?=nil
+    var results:[LearningResult]=[]
+    var draft:LearningDraft?=nil
+    var errors:[LearningPersonalError]=[]
+    var dayOverrides:[String:LearningDayType]=[:]
+    var postponed:[String]=[]
+}
+struct LearningClock {
+    var now:()->Date=Date.init
+    var calendar:Calendar = .current
+    func day(_ date:Date)->Date { calendar.startOfDay(for:date) }
+    func adding(_ days:Int,to date:Date)->Date { calendar.date(byAdding:.day,value:days,to:day(date)) ?? day(date) }
+}
+enum LearningSchedule {
+    static func interval(grade:LearningGrade,previous:Int?)->Int {
+        switch grade {
+        case .forgotten:0
+        case .difficult:1
+        case .correct:3
+        case .mastered:previous.map { $0>=14 ? 30 : $0>=7 ? 14 : 7 } ?? 7
+        }
+    }
+    static func passage(from words:[LearningWord],after learned:Set<String>,lines:Int)->LearningPassage? {
+        guard lines>0,let first=words.firstIndex(where:{!learned.contains($0.id)}) else { return nil }
+        var picked:[LearningWord]=[];var lineKeys:Set<String>=[]
+        for word in words[first...] {
+            if !lineKeys.contains(word.lineKey),lineKeys.count>=lines { break }
+            lineKeys.insert(word.lineKey);picked.append(word)
+        }
+        return picked.isEmpty ? nil : .init(words:picked)
+    }
+}
+
+/// A separate, versioned local document leaves the existing SwiftData V1 store
+/// intact. Writes are atomic; unreadable data is retained and never reset.
+@MainActor @Observable final class LearningProgramStore {
+    static let shared=LearningProgramStore()
+    private(set) var archive=LearningArchive()
+    private(set) var words:[LearningWord]=[]
+    var error:String?
+    private let url:URL
+    let clock:LearningClock
+    init(url:URL?=nil,clock:LearningClock=LearningClock()) {
+        self.url=url ?? URL.applicationSupportDirectory.appending(path:"Tilawa/learning-v1.json")
+        self.clock=clock
+        if FileManager.default.fileExists(atPath:self.url.path) {
+            do { let decoded=try JSONDecoder().decode(LearningArchive.self,from:Data(contentsOf:self.url));guard decoded.version==1 else { throw CocoaError(.fileReadUnknown) };archive=decoded }
+            catch { self.error="Le programme enregistré est conservé mais illisible : \(error.localizedDescription)" }
+        }
+    }
+    func prepare() async { if words.isEmpty { do { words=try await CorpusRepository.shared.learningWords() } catch { self.error=error.localizedDescription } } }
+    private func persist() {
+        guard error==nil else { return }
+        do { try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true);let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];try encoder.encode(archive).write(to:url,options:.atomic) }
+        catch { self.error=error.localizedDescription }
+    }
+    func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist() }
+    var latest:[LearningResult] {
+        var seen:Set<String>=[]
+        return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
+    }
+    var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq }.flatMap { $0.passage.words.map(\.id) }) }
+    var uniqueLineCount:Int { Set(words.filter { learned.contains($0.id) }.map(\.lineKey)).count }
+    var activeSeconds:Double { archive.results.filter {$0.profileID==archive.profileID}.reduce(0) {$0+$1.activeSeconds} }
+    var todayType:LearningDayType { archive.dayOverrides[dayKey(clock.now())] ?? archive.configuration?.dayType ?? .morning }
+    func dayKey(_ date:Date)->String { let p=clock.calendar.dateComponents([.year,.month,.day],from:date);return "\(p.year ?? 0)-\(p.month ?? 0)-\(p.day ?? 0)" }
+    func setDay(_ date:Date,type:LearningDayType) { archive.dayOverrides[dayKey(date)]=type;persist() }
+    func today(_ block:LearningBlock)->LearningPassage? {
+        guard let config=archive.configuration,!archive.postponed.contains(dayKey(clock.now())+block.rawValue) else { return nil }
+        if let draft=archive.draft,draft.block==block { return draft.passage }
+        let date=clock.day(clock.now())
+        if archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && clock.day($0.completed)==date}) { return nil }
+        if block == .sabaq {
+            guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
+            let candidates=words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
+            return LearningSchedule.passage(from:candidates,after:learned,lines:config.dailyLines)
+        }
+        let recent=clock.adding(-7,to:date)
+        return latest.filter { $0.due<=date && (block == .sabqi ? $0.completed>=recent : $0.completed<recent) }.sorted { $0.due<$1.due }.first?.passage
+    }
+    func begin(_ block:LearningBlock,passage:LearningPassage) {
+        if archive.draft?.passage.id==passage.id,archive.draft?.block==block { return }
+        guard let page=passage.pages.first else { return }
+        archive.draft = .init(id:UUID(),profileID:archive.profileID,passage:passage,block:block,page:page);persist()
+    }
+    func update(_ draft:LearningDraft) { guard archive.draft?.id==draft.id else { return };archive.draft=draft;persist() }
+    func postpone(_ block:LearningBlock) { archive.postponed.append(dayKey(clock.now())+block.rawValue);persist() }
+    func complete(_ draft:LearningDraft,grade:LearningGrade,note:String,tomorrow:Bool) {
+        guard !archive.results.contains(where:{$0.id==draft.id}),archive.draft?.id==draft.id else { return }
+        let prior=latest.first { $0.passage.id==draft.passage.id }
+        let interval=tomorrow ? 1 : LearningSchedule.interval(grade:grade,previous:prior?.interval)
+        archive.results.append(.init(id:draft.id,profileID:draft.profileID,passage:draft.passage,block:draft.block,grade:grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:draft.seconds,hints:draft.hints,note:note))
+        archive.draft=nil;persist()
+    }
+    func confirmError(wordID:String,page:Int,category:String) {
+        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false }
+        else { archive.errors.append(.init(profileID:archive.profileID,wordID:wordID,page:page,category:category,dates:[clock.now()])) }
+        persist()
+    }
+    func correctError(_ id:UUID) { guard let i=archive.errors.firstIndex(where:{$0.id==id}) else { return };archive.errors[i].corrected=true;archive.errors[i].corrections.append(clock.now());persist() }
+}

@@ -22,6 +22,7 @@ struct ArchiveDocument:FileDocument {
     @State private var message:String?
     var body:some View {
         NavigationStack { Form {
+            Section { NavigationLink("Suivi vocal",systemImage:"mic") { VoiceSettingsView() };NavigationLink("Écoute et téléchargements",systemImage:"headphones") { AudioView() } }
             Section("Apparence") {
                 Text("Lecture du moushaf QPC V4 Tajweed en 604 pages. Le zoom conserve la disposition et les fins de lignes du livre.").font(.caption).foregroundStyle(.secondary)
                 Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
@@ -45,7 +46,7 @@ struct ArchiveDocument:FileDocument {
                 Link("Coran : Tanzil, version 1.1 · texte conservé",destination:URL(string:"https://tanzil.net")!)
                 Link("Amiri Quran · SIL Open Font License 1.1",destination:URL(string:"https://github.com/aliftype/amiri")!)
                 Link("Tafsirs français : Kutub · conditions de partage",destination:URL(string:"https://kutub.io/fr/legal/terms")!)
-                Text("Les traductions françaises des tafsirs proviennent du pipeline IA de Kutub et peuvent contenir des erreurs. Les pages françaises absentes sont signalées ; aucun commentaire n’est généré par Moushaf.").font(.caption)
+                Text("Les traductions françaises des tafsirs proviennent du pipeline IA de Kutub et peuvent contenir des erreurs. Les pages françaises absentes sont signalées ; aucun commentaire n’est généré par Tilawa.").font(.caption)
                 Link("Police QPC V4 Tajweed · usage non commercial",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
                 Link("Disposition Médine 1441H · CC BY 4.0",destination:URL(string:"https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence")!)
                 Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajweed : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Redistribution commerciale soumise à autorisation écrite.").font(.caption)

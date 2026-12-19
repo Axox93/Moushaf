@@ -47,12 +47,12 @@ import SwiftData
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    Label("Moushaf",systemImage:"sparkle").font(.title2.bold()).foregroundStyle(Palette.burgundy)
+                    Label("Tilawa",systemImage:"sparkle").font(.title2.bold()).foregroundStyle(Palette.burgundy)
                     Text("Salam").font(.largeTitle.bold()).foregroundStyle(Palette.burgundy)
                     ZStack(alignment:.leading) {
                         SunsetMosque()
                         VStack(alignment:.leading,spacing:10) {
-                            Text(hasRead ? "Dernière lecture" : "Bienvenue dans Moushaf").font(.headline)
+                            Text(hasRead ? "Dernière lecture" : "Bienvenue dans Tilawa").font(.headline)
                             Text(hasRead ? "Repère \(lastPage)" : "Le Coran, au quotidien").font(.title.bold())
                             Text(hasRead ? "Retrouvez votre lecture" : "Lire le Coran hors connexion").font(.subheadline)
                             Button { open(hasRead ? lastPage : 520) } label: { Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"arrow.right").font(.headline).padding(.horizontal,18).padding(.vertical,10).background(Palette.ivory,in:Capsule()).foregroundStyle(Palette.burgundy) }.padding(.top,8)

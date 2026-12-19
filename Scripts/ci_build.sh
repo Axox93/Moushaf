@@ -4,21 +4,8 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 
 if [[ "${1:-test}" == "test" ]]; then
-  xcodebuild -project Moushaf.xcodeproj -scheme Moushaf -showdestinations \
-    > build/destinations.log 2>&1
-  simulator_id=$(python3 - <<'PY'
-import re
-with open('build/destinations.log') as f:
-    destinations=f.read().split('Ineligible destinations')[0]
-for line in destinations.splitlines():
-    if re.search(r'platform:\s*iOS Simulator',line) and re.search(r'name:\s*iPhone',line):
-        match=re.search(r'id:\s*([0-9A-Fa-f-]{36})',line)
-        if match:
-            print(match[1])
-            raise SystemExit(0)
-raise SystemExit('No iPhone simulator supported by the active Xcode; see destinations.log')
-PY
-)
+  simulator_id=$(python3 Scripts/select_simulator.py)
+  export DEVELOPER_DIR="$(cat build/developer-dir.txt)"
   xcrun simctl boot "$simulator_id" || true
   xcrun simctl bootstatus "$simulator_id" -b
   printf '%s' "$simulator_id" > build/simulator-id.txt

@@ -10,6 +10,12 @@ import SwiftData
     @Query private var annotations:[Annotation]
     @Query private var bookmarks:[Bookmark]
     @State private var model=ReaderModel()
+    @State private var voice=RecitationController()
+    @State private var browsing=false
+    @State private var autoCenter=true
+    @State private var trackingID:String?
+    @AppStorage("voiceTracking.v1") private var voiceTracking=true
+    @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @State private var number=520
     @State private var menus=true
     @State private var annotate=false
@@ -35,16 +41,16 @@ import SwiftData
         VStack(spacing:0) {
             if menus {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName:"chevron.down").frame(width:44,height:44) }.accessibilityLabel("Fermer la lecture")
+                    Menu { Button("Parcourir") { browsing=true };Button("Fermer la lecture") { dismiss() } } label: { Image(systemName:"line.3.horizontal").frame(width:44,height:44) }.accessibilityLabel("Menu de lecture")
                     Spacer()
-                    VStack(spacing:4) { Text(model.title).font(.headline);Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) }
+                    Button { browsing=true } label:{ VStack(spacing:4) { HStack(spacing:5) { Text(model.title).font(.headline);Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12)
             }
             if model.loading { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,annotations:wordHighlights(page),monochrome:!tajweed,mode:RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,mode:RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -77,6 +83,8 @@ import SwiftData
                 }.padding(.horizontal,18).background(.background)
             }
             if menus {
+                if voiceTracking { VoiceControls(voice:voice) }
+                if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {
                     Button { navigate(1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Page suivante") .disabled(number>=604)
                     Button { pageInput=String(number);pagePicker=true } label:{ Text("\(number) / 604").monospacedDigit() }.accessibilityLabel("Choisir une page")
@@ -95,7 +103,10 @@ import SwiftData
             guard scenePhase == .active,model.page != nil,now.timeIntervalSince(lastInteraction)<60 else { return }
             do { let day=try today();day.activeSeconds+=min(15,max(0,now.timeIntervalSince(lastTick)));try context.save() } catch { self.error=error.localizedDescription }
         }
-        .onChange(of:scenePhase) { _,_ in lastTick=Date() }
+        .onChange(of:scenePhase) { _,phase in lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
+        .onDisappear { rememberPosition();Task { await voice.stop() } }
+        .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
+        .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }
         .sheet(isPresented:$showTafsir) { TafsirLibrary(verse:model.selected?.verseKey) }
         .sheet(isPresented:$pagePicker) {
@@ -123,7 +134,17 @@ import SwiftData
         }
         return result
     }
-    private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { number=target } }
+    private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
+    private func jump(_ page:Int,_ reference:String?) {
+        rememberPosition();session=UUID();number=page;browsing=false;autoCenter=false
+        Task { await load();focusID=model.page?.words.first { $0.verseKey==reference }?.id;rememberPosition() }
+    }
+    private func followVoice() async {
+        guard let location=voice.location else { return }
+        if autoCenter,autoPage,let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse),page != number { number=page }
+        trackingID=VerifiedVoiceWords.words[location.wordID] == nil ? nil : location.wordID
+        if trackingID==nil { focusID=model.page?.words.first { $0.verseKey==location.reference }?.id }
+    }
     private func load() async {
         let resume=lastWord
         await model.load(number)
@@ -135,13 +156,13 @@ import SwiftData
             opened=true
         }
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
-        rememberPosition()
+        do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { focusID=nil;model.selected=word;lastWord=word.id;lastInteraction=Date();rememberPosition();if long { annotate=true } }
+    private func select(_ word:QuranWord,_ long:Bool) { focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } }
     private func rememberPosition() {
         guard let word=model.selected ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
         lastWord=word.id
-        ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session)
+        ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }
     private func toggleBookmark() {
         if let mark=bookmarks.first(where:{$0.page==number && $0.wordID==nil}) { context.delete(mark) }

@@ -42,20 +42,22 @@ import SwiftData
     @Query private var days:[ReadingDay]
     @Query(sort:\Bookmark.created,order:.reverse) private var bookmarks:[Bookmark]
     @State private var showProgress=false
+    @State private var learning=LearningProgramStore.shared
+    @AppStorage("preferredName.v1") private var preferredName=""
     private var validated:Int { days.first { Calendar.current.isDateInToday($0.date) }?.validated.count ?? 0 }
     var body:some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     Label("Tilawa",systemImage:"sparkle").font(.title2.bold()).foregroundStyle(Palette.burgundy)
-                    Text("Salam").font(.largeTitle.bold()).foregroundStyle(Palette.burgundy)
+                    Text(preferredName.isEmpty ? "Salam" : "Salam \(preferredName)").font(.largeTitle.bold()).foregroundStyle(Palette.burgundy)
                     ZStack(alignment:.leading) {
                         SunsetMosque()
                         VStack(alignment:.leading,spacing:10) {
                             Text(hasRead ? "Dernière lecture" : "Bienvenue dans Tilawa").font(.headline)
                             Text(hasRead ? "Repère \(lastPage)" : "Le Coran, au quotidien").font(.title.bold())
                             Text(hasRead ? "Retrouvez votre lecture" : "Lire le Coran hors connexion").font(.subheadline)
-                            Button { open(hasRead ? lastPage : 520) } label: { Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"arrow.right").font(.headline).padding(.horizontal,18).padding(.vertical,10).background(Palette.ivory,in:Capsule()).foregroundStyle(Palette.burgundy) }.padding(.top,8)
+                            Button { open(hasRead ? lastPage : 1) } label: { Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"arrow.right").font(.headline).padding(.horizontal,18).padding(.vertical,10).background(Palette.ivory,in:Capsule()).foregroundStyle(Palette.burgundy) }.padding(.top,8)
                         }.foregroundStyle(Palette.ivory).padding(22).frame(maxWidth:270,alignment:.leading)
                     }.frame(height:230).clipShape(RoundedRectangle(cornerRadius:22))
                     Button { showProgress=true } label: {
@@ -69,6 +71,13 @@ import SwiftData
                         NavigationLink { TafsirLibrary() } label: { tile("Tafsirs","books.vertical",.pink) }
                         NavigationLink { NotesView(reviewOnly:true,open:open) } label: { tile("À revoir","arrow.triangle.2.circlepath",.orange) }
                         NavigationLink { NotesView(reviewOnly:false,open:open) } label: { tile("Mes notes","pencil",.green) }
+                    }
+                    NavigationLink { ProgrammeView(open:open) } label:{
+                        VStack(alignment:.leading,spacing:9) {
+                            Text("Mon programme").font(.title3.bold())
+                            if let config=learning.archive.configuration { Text("\(config.dayType.rawValue) · \(config.dailyLines) lignes · \(config.reviewMinutes) min de révision").font(.subheadline);Text("Voir ma séance →").font(.headline) }
+                            else { Text("Choisir mon rythme et mon premier passage").font(.subheadline) }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.background,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(Palette.burgundy)
                     }
                     Text("Mes signets").font(.title2.bold()).foregroundStyle(Palette.burgundy)
                     if bookmarks.isEmpty { Text("Vos passages favoris apparaîtront ici.").foregroundStyle(.secondary).padding(.vertical,12) }

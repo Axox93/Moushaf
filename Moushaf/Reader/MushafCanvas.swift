@@ -47,6 +47,7 @@ enum MushafPageGeometry {
     var maskedIDs:Set<String>=[]
     var annotations: [String:WordHighlight] = [:]
     var monochrome = false
+    var dark = false
     var mode: RenderMode = .vector
     var onWord: ((QuranWord, Bool) -> Void)?
     var onBlank: (() -> Void)?
@@ -186,7 +187,17 @@ enum MushafPageGeometry {
                     ctx.saveGState();ctx.translateBy(x:x+offset,y:baseline);ctx.scaleBy(x:scale,y:-scale)
                     for layer in glyph.layers {
                         let c=layer.color
-                        ctx.setFillColor(monochrome ? UIColor.black.cgColor : UIColor(red:c[0],green:c[1],blue:c[2],alpha:c[3]).cgColor)
+                        let source=UIColor(red:c[0],green:c[1],blue:c[2],alpha:c[3])
+                        let luminance=c[0]*0.2126+c[1]*0.7152+c[2]*0.0722
+                        let color:UIColor
+                        if monochrome {
+                            let light=word.isMarker ? luminance>0.6 : min(c[0],c[1],c[2])>0.98
+                            color=(light != dark) ? .white : .black
+                        } else if dark {
+                            if word.isMarker { color=UIColor(red:1-c[0],green:1-c[1],blue:1-c[2],alpha:c[3]) }
+                            else { color=UIColor(red:0.55+0.45*c[0],green:0.55+0.45*c[1],blue:0.55+0.45*c[2],alpha:c[3]) }
+                        } else { color=source }
+                        ctx.setFillColor(color.cgColor)
                         ctx.addPath(layer.path());ctx.fillPath()
                     }
                     ctx.restoreGState(); offset += advance*scale
@@ -197,7 +208,7 @@ enum MushafPageGeometry {
     }
     private func drawHeading(_ chapter:Int,in rect:CGRect,context:CGContext) {
         let frame=UIBezierPath(roundedRect:rect,cornerRadius:5)
-        UIColor.black.withAlphaComponent(0.70).setStroke();frame.lineWidth=0.65;frame.stroke()
+        (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.70).setStroke();frame.lineWidth=0.65;frame.stroke()
         UIBezierPath(roundedRect:rect.insetBy(dx:3,dy:3),cornerRadius:3).stroke()
         // Original vector frame. No screenshot or religious text transcribed from references.
         for x in [rect.minX+14,rect.maxX-14] {
@@ -210,7 +221,7 @@ enum MushafPageGeometry {
         }
         let text=headings[chapter].map { "سورة "+$0 } ?? ChapterNames.name(chapter)
         let font=UIFont(name:"AmiriQuran-Regular",size:min(25,rect.height*0.75)) ?? UIFont.systemFont(ofSize:16,weight:.medium)
-        let attrs:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:UIColor.black]
+        let attrs:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:dark ? UIColor.white : UIColor.black]
         let size=(text as NSString).size(withAttributes:attrs)
         (text as NSString).draw(at:CGPoint(x:rect.midX-size.width/2,y:rect.midY-size.height/2),withAttributes:attrs)
     }
@@ -227,6 +238,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     var maskedIDs:Set<String>=[]
     let annotations: [String:WordHighlight]
     let monochrome: Bool
+    var dark:Bool=false
     let mode: RenderMode
     let onWord: (QuranWord,Bool) -> Void
     let onBlank: () -> Void
@@ -248,7 +260,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
         canvas.headings=headings
-        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
+        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
         canvas.setNeedsDisplay()
         scroll.setNeedsLayout()
     }

@@ -14,6 +14,7 @@ import SwiftData
     @State private var browsing=false
     @State private var autoCenter=true
     @State private var trackingID:String?
+    @State private var pendingReference:String?
     @State private var highlightUndo:AnnotationUndo?
     @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
@@ -51,7 +52,7 @@ import SwiftData
             }
             if model.loading { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,mode:RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,mode:isDark ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -100,7 +101,7 @@ import SwiftData
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
         }
         .background(pageBackground)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(isDark ? .dark : .light)
         .task(id:number) { await load() }
         .onReceive(ticker) { now in
             defer { lastTick=now }
@@ -124,9 +125,12 @@ import SwiftData
         case "Papier": Color(red:0.97,green:0.94,blue:0.85)
         case "Sépia": Color(red:0.95,green:0.88,blue:0.76)
         case "Crème": Color(red:1,green:0.98,blue:0.93)
+        case "Nuit":Color(red:0.10,green:0.075,blue:0.10)
+        case "OLED":.black
         default: .white
         }
     }
+    private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
         guard showAnnotations else { return [:] }
         var result:[String:WordHighlight]=[:]
@@ -144,8 +148,9 @@ import SwiftData
     }
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
     private func jump(_ page:Int,_ reference:String?) {
-        rememberPosition();session=UUID();number=page;browsing=false;autoCenter=false
-        Task { await load();focusID=model.page?.words.first { $0.verseKey==reference }?.id;rememberPosition() }
+        rememberPosition();session=UUID();browsing=false;autoCenter=false
+        if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;rememberPosition() }
+        else { pendingReference=reference;number=page }
     }
     private func followVoice() async {
         guard let location=voice.location else { return }
@@ -159,16 +164,17 @@ import SwiftData
         guard model.page?.id == number else { return }
         focusID=nil
         if !opened {
-            if let initialReference { focusID=model.page?.words.first { $0.verseKey==initialReference }?.id }
+            if let initialReference { focusID=model.page?.words.first { $0.id==initialReference || $0.verseKey==initialReference }?.id }
             else { focusID=model.page?.words.first { $0.id==resume }?.id }
             opened=true
         }
+        if let reference=pendingReference { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;pendingReference=nil }
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
     private func select(_ word:QuranWord,_ long:Bool) { focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } }
     private func rememberPosition() {
-        guard let word=model.selected ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
+        guard let word=model.page?.words.first(where:{$0.id==trackingID}) ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
         lastWord=word.id
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }

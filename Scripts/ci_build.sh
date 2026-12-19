@@ -10,10 +10,10 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl bootstatus "$simulator_id" -b
   printf '%s' "$simulator_id" > build/simulator-id.txt
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
-    -destination "platform=iOS Simulator,id=$simulator_id" \
+    -destination "platform=iOS Simulator,id=$simulator_id,arch=arm64" \
     -derivedDataPath build/SimulatorDerivedData \
     -resultBundlePath build/TestResults.xcresult \
-    CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build/simulator-tests.log
+    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES test 2>&1 | tee build/simulator-tests.log
   ditto -c -k --sequesterRsrc --keepParent \
     build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app \
     build/Moushaf-Simulator.zip
@@ -60,6 +60,16 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi-verse
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi-50-36.png
+  for page in 2 3 523 604; do
+    xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+    xcrun simctl launch "$simulator_id" org.moushaf.ios "--uitest-page-$page"
+    sleep 3
+    xcrun simctl io "$simulator_id" screenshot "build/Page-$page.png"
+  done
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Programme.png
   fi
 elif [[ "$1" == "device" ]]; then
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \

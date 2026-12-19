@@ -89,6 +89,11 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         onVerse?(track)
     }
     func play() {
+        if AudioSessionCoordinator.shared.microphoneActive {
+            Task { await AudioSessionCoordinator.shared.stopForPlayback();self.play() }
+            return
+        }
+        SpeechPlayback.shared.stop()
         guard player != nil else { error="Importez d’abord une récitation autorisée.";return }
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio);try AVAudioSession.sharedInstance().setActive(true) }
         catch { self.error=error.localizedDescription;return }

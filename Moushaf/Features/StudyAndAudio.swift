@@ -64,6 +64,10 @@ import UniformTypeIdentifiers
             let data=try Data(contentsOf:source.appending(path:filename),options:.mappedIfSafe)
             try data.write(to:target.appending(path:filename),options:.atomic)
         }
-        try manifest.write(to:target.appending(path:"manifest.json"),options:.atomic)
+        let currentURL=target.appending(path:"manifest.json")
+        let existing=(try? JSONDecoder().decode([AudioTrack].self,from:Data(contentsOf:currentURL))) ?? []
+        var merged=Dictionary(existing.map {($0.id,$0)},uniquingKeysWith:{$1})
+        for track in tracks { merged[track.id]=track }
+        try JSONEncoder().encode(merged.values.sorted {$0.id<$1.id}).write(to:currentURL,options:.atomic)
     }
 }

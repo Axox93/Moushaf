@@ -16,10 +16,11 @@ def choose():
             runtimes=[r for r in data['runtimes'] if r.get('isAvailable') and r.get('platform')=='iOS' or r.get('isAvailable') and '.iOS-' in r.get('identifier','')]
             runtimes.sort(key=lambda r:tuple(map(int,r['version'].split('.'))),reverse=True)
             types=[t for t in data['devicetypes'] if t['name'].startswith('iPhone')]
+            types.sort(key=lambda t:("16 Pro" not in t['name'],"17 Pro" not in t['name'],t['name']))
             for runtime in runtimes:
                 version=tuple(map(int,runtime['version'].split('.')))
                 if version<(17,):continue
-                for device in reversed(types):
+                for device in types:
                     try:
                         identifier=run('xcrun','simctl','create','Tilawa CI',device['identifier'],runtime['identifier'],env=env).strip()
                         # Xcode must expose this actual device as a build destination.

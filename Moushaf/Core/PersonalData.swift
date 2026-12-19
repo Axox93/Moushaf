@@ -102,16 +102,21 @@ struct PersonalArchive: Codable {
     var bookmarks: [Mark]
     var collections: [Collection]
     var days: [Day]
+    var programme:Data?=nil
+    var preferences:Data?=nil
     struct Note: Codable { let id: UUID; let startID: String; let endID: String; let page: Int; let note: String; let category: Int; let opacity: Double; let corrected: Bool; let review: Bool; let created: Date; let modified: Date; var highlighted:Bool?=nil; var excludedWordIDs:[String]?=nil }
     struct Mark: Codable { let id: UUID; let page: Int; let wordID: String?; let collectionID: UUID?; let created: Date }
     struct Collection: Codable { let id: UUID; let name: String; let color: Int }
     struct Day: Codable { let id: UUID; let date: Date; let consulted: [Int]; let validated: [Int]; let activeSeconds: Double }
     @MainActor static func export(from context: ModelContext) throws -> Data {
-        let archive = PersonalArchive(
+        var archive = PersonalArchive(
             annotations: try context.fetch(FetchDescriptor<Annotation>()).map { .init(id:$0.id,startID:$0.startID,endID:$0.endID,page:$0.page,note:$0.note,category:$0.category,opacity:$0.opacity,corrected:$0.corrected,review:$0.review,created:$0.created,modified:$0.modified,highlighted:$0.highlighted,excludedWordIDs:$0.excludedWordIDs) },
             bookmarks: try context.fetch(FetchDescriptor<Bookmark>()).map { .init(id:$0.id,page:$0.page,wordID:$0.wordID,collectionID:$0.collectionID,created:$0.created) },
             collections: try context.fetch(FetchDescriptor<BookmarkCollection>()).map { .init(id:$0.id,name:$0.name,color:$0.color) },
             days: try context.fetch(FetchDescriptor<ReadingDay>()).map { .init(id:$0.id,date:$0.date,consulted:$0.consulted,validated:$0.validated,activeSeconds:$0.activeSeconds) })
+        archive.programme=try LearningProgramStore.shared.exportData()
+        let saved=UserDefaults.standard.dictionaryRepresentation().filter { PersonalPreferenceKeys.contains($0.key) }
+        archive.preferences=try PropertyListSerialization.data(fromPropertyList:saved,format:.binary,options:0)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
         return try encoder.encode(archive)
     }
@@ -122,10 +127,13 @@ struct PersonalArchive: Codable {
               archive.annotations.allSatisfy({ (1...604).contains($0.page) && (0...6).contains($0.category) && (0...1).contains($0.opacity) }),
               archive.bookmarks.allSatisfy({ (1...604).contains($0.page) }),
               archive.days.allSatisfy({ $0.activeSeconds >= 0 && ($0.consulted + $0.validated).allSatisfy { (1...604).contains($0) } }) else { throw CocoaError(.fileReadCorruptFile) }
+        if let programme=archive.programme { let incoming=try JSONDecoder().decode(LearningArchive.self,from:programme);guard incoming.version==1 else { throw CocoaError(.fileReadCorruptFile) } }
+        let preferences=try archive.preferences.map { try PropertyListSerialization.propertyList(from:$0,options:[],format:nil) as? [String:Any] } ?? nil
         var noteIDs = Set(try context.fetch(FetchDescriptor<Annotation>()).map(\.id))
         var markIDs = Set(try context.fetch(FetchDescriptor<Bookmark>()).map(\.id))
         var collectionIDs = Set(try context.fetch(FetchDescriptor<BookmarkCollection>()).map(\.id))
         var dayIDs = Set(try context.fetch(FetchDescriptor<ReadingDay>()).map(\.id))
+        let programmeBefore=try archive.programme.map { _ in try LearningProgramStore.shared.exportData() }
         do {
             for n in archive.annotations where noteIDs.insert(n.id).inserted {
                 let value=Annotation(startID:n.startID,endID:n.endID,page:n.page,note:n.note,category:n.category,review:n.review)
@@ -140,8 +148,16 @@ struct PersonalArchive: Codable {
             for n in archive.days where dayIDs.insert(n.id).inserted {
                 let value=ReadingDay(date:n.date);value.id=n.id;value.consulted=n.consulted;value.validated=n.validated;value.activeSeconds=n.activeSeconds;context.insert(value)
             }
+            if let programme=archive.programme { try LearningProgramStore.shared.restoreData(programme) }
             try context.save()
-        } catch { context.rollback(); throw error }
+            for (key,value) in preferences ?? [:] where PersonalPreferenceKeys.contains(key) && UserDefaults.standard.object(forKey:key)==nil { UserDefaults.standard.set(value,forKey:key) }
+        } catch { context.rollback();if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };throw error }
+    }
+}
+
+enum PersonalPreferenceKeys {
+    static func contains(_ key:String)->Bool {
+        ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")
     }
 }
 

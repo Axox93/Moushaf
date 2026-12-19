@@ -16,18 +16,20 @@ struct ArchiveDocument:FileDocument {
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
     @AppStorage("renderMode") private var renderMode=RenderMode.vector.rawValue
+    @AppStorage("preferredName.v1") private var name=""
     @State private var exporting=false
     @State private var importing=false
     @State private var archive=ArchiveDocument()
     @State private var message:String?
     var body:some View {
         NavigationStack { Form {
+            Section("Accueil") { TextField("Prénom facultatif",text:$name).textContentType(.givenName) }
             Section { NavigationLink { VoiceSettingsView() } label:{ Label("Suivi vocal",systemImage:"mic") };NavigationLink { AudioView() } label:{ Label("Écoute et téléchargements",systemImage:"headphones") } }
             Section("Apparence") {
                 Text("Lecture du moushaf QPC V4 Tajweed en 604 pages. Le zoom conserve la disposition et les fins de lignes du livre.").font(.caption).foregroundStyle(.secondary)
                 Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
                     .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
-                Text("Pour préserver le contraste des couleurs QPC, la page reste claire dans les thèmes Nuit et OLED jusqu’à validation d’une palette sombre sur iPhone.").font(.caption).foregroundStyle(.secondary)
+                Text("Les thèmes Nuit et OLED éclaircissent les encres QPC pour le contraste. Leurs couleurs restent à contrôler sur l’écran de votre iPhone.").font(.caption).foregroundStyle(.secondary)
                 Toggle("Tajweed en couleur",isOn:$tajweed)
                     .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Toggle("Afficher mes annotations",isOn:$annotations)

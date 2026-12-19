@@ -5,13 +5,14 @@ import AVFoundation
     var verse:String?=nil
     @State private var books:[OfflineBook]=[]
     @State private var error:String?
+    @State private var reading=false
     var body:some View {
         NavigationStack {
             List {
                 if let verse { Section { Text("Verset sélectionné : \(verse)").font(.headline);Text("Choisis un ouvrage pour ouvrir directement son commentaire de ce verset.").font(.caption).foregroundStyle(.secondary) } }
                 Section("Bibliothèque hors connexion") {
                     ForEach(books) { book in
-                        NavigationLink { TafsirPageView(book:book,selectedVerse:verse) } label: {
+                        Button { UserDefaults.standard.set(book.id,forKey:"tafsir-preferred-author.v1");reading=true } label: {
                             VStack(alignment:.leading,spacing:7) {
                                 Label(book.title,systemImage:"books.vertical").font(.headline).foregroundStyle(Palette.burgundy)
                                 Text(book.author).font(.subheadline)
@@ -25,6 +26,7 @@ import AVFoundation
             }
             .navigationTitle("Tafsirs")
             .task { do { books=try await OfflineLibrary.shared.books() } catch { self.error=error.localizedDescription } }
+            .fullScreenCover(isPresented:$reading) { UnifiedTafsirReader(reference:verse ?? "1:1") }
         }
     }
 }
@@ -172,8 +174,11 @@ import AVFoundation
     }
     private func speak() {
         guard let text=content?.text,let voice=AVSpeechSynthesisVoice(language:"fr-FR") else { error="La voix française iOS n’est pas disponible.";return }
-        speech.stopSpeaking(at:.immediate)
-        let utterance=AVSpeechUtterance(string:String(markdown(text).characters));utterance.voice=voice;speech.speak(utterance)
+        Task {
+            await AudioSessionCoordinator.shared.stopForPlayback();AudioPlayer.shared.pause()
+            speech.stopSpeaking(at:.immediate)
+            let utterance=AVSpeechUtterance(string:String(markdown(text).characters));utterance.voice=voice;speech.speak(utterance)
+        }
     }
 }
 

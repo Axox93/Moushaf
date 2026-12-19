@@ -123,6 +123,19 @@ enum LearningSchedule {
         do { try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true);let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];try encoder.encode(archive).write(to:url,options:.atomic) }
         catch { self.error=error.localizedDescription }
     }
+    func exportData()throws->Data { try JSONEncoder().encode(archive) }
+    func restoreSnapshot(_ data:Data)throws { archive=try JSONDecoder().decode(LearningArchive.self,from:data);error=nil;persist() }
+    func restoreData(_ data:Data)throws {
+        let incoming=try JSONDecoder().decode(LearningArchive.self,from:data)
+        guard incoming.version==1,incoming.results.count<100_000,incoming.results.allSatisfy({$0.activeSeconds>=0 && $0.passage.words.allSatisfy {(1...604).contains($0.page)}}) else { throw CocoaError(.fileReadCorruptFile) }
+        guard error==nil else { throw CocoaError(.fileWriteUnknown) }
+        if archive.configuration==nil && archive.results.isEmpty { archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
+        var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
+        var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
+        for (day,type) in incoming.dayOverrides where archive.dayOverrides[day]==nil { archive.dayOverrides[day]=type }
+        persist()
+        if error != nil { throw CocoaError(.fileWriteUnknown) }
+    }
     func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist() }
     var latest:[LearningResult] {
         var seen:Set<String>=[]

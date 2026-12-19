@@ -17,6 +17,7 @@ struct RecitationAlert:Identifiable,Equatable,Sendable {
     let label:String
 }
 enum RecitationSignal:Sendable {
+    case level(Double)
     case position(RecitationLocation,stable:Bool)
     case uncertain
     case alert(RecitationAlert)
@@ -35,7 +36,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
     private var sdk:Tilawa?
     private var session:TilawaSession?
-    private var microphone:Microphone?
+    private var microphone:LiveMicrophoneCapture?
     private var eventTask:Task<Void,Never>?
     private var savedCategory:AVAudioSession.Category?
     private var savedMode:AVAudioSession.Mode?
@@ -79,7 +80,10 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
                 pair.continuation.finish()
             } catch { pair.continuation.finish(throwing:error) }
         }
-        do { microphone=try await sdk.listen(current) }
+        do {
+            let capture=LiveMicrophoneCapture();microphone=capture
+            try await capture.start(push:{ current.pushAudio($0) },level:{ pair.continuation.yield(.level($0)) })
+        }
         catch { await stop();throw error }
         return pair.stream
     }
@@ -97,7 +101,8 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
         eventTask?.cancel();eventTask=nil
         let mic=microphone;microphone=nil
         let old=session;session=nil
-        if let mic { _ = try? await mic.stop() } else if let old { _ = try? await old.end() }
+        mic?.stop()
+        if let old { _ = try? await old.end() }
         old?.dispose()
         if let category=savedCategory,let mode=savedMode {
             try? AVAudioSession.sharedInstance().setCategory(category,mode:mode,options:savedOptions)
@@ -110,6 +115,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     enum State:String { case idle="Arrêt",preparing="Préparation",searching="Recherche du passage",listening="En écoute",paused="Pause",uncertain="Position incertaine",failed="Indisponible" }
     var state:State = .idle
     var progress:Double=0
+    var level:Double=0
     var location:RecitationLocation?
     var alerts:[RecitationAlert]=[]
     var error:String?
@@ -119,16 +125,30 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     private let engine:any RecitationEngine
     private var task:Task<Void,Never>?
     private var passage:RecitationPassage?
-    init(engine:(any RecitationEngine)? = nil) { self.engine=engine ?? OfficialRecitationEngine() }
+    private var relocationCandidate:RecitationLocation?
+    private let owner=UUID()
+    private var interruption:NSObjectProtocol?
+    private var routeObserver:NSObjectProtocol?
+    init(engine:(any RecitationEngine)? = nil) {
+        self.engine=engine ?? OfficialRecitationEngine()
+        interruption=NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
+            let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
+            if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
+        }
+        routeObserver=NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { [weak self] _ in Task { @MainActor in if self?.active == true { await self?.pause() } } }
+    }
+    deinit { if let interruption { NotificationCenter.default.removeObserver(interruption) };if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) } }
     var active:Bool { [.preparing,.searching,.listening,.uncertain].contains(state) }
     func start(passage:RecitationPassage?=nil) async {
         guard !active else { return }
+        guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
         self.passage=passage
         denied=false;error=nil
         let allowed=await AVAudioApplication.requestRecordPermission()
         guard allowed else { denied=true;state = .failed;error="Le microphone est désactivé. La lecture manuelle reste disponible.";return }
         AudioPlayer.shared.pause()
         SpeechPlayback.shared.stop()
+        await AudioSessionCoordinator.shared.claim(owner) { [weak self] in await self?.stop() }
         let token=UUID();generation=token;state = .preparing
         let defaults=UserDefaults.standard
         if defaults.object(forKey:"voicePronunciation.v1")==nil { defaults.set(true,forKey:"voicePronunciation.v1") }
@@ -148,14 +168,20 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
                     if generation==token { await stop() }
                 } catch {
                     guard generation==token else { return }
-                    await engine.stop();state = .failed;self.error=error.localizedDescription
+                    await engine.stop();AudioSessionCoordinator.shared.release(owner);state = .failed;self.error=error.localizedDescription
                 }
             }
-        } catch { if generation==token { await engine.stop();state = .failed;self.error=error.localizedDescription } }
+        } catch { if generation==token { await engine.stop();AudioSessionCoordinator.shared.release(owner);state = .failed;self.error=error.localizedDescription } }
     }
     func consume(_ signal:RecitationSignal) {
         switch signal {
-        case .position(let value,let stable):if stable { location=value;state = .listening }
+        case .level(let value):level=value
+        case .position(let value,let stable):
+            guard stable else { return }
+            if let current=location,(value.chapter != current.chapter || abs(value.verse-current.verse)>3) {
+                guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
+            }
+            relocationCandidate=nil;location=value;state = .listening
         case .uncertain:state = .uncertain
         case .alert(let value):if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) }
         case .withdrawn(let id):alerts.removeAll { $0.id==id }
@@ -163,7 +189,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     }
     func pause() async { await stop();state = .paused }
     func resume() async { await start(passage:passage) }
-    func stop() async { generation=UUID();task?.cancel();task=nil;await engine.stop();state = .idle }
+    func stop() async { generation=UUID();task?.cancel();task=nil;await engine.stop();AudioSessionCoordinator.shared.release(owner);level=0;state = .idle }
     func ignore(_ id:String) { alerts.removeAll { $0.id==id } }
 }
 

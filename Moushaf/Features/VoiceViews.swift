@@ -63,7 +63,10 @@ enum VerifiedVoiceWords {
                 }
             }
             if voice.state == .preparing { ProgressView(value:voice.progress) }
-            if voice.active { Text("Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary) }
+            if voice.active {
+                ProgressView(value:voice.level).accessibilityLabel("Volume réel du microphone")
+                Text("Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary)
+            }
             if let error=voice.error {
                 Text(error).font(.footnote).foregroundStyle(.secondary)
                 if voice.denied,let url=URL(string:UIApplication.openSettingsURLString) { Link("Ouvrir les réglages",destination:url) }

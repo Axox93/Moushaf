@@ -12,13 +12,21 @@ import SwiftData
     @State private var search=""
     @State private var section=0
     @State private var ascending=true
+    @State private var sort="Croissant"
+    @State private var preciseChapter:NavigationChapter?
+    @State private var preciseVerse="1"
     @State private var error:String?
     private let inset:CGFloat=18
     private var query:String { search.trimmingCharacters(in:.whitespacesAndNewlines) }
     private var chapters:[NavigationChapter] {
         let all=catalog?.chapters ?? []
         let filtered=query.isEmpty ? all : all.filter { $0.name.localizedStandardContains(query) || $0.frenchName.localizedStandardContains(query) || $0.arabicName.contains(query) || String($0.id)==query }
-        return ascending ? filtered : Array(filtered.reversed())
+        switch sort {
+        case "Décroissant":return Array(filtered.reversed())
+        case "Alphabétique":return filtered.sorted {$0.name.localizedStandardCompare($1.name) == .orderedAscending}
+        case "Récent":return filtered.sorted { a,b in (history.positions.firstIndex {$0.chapter==a.id} ?? 999)<(history.positions.firstIndex {$0.chapter==b.id} ?? 999) }
+        default:return filtered
+        }
     }
     var body:some View {
         NavigationStack {
@@ -42,10 +50,18 @@ import SwiftData
             .task(id:search) {
                 do {
                     try await Task.sleep(for:.milliseconds(250))
-                    let found=try await OfflineLibrary.shared.searchVerses(query)
+                    var found=try await OfflineLibrary.shared.searchVerses(query)
+                    if query.count>=2,let edition=FrenchTranslation.edition {
+                        let refs=edition.verses.filter {$0.value.localizedStandardContains(query)}.keys.sorted().prefix(40)
+                        for ref in refs where !found.contains(where:{$0.id==ref}) {
+                            let parts=ref.split(separator:":").compactMap {Int($0)}
+                            if parts.count==2,let verse=try await OfflineLibrary.shared.verse(chapter:parts[0],verse:parts[1]) { found.append(verse) }
+                        }
+                    }
                     guard !Task.isCancelled else { return };matches=found
                 } catch is CancellationError {} catch { self.error=error.localizedDescription }
             }
+            .sheet(item:$preciseChapter) { chapter in NavigationStack { Form { TextField("Verset de 1 à \(chapter.verseCount)",text:$preciseVerse).keyboardType(.numberPad);Button("Ouvrir") { if let verse=Int(preciseVerse),(1...chapter.verseCount).contains(verse) { preciseChapter=nil;openReference(chapter.id,verse) } } }.navigationTitle(chapter.name).toolbar { Button("Fermer") { preciseChapter=nil } } }.presentationDetents([.height(260)]) }
         }
     }
     private var searchField:some View {
@@ -59,15 +75,15 @@ import SwiftData
         VStack(alignment:.leading,spacing:12) {
             Text("Reprendre").font(.title3.bold()).padding(.horizontal,inset)
             if history.positions.isEmpty {
-                Text("Tes trois derniÃ¨res lectures apparaÃ®tront ici.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal,inset).padding(.vertical,10)
+                Text("Tes vingt dernières lectures apparaîtront ici.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal,inset).padding(.vertical,10)
             } else {
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack(spacing:12) {
                         ForEach(Array(history.positions.enumerated()),id:\.element.id) { index,position in
-                            Button { openPosition(position.page,position.reference) } label:{
+                            Button { openPosition(position.page,position.wordID ?? position.reference) } label:{
                                 VStack(alignment:.leading,spacing:9) {
                                     HStack { Text(catalog?.chapter(position.chapter)?.name ?? ChapterNames.name(position.chapter)).font(.subheadline.bold()).lineLimit(1);Spacer(minLength:8);Image(systemName:"arrow.up.right").font(.caption.bold()).foregroundStyle(index==0 ? Palette.gold : .secondary) }
-                                    Text("\(position.reference) Â· Page \(position.page)").font(.caption).foregroundStyle(index==0 ? Palette.ivory.opacity(0.85) : .secondary)
+                                    Text("\(position.reference) · Page \(position.page)").font(.caption).foregroundStyle(index==0 ? Palette.ivory.opacity(0.85) : .secondary)
                                 }.padding(14).frame(width:148,alignment:.leading).background(index==0 ? Palette.burgundy : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:18)).foregroundStyle(index==0 ? .white : Palette.burgundy)
                             }.buttonStyle(.plain).accessibilityLabel("Reprendre \(position.reference), page \(position.page)").contextMenu { Button("Retirer de Reprendre",role:.destructive) { history.remove(position.id) } }
                         }
@@ -91,7 +107,7 @@ import SwiftData
     private var suraList:some View {
         VStack(spacing:0) {
             HStack {
-                Button { ascending.toggle() } label:{ Label(ascending ? "Croissant" : "DÃ©croissant",systemImage:ascending ? "arrow.up" : "arrow.down") }
+                Menu { ForEach(["Croissant","Décroissant","Alphabétique","Récent"],id:\.self) { value in Button(value) { sort=value } } } label:{ Label(sort,systemImage:"arrow.up.arrow.down") }
                 Spacer();Text("114 sourates")
             }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,inset+6).padding(.vertical,16)
             ForEach(chapters) { chapter in chapterRow(chapter) }
@@ -102,11 +118,11 @@ import SwiftData
         return Button { openReference(chapter.id,1) } label:{
             HStack(spacing:12) {
                 Text("\(chapter.id)").font(.body.monospacedDigit()).frame(width:39,height:39).overlay { Circle().stroke(current ? Palette.burgundy : Color.primary.opacity(0.10),lineWidth:current ? 2 : 1.5) }
-                VStack(alignment:.leading,spacing:6) { Text(chapter.name).font(.subheadline.bold());Text("\(chapter.frenchName) Â· \(chapter.verseCount) versets").font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                VStack(alignment:.leading,spacing:6) { Text(chapter.name).font(.subheadline.bold());Text("\(chapter.frenchName) · \(chapter.verseCount) versets").font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                 Spacer(minLength:10)
                 Text(chapter.arabicName).font(.custom("AmiriQuran-Regular",size:23)).lineLimit(1)
             }.padding(.horizontal,12).padding(.vertical,13).frame(maxWidth:.infinity,alignment:.leading).background(current ? Color(red:1,green:0.92,blue:0.89) : .clear,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(Palette.burgundy)
-        }.buttonStyle(.plain).padding(.horizontal,12)
+        }.buttonStyle(.plain).padding(.horizontal,12).contextMenu { Button("Début de la sourate") { openReference(chapter.id,1) };Button("Choisir un verset") { preciseVerse="1";preciseChapter=chapter } }
     }
     private var divisionList:some View {
         LazyVStack(alignment:.leading,spacing:0) {
@@ -117,7 +133,7 @@ import SwiftData
                         ForEach((catalog?.hizbs ?? []).filter { ($0.number+1)/2==juz.number }) { hizb in
                             Button { openReference(hizb.chapter,hizb.verse) } label:{
                                 VStack(alignment:.leading,spacing:6) {
-                                    Text("Hizb \(hizb.number) Â· p. \(hizb.page)").font(.subheadline.bold())
+                                    Text("Hizb \(hizb.number) · p. \(hizb.page)").font(.subheadline.bold())
                                     Text("\(catalog?.chapter(hizb.chapter)?.name ?? "") \(hizb.verse)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(Color.primary.opacity(0.035),in:RoundedRectangle(cornerRadius:13))
                             }.buttonStyle(.plain)
@@ -142,13 +158,13 @@ import SwiftData
     }
     private var searchResults:some View {
         VStack(alignment:.leading,spacing:10) {
-            if let page=Int(query),(1...604).contains(page) { Button { open(page) } label:{ Label("Ouvrir la page \(page)",systemImage:"book.pages").font(.headline).padding(18) } }
+            if let page=Int(query),(1...604).contains(page) { Button { open(page) } label:{ Label("Page \(page) · ouvrir cette page",systemImage:"book.pages").font(.headline).padding(18) };if page<=114 { Text("Ce numéro correspond aussi à une sourate, listée ci-dessous.").font(.caption).foregroundStyle(.secondary).padding(.horizontal,inset) } }
             ForEach(chapters) { chapter in chapterRow(chapter) }
             ForEach(matches) { verse in
-                Button { openReference(verse.chapter,verse.verse) } label:{ VStack(alignment:.leading,spacing:8) { Text(verse.id).font(.caption.monospacedDigit());Text(verse.text).font(.custom("AmiriQuran-Regular",size:25)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing) }.padding(18) }.buttonStyle(.plain)
+                Button { openReference(verse.chapter,verse.verse) } label:{ VStack(alignment:.leading,spacing:8) { Text(verse.id).font(.caption.monospacedDigit());Text(verse.text).font(.custom("AmiriQuran-Regular",size:25)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing);if let french=FrenchTranslation.verse(verse.id) { Text(french).font(.subheadline).lineLimit(3) } }.padding(18) }.buttonStyle(.plain)
                 Divider().padding(.horizontal,inset)
             }
-            if chapters.isEmpty && matches.isEmpty && Int(query)==nil { Text("Aucun rÃ©sultat.").foregroundStyle(.secondary).padding(inset) }
+            if chapters.isEmpty && matches.isEmpty && Int(query)==nil { Text("Aucun résultat.").foregroundStyle(.secondary).padding(inset) }
         }.foregroundStyle(Palette.burgundy)
     }
 }

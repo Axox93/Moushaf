@@ -26,18 +26,25 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list devices available
+      - name: Verify complete offline resources
+        run: |
+          python3 Scripts/verify_offline_library.py --require-complete
+          python3 Scripts/verify_corpus.py
       - name: Compile and run simulator tests
         run: bash Scripts/ci_build.sh test
       - name: Build unsigned iPhone app
         run: bash Scripts/ci_build.sh device
+      - name: Verify resources inside the IPA
+        run: python3 Scripts/verify_ipa.py build/Moushaf-unsigned.ipa
       - name: Build artifacts and test reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Moushaf-code-${{ github.run_number }}
+          name: Moushaf-iOS-${{ github.run_number }}
           retention-days: 7
           if-no-files-found: warn
           path: |
+            build/*.png
             build/*.log
             build/*.zip
             build/*.ipa

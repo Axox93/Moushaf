@@ -1,0 +1,49 @@
+{
+  "schema": 2,
+  "quran": {
+    "source": "https://tanzil.net",
+    "version": "1.1",
+    "chapters": 114,
+    "verses": 6236,
+    "license": "CC BY 3.0 and Tanzil verbatim text conditions",
+    "sha256": "6933e133dd56db778c801bf738848454e43648105a151e8d84d86a7cae39ec5f"
+  },
+  "font": {
+    "name": "AmiriQuran-Regular",
+    "source": "https://github.com/aliftype/amiri",
+    "license": "SIL Open Font License 1.1",
+    "sha256": "8fa95faaf7bd18b71789f6f57312003e30c5029218a035e5baf613a0222ab82d"
+  },
+  "tafsirs": [
+    {
+      "book": 42,
+      "expected": 2175,
+      "downloaded": 2175,
+      "french": 2175,
+      "sourceFrenchCount": 2175,
+      "sha256": "775493d6892fbdde506383b6c4d3574821c239926f05cf6bf20ff6856ba98cec",
+      "uniqueSourcePages": 2175,
+      "source": "https://kutub.io/fr/book/42",
+      "terms": "https://kutub.io/fr/legal/terms",
+      "translation": "AI-assisted French translation provided by Kutub, may contain errors"
+    },
+    {
+      "book": 20855,
+      "expected": 7453,
+      "downloaded": 7453,
+      "french": 7428,
+      "sourceFrenchCount": 7428,
+      "sha256": "ab79aa964e3142ae16f303433ed2ad5aacb7270f223bf4d9f8afbbe35e12adef",
+      "uniqueSourcePages": 7453,
+      "source": "https://kutub.io/fr/book/20855",
+      "terms": "https://kutub.io/fr/legal/terms",
+      "translation": "AI-assisted French translation provided by Kutub, may contain errors"
+    }
+  ],
+  "tafsirIndex": {
+    "anchors": 12472,
+    "versesPerBook": 6236,
+    "sha256": "7cc5f3d755f3eb44958edf14679d061353d9774e38bf16284dd90fc38af25669",
+    "sharedContentsSections": 74
+  }
+}

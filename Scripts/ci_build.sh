@@ -40,6 +40,24 @@ PY
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Coran.png
   xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-hizb
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Hizb-Qaf.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-fatiha
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Al-Fatiha.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-dhariyat
+  sleep 3
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-fatiha
+  sleep 2
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-library
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Bibliotheque.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-tafsir
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Tafsir.png
@@ -47,6 +65,14 @@ PY
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-sadi-verse
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/As-Sadi-50-36.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi-verse
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi-50-36.png
   fi
 elif [[ "$1" == "device" ]]; then
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \

@@ -1,1 +1,1 @@
-Source-only build. Personal Quran, metadata, fonts and tafsir resources are assembled locally and are not published here.
+Bundled offline resources for Moushaf 0.3.0. Preserve NOTICE.txt, source credits and the respective resource conditions.

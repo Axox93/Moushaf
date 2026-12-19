@@ -1,1 +1,1 @@
-Corpus volontairement absent du dépôt public : droits de redistribution à confirmer. Import local documenté dans Documentation/IMPORT.md. Aucun téléchargement de corpus dans la CI publique.
+Bundled offline resources for Moushaf 0.3.0. Preserve NOTICE.txt, source credits and the respective resource conditions.

@@ -20,11 +20,13 @@ struct QuranNavigation:Decodable,Sendable {
     let chapters:[NavigationChapter]
     let juzs:[ReadingDivision]
     let hizbs:[ReadingDivision]
+    let pageStarts:[ReadingDivision]
     static func bundled()throws->QuranNavigation {
         guard let url=Bundle.main.url(forResource:"navigation",withExtension:"json",subdirectory:"Library") else { throw CorpusError.missing }
         return try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
     }
     func chapter(_ id:Int)->NavigationChapter? { chapters.first {$0.id==id} }
+    func pageForReference(chapter:Int,verse:Int)->Int? { pageStarts.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.page }
     func divisions(chapter:Int,verse:Int)->(juz:Int,hizb:Int) {
         let juz=juzs.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.number ?? 1
         let hizb=hizbs.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.number ?? 1
@@ -53,9 +55,13 @@ struct ReadingPosition:Codable,Identifiable,Equatable,Sendable {
             positions=Array(saved.filter { (1...114).contains($0.chapter) && $0.verse>0 && (1...604).contains($0.page) }.prefix(3))
         }
         if positions.isEmpty,defaults.bool(forKey:"hasRead") {
-            let saved=defaults.string(forKey:"lastWord") ?? defaults.string(forKey:"unicodeLastReference") ?? ""
+            let word=defaults.string(forKey:"lastWord") ?? ""
+            let saved=word.isEmpty ? (defaults.string(forKey:"unicodeLastReference") ?? "") : word
             let parts=saved.split(separator:":").compactMap { Int($0) }
-            if parts.count>=2 { record(chapter:parts[0],verse:parts[1],page:defaults.integer(forKey:"lastPage"),session:UUID()) }
+            if parts.count>=2 {
+                let page=(try? QuranNavigation.bundled().pageForReference(chapter:parts[0],verse:parts[1])) ?? defaults.integer(forKey:"lastPage")
+                record(chapter:parts[0],verse:parts[1],page:page,session:UUID())
+            }
         }
     }
     func record(chapter:Int,verse:Int,page:Int,session:UUID,date:Date=Date()) {

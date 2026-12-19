@@ -41,6 +41,12 @@ struct PageVectors: Decodable {
     let ascent: CGFloat
     let descent: CGFloat
     let glyphs: [String: VectorGlyph]
+    var wordAdvances:[String:[CGFloat]]=[:]
+    private enum CodingKeys:String,CodingKey { case unitsPerEm,ascent,descent,glyphs }
+    func advances(for word:QuranWord)->[CGFloat] {
+        if let values=wordAdvances[word.id],values.count==word.glyph.unicodeScalars.count { return values }
+        return word.glyph.unicodeScalars.reversed().map { glyphs[String($0.value)]?.advance ?? 0 }
+    }
 }
 
 /// Bounded, main-actor cache: Core Text registration + exact COLR/CPAL outline fallback.
@@ -52,6 +58,10 @@ struct PageVectors: Decodable {
     private var registeredFonts:[Int:CGFont]=[:]
     private var registrationOrder:[Int]=[]
     private let limit = 5
+    private lazy var wordPositions:[String:[String:[CGFloat]]] = {
+        guard let url=Bundle.main.url(forResource:"word-positions",withExtension:"json",subdirectory:"Corpus"),let data=try? Data(contentsOf:url),let value=try? JSONDecoder().decode([String:[String:[CGFloat]]].self,from:data) else { return [:] }
+        return value
+    }()
     func vectors(_ page: Int) throws -> PageVectors {
         if let value = cache[page] { touch(page); return value }
         let data:Data
@@ -68,7 +78,8 @@ struct PageVectors: Decodable {
             guard status==Z_OK,actual==uLongf(expected) else { throw CorpusError.database("Contours QPC illisibles") };data=output
         } else if let url=Bundle.main.url(forResource:"p\(page)-vectors",withExtension:"json",subdirectory:"Corpus") { data=try Data(contentsOf:url) }
         else { throw CorpusError.pageMissing(page) }
-        let value = try JSONDecoder().decode(PageVectors.self,from:data)
+        var value = try JSONDecoder().decode(PageVectors.self,from:data)
+        value.wordAdvances=wordPositions[String(page)] ?? [:]
         cache[page] = value; touch(page)
         while recent.count > limit { cache.removeValue(forKey:recent.removeFirst()) }
         return value

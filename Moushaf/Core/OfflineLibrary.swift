@@ -44,6 +44,7 @@ struct OfflineTafsirAnchor:Sendable {
     let lastVerse:Int
     let page:Int
     let needle:String
+    let fromContents:Bool
 }
 struct TafsirSearchHit:Identifiable,Sendable {
     let page:Int
@@ -197,8 +198,8 @@ actor OfflineLibrary {
     func tafsirAnchor(book:Int,chapter:Int,verse:Int)throws->OfflineTafsirAnchor? {
         try read { db in
             var result:OfflineTafsirAnchor?
-            try rows(db,"SELECT chapter,verse,firstVerse,lastVerse,page,needle FROM tafsir_anchors WHERE book=? AND chapter=? AND verse=?",integers:[book,chapter,verse]) { s in
-                result = .init(chapter:integer(s,0),verse:integer(s,1),firstVerse:integer(s,2),lastVerse:integer(s,3),page:integer(s,4),needle:string(s,5))
+            try rows(db,"SELECT chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors WHERE book=? AND chapter=? AND verse=?",integers:[book,chapter,verse]) { s in
+                result = .init(chapter:integer(s,0),verse:integer(s,1),firstVerse:integer(s,2),lastVerse:integer(s,3),page:integer(s,4),needle:string(s,5),fromContents:string(s,6).hasPrefix("Contents interval"))
             };return result
         }
     }

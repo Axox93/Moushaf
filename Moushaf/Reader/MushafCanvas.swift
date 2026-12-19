@@ -84,14 +84,14 @@ enum MushafPageGeometry {
         let rows = max(page.lines.count,1)
         let height = bounds.height / CGFloat(rows)
         // A shared font size for the page, preserving inter-line size consistency.
-        let maxAdvance = page.lines.map { line in line.words.reduce(CGFloat.zero) { total,word in total + word.glyph.unicodeScalars.reduce(CGFloat.zero) { $0 + (vectors.glyphs[String($1.value)]?.advance ?? 0) } } }.max() ?? 1
+        let maxAdvance = page.lines.map { line in line.words.reduce(CGFloat.zero) { total,word in total+vectors.advances(for:word).reduce(0,+) } }.max() ?? 1
         let metrics=inkMetrics(page.words,vectors:vectors)
         let maximumGaps=CGFloat(page.lines.map { max(0,$0.words.count-1) }.max() ?? 0)
         let scale = min(max(1,width-maximumGaps*3)/max(maxAdvance,1),height/max(metrics.top-metrics.bottom,1)*0.90)
         for line in page.lines {
             let y = CGFloat(line.number-1)*height
             if line.kind == "surah_name" {
-                drawHeading(line.chapter ?? 1,in:CGRect(x:margin+25,y:y+4,width:width-50,height:height-8),context:ctx)
+                drawHeading(line.chapter ?? 1,in:CGRect(x:margin,y:y+4,width:width,height:height-8),context:ctx)
             } else if line.kind == "basmallah", let bv = bismillahVectors {
                 drawWords(bismillahWords,vectors:bv,scale:scale*0.85,y:y,height:height,width:width,margin:margin,centered:true,touchable:false,metrics:inkMetrics(bismillahWords,vectors:bv),context:ctx)
             } else {
@@ -116,7 +116,7 @@ enum MushafPageGeometry {
     }
     private func drawWords(_ words: [QuranWord], vectors: PageVectors, scale: CGFloat,y:CGFloat,height:CGFloat,width:CGFloat,margin:CGFloat,centered:Bool,touchable:Bool,metrics:(top:CGFloat,bottom:CGFloat),context ctx:CGContext) {
         guard !words.isEmpty else { return }
-        let advances = words.map { word in word.glyph.unicodeScalars.reduce(CGFloat.zero) { $0 + (vectors.glyphs[String($1.value)]?.advance ?? 0) } * scale }
+        let advances = words.map { vectors.advances(for:$0).reduce(0,+)*scale }
         let total = advances.reduce(0,+)
         let gap = centered ? min(3,max(0,(width-total)/CGFloat(max(words.count-1,1)))) : max(0,(width-total)/CGFloat(max(words.count-1,1)))
         var x = margin+width-(centered ? max(0,(width-total-gap*CGFloat(words.count-1))/2) : 0)
@@ -127,13 +127,13 @@ enum MushafPageGeometry {
             var offset:CGFloat = 0
             // QPC strings are logical RTL. Zero-advance pause glyphs follow the
             // base in the data and precede it in visual order at the same origin.
-            for scalar in word.glyph.unicodeScalars.reversed() {
+            for (scalar,advance) in zip(word.glyph.unicodeScalars.reversed(),vectors.advances(for:word)) {
                 guard let glyph = vectors.glyphs[String(scalar.value)] else { continue }
                 var transform = CGAffineTransform(a:scale,b:0,c:0,d:-scale,tx:x+offset,ty:baseline)
                 for layer in glyph.layers {
                     if let path = layer.path().copy(using:&transform) { ink = ink.union(path.boundingBoxOfPath) }
                 }
-                offset += glyph.advance*scale
+                offset += advance*scale
             }
             let hitRect = CGRect(x:x-gap/2,y:y,width:advances[index]+gap,height:height).union(ink).intersection(bounds)
             if touchable {
@@ -158,7 +158,7 @@ enum MushafPageGeometry {
                 CTLineDraw(line,ctx);ctx.restoreGState()
             } else {
                 offset = 0
-                for scalar in word.glyph.unicodeScalars.reversed() {
+                for (scalar,advance) in zip(word.glyph.unicodeScalars.reversed(),vectors.advances(for:word)) {
                     guard let glyph=vectors.glyphs[String(scalar.value)] else { continue }
                     ctx.saveGState();ctx.translateBy(x:x+offset,y:baseline);ctx.scaleBy(x:scale,y:-scale)
                     for layer in glyph.layers {
@@ -166,7 +166,7 @@ enum MushafPageGeometry {
                         ctx.setFillColor(monochrome ? UIColor.black.cgColor : UIColor(red:c[0],green:c[1],blue:c[2],alpha:c[3]).cgColor)
                         ctx.addPath(layer.path());ctx.fillPath()
                     }
-                    ctx.restoreGState(); offset += glyph.advance*scale
+                    ctx.restoreGState(); offset += advance*scale
                 }
             }
             x -= gap

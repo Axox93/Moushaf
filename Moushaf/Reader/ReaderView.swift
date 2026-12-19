@@ -21,6 +21,7 @@ import SwiftData
     @State private var opened=false
     @State private var pagePicker=false
     @State private var pageInput=""
+    @State private var focusID:String?
     @AppStorage("lastPage") private var lastPage=520
     @AppStorage("lastWord") private var lastWord=""
     @AppStorage("hasRead") private var hasRead=false
@@ -43,7 +44,7 @@ import SwiftData
             }
             if model.loading { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id,annotations:wordHighlights(page),monochrome:!tajweed,mode:RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,annotations:wordHighlights(page),monochrome:!tajweed,mode:RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -87,6 +88,7 @@ import SwiftData
             }
         }
         .background(pageBackground)
+        .preferredColorScheme(.light)
         .task(id:number) { await load() }
         .onReceive(ticker) { now in
             defer { lastTick=now }
@@ -126,17 +128,18 @@ import SwiftData
         let resume=lastWord
         await model.load(number)
         guard model.page?.id == number else { return }
+        focusID=nil
         if !opened {
-            if let initialReference { model.selected=model.page?.words.first { $0.verseKey==initialReference } }
-            else { model.selected=model.page?.words.first { $0.id==resume } }
+            if let initialReference { focusID=model.page?.words.first { $0.verseKey==initialReference }?.id }
+            else { focusID=model.page?.words.first { $0.id==resume }?.id }
             opened=true
         }
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
         rememberPosition()
     }
-    private func select(_ word:QuranWord,_ long:Bool) { model.selected=word;lastWord=word.id;lastInteraction=Date();rememberPosition();if long { annotate=true } }
+    private func select(_ word:QuranWord,_ long:Bool) { focusID=nil;model.selected=word;lastWord=word.id;lastInteraction=Date();rememberPosition();if long { annotate=true } }
     private func rememberPosition() {
-        guard let word=model.selected ?? model.page?.words.first else { return }
+        guard let word=model.selected ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
         lastWord=word.id
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session)
     }

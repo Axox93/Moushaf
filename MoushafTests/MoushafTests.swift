@@ -40,6 +40,22 @@ final class CorpusTests:XCTestCase {
 }
 
 @MainActor final class RenderingTests:XCTestCase {
+    func testOriginalHizbPositioningAndZeroAdvanceMarkRender()async throws {
+        try requireCorpus()
+        for id in [22,475,518] {
+            let page=try await CorpusRepository.shared.page(id)
+            let vectors=try FontStore.shared.vectors(id)
+            if id==22 { XCTAssertEqual(vectors.wordAdvances["2:142:1"],[4730,1255]) }
+            if id==518 { XCTAssertTrue(vectors.wordAdvances["50:1:1"]?.contains(where:{$0<0}) ?? false) }
+            let canvas=MushafCanvas(frame:CGRect(x:0,y:0,width:390,height:620));canvas.page=page;canvas.vectors=vectors
+            _=UIGraphicsImageRenderer(size:canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
+            XCTAssertEqual(canvas.regions.count,page.words.count)
+            if id==475 {
+                let region=try XCTUnwrap(canvas.regions.first {$0.word.id=="40:77:5"})
+                XCTAssertGreaterThan(region.rect.width,0,"Original zero-advance mark still has visible ink and a selectable region")
+            }
+        }
+    }
     func testFontAndRegionsSurviveZoom() async throws {
         try requireCorpus()
         let page=try await CorpusRepository.shared.page(520)

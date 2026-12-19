@@ -98,6 +98,17 @@ final class OfflineLibraryTests:XCTestCase {
         XCTAssertTrue(tanzil.text.contains("Tanzil Project"))
         XCTAssertTrue(tanzil.url.contains("tanzil.net"))
     }
+    func testSelectedVerseOpensIndexedPassageInBothBooks()async throws {
+        for book in [42,20855] {
+            let value=try await OfflineLibrary.shared.tafsirAnchor(book:book,chapter:50,verse:36)
+            let anchor=try XCTUnwrap(value)
+            XCTAssertGreaterThan(anchor.page,1)
+            XCTAssertLessThanOrEqual(anchor.firstVerse,36);XCTAssertGreaterThanOrEqual(anchor.lastVerse,36)
+            let page=try await OfflineLibrary.shared.tafsirPage(book:book,page:anchor.page)
+            XCTAssertNotNil(page)
+            if !anchor.needle.isEmpty { XCTAssertTrue(page?.text.contains(anchor.needle) ?? false) }
+        }
+    }
     @MainActor func testAmiriQuranIsBundledAndRegistered() throws {
         XCTAssertNotNil(Bundle.main.url(forResource:"AmiriQuran",withExtension:"ttf",subdirectory:"Library"))
         XCTAssertNotNil(UIFont(name:"AmiriQuran-Regular",size:30))

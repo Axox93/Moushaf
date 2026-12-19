@@ -41,4 +41,17 @@ for book in manifest['tafsirs']:
  assert book['uniqueSourcePages']==book['downloaded']
  assert metadata[book['book']]==(book['expected'],book['downloaded'],book['french'])
 assert set(metadata)=={42,20855}
+assert 'tafsirIndex' in manifest,'Build the verse index before compiling Moushaf 0.3.0'
+if 'tafsirIndex' in manifest:
+ anchors=db.execute('SELECT book,chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors ORDER BY book,chapter,verse').fetchall()
+ assert len(anchors)==12472
+ for book,ch,verse,first,last,page,needle,evidence in anchors:
+  assert 1<=first<=verse<=last
+  row=db.execute('SELECT body FROM tafsir_pages WHERE book=? AND page=?',(book,page)).fetchone();assert row
+  if needle:assert needle in zlib.decompress(row[0]).decode('utf-8'),(book,ch,verse,page)
+  assert evidence
+ digest=hashlib.sha256(json.dumps(anchors,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
+ assert digest==manifest['tafsirIndex']['sha256']
+ for book in [42,20855]:assert db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]==6236
+ print('Tafsir navigation: 6236 verse anchors per book; actual pages, source evidence and French scroll targets verified')
 print('Offline library: 114 chapters, 6236 verbatim verses, sources/hash/SQLite/zlib verified')

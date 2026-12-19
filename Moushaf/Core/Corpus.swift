@@ -36,8 +36,10 @@ struct QuranPage: Identifiable, Sendable {
 }
 
 enum ChapterNames {
+    private static let navigation=try? QuranNavigation.bundled()
     static func name(_ id: Int) -> String {
-        switch id {
+        if let name=navigation?.chapter(id)?.name { return name }
+        return switch id {
         case 1: "Al-Fatiha"
         case 2: "Al-Baqara"
         case 50: "Qaf"

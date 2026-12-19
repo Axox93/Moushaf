@@ -1,0 +1,21 @@
+QPC V4 TAJWEED — NON-COMMERCIAL APPLICATION
+Original fonts: King Fahad Glorious Quran Printing Complex, Madinah.
+Tajweed colours: Dar Al-Maarifah / Easy Quran, Dr Eng. Taha Subhi.
+Colour font features: Ayman Siddiqui; Rania, Amena, Naveed Ahmed,
+Mohammed Zahid, Tooba and Anza; Sadaqa-e-Jaria, non-commercial.
+QUL lists free non-commercial use, app bundling and republishing as permitted.
+Commercial use requires written permission from Ayman Siddiqui.
+https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence
+https://zoopernet.com/
+
+Layout metadata: QUL / Tarteel and contributors, CC BY 4.0.
+https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence
+https://creativecommons.org/licenses/by/4.0/
+
+This is a local normalized import of public Mushaf 19 previews, not a copy
+of the original protected SQLite/JSON archives. The vector contours are
+generated from the original COLR/CPAL font layers. No page scan is included.
+The glyph resource has no separately confirmed open licence in the QUL
+catalogue; this application does not assert a general open-source licence
+for all Quran resources. Preserve their respective conditions and credits.
+https://qul.tarteel.ai/resources/quran-script/v4-glyphs-with-tajweed-word-by-word

@@ -69,6 +69,7 @@ struct LearningArchive:Codable {
     var configuration:LearningConfiguration?=nil
     var results:[LearningResult]=[]
     var draft:LearningDraft?=nil
+    var suspendedDrafts:[LearningDraft]?=nil
     var errors:[LearningPersonalError]=[]
     var dayOverrides:[String:LearningDayType]=[:]
     var postponed:[String]=[]
@@ -136,6 +137,7 @@ enum LearningSchedule {
     func today(_ block:LearningBlock)->LearningPassage? {
         guard let config=archive.configuration,!archive.postponed.contains(dayKey(clock.now())+block.rawValue) else { return nil }
         if let draft=archive.draft,draft.block==block { return draft.passage }
+        if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID}) { return draft.passage }
         let date=clock.day(clock.now())
         if archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && clock.day($0.completed)==date}) { return nil }
         if block == .sabaq {
@@ -144,10 +146,19 @@ enum LearningSchedule {
             return LearningSchedule.passage(from:candidates,after:learned,lines:config.dailyLines)
         }
         let recent=clock.adding(-7,to:date)
-        return latest.filter { $0.due<=date && (block == .sabqi ? $0.completed>=recent : $0.completed<recent) }.sorted { $0.due<$1.due }.first?.passage
+        return latest.filter { item in
+            let acquired=archive.results.filter {$0.profileID==archive.profileID && $0.passage.id==item.passage.id && $0.block == .sabaq}.map(\.completed).min() ?? item.completed
+            return item.due<=date && (block == .sabqi ? acquired>=recent : acquired<recent)
+        }.sorted { $0.due<$1.due }.first?.passage
     }
     func begin(_ block:LearningBlock,passage:LearningPassage) {
         if archive.draft?.passage.id==passage.id,archive.draft?.block==block { return }
+        if let previous=archive.draft {
+            var suspended=archive.suspendedDrafts ?? [];suspended.removeAll {$0.id==previous.id};suspended.append(previous);archive.suspendedDrafts=suspended
+        }
+        if let resumed=archive.suspendedDrafts?.first(where:{$0.block==block && $0.passage.id==passage.id}) {
+            archive.suspendedDrafts?.removeAll {$0.id==resumed.id};archive.draft=resumed;persist();return
+        }
         guard let page=passage.pages.first else { return }
         archive.draft = .init(id:UUID(),profileID:archive.profileID,passage:passage,block:block,page:page);persist()
     }

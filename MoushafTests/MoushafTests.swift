@@ -94,7 +94,7 @@ final class CorpusTests:XCTestCase {
 
 @MainActor final class PersistenceTests:XCTestCase {
     func testArchiveRoundTripAndIdempotence() throws {
-        let schema=Schema(versionedSchema:PersonalSchemaV1.self)
+        let schema=Schema(versionedSchema:PersonalSchemaV2.self)
         let first=try ModelContainer(for:schema,configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
         let context=first.mainContext
         context.insert(Annotation(startID:"50:36:1",endID:"50:36:4",page:520,note:"Note personnelle",category:0,review:true))
@@ -109,7 +109,7 @@ final class CorpusTests:XCTestCase {
         XCTAssertEqual(try second.mainContext.fetchCount(FetchDescriptor<Bookmark>()),1)
     }
     func testInvalidArchiveDoesNotMutate() throws {
-        let schema=Schema(versionedSchema:PersonalSchemaV1.self)
+        let schema=Schema(versionedSchema:PersonalSchemaV2.self)
         let container=try ModelContainer(for:schema,configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
         let data=Data("{\"version\":99,\"annotations\":[],\"bookmarks\":[],\"collections\":[],\"days\":[]}".utf8)
         XCTAssertThrowsError(try PersonalArchive.restore(data,into:container.mainContext))

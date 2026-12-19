@@ -10,6 +10,7 @@ struct WordRegion {
 struct WordHighlight {
     let category:Int
     let opacity:Double
+    var selectionID:String=""
 }
 enum MushafPageGeometry {
     static func fittedSize(viewport:CGSize,opening:Bool)->CGSize {
@@ -145,7 +146,14 @@ enum MushafPageGeometry {
                 regions.append(WordRegion(word:word,rect:hitRect))
                 if let annotation=annotations[word.id] {
                     UIColor(Palette.categories[min(6,max(0,annotation.category))]).withAlphaComponent(annotation.opacity).setFill()
-                    UIBezierPath(roundedRect:hitRect.insetBy(dx:1,dy:3),cornerRadius:4).fill()
+                    func same(_ neighbor:Int)->Bool {
+                        guard words.indices.contains(neighbor),let other=annotations[words[neighbor].id] else { return false }
+                        return other.selectionID==annotation.selectionID && other.category==annotation.category && other.opacity==annotation.opacity
+                    }
+                    var corners:UIRectCorner=[]
+                    if !same(index-1) { corners.formUnion([.topRight,.bottomRight]) }
+                    if !same(index+1) { corners.formUnion([.topLeft,.bottomLeft]) }
+                    UIBezierPath(roundedRect:hitRect.insetBy(dx:0,dy:3),byRoundingCorners:corners,cornerRadii:CGSize(width:5,height:5)).fill()
                 }
                 if let selected=page?.words.first(where:{$0.id==selectedID}),selected.verseKey==word.verseKey,selected.id != word.id {
                     UIColor(red:1,green:0.72,blue:0.47,alpha:0.08).setFill()

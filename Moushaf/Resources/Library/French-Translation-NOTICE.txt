@@ -1,0 +1,15 @@
+
+
+# --------------------------------------------------------------------
+#
+#  Quran Translation
+#  Name: Hamidullah
+#  Translator: Muhammad Hamidullah
+#  Language: French
+#  ID: fr.hamidullah
+#  Last Update: July 18, 2011
+#  Source: Tanzil.net
+#
+# --------------------------------------------------------------------
+Non-commercial use only: https://tanzil.net/trans/
+Original source SHA256: e2abc2142e8bc988d2a8ebd95af2544ed8b675732644d738336239ce5ad2fb66

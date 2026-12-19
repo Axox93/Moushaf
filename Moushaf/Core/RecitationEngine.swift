@@ -125,7 +125,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
         guard !active else { return }
         self.passage=passage
         denied=false;error=nil
-        let allowed=await withCheckedContinuation { continuation in AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning:$0) } }
+        let allowed=await AVAudioApplication.requestRecordPermission()
         guard allowed else { denied=true;state = .failed;error="Le microphone est désactivé. La lecture manuelle reste disponible.";return }
         AudioPlayer.shared.pause()
         SpeechPlayback.shared.stop()

@@ -14,6 +14,7 @@ import SwiftData
     @State private var browsing=false
     @State private var autoCenter=true
     @State private var trackingID:String?
+    @State private var highlightUndo:AnnotationUndo?
     @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @State private var number=520
@@ -63,11 +64,12 @@ import SwiftData
                 VStack(alignment:.leading,spacing:10) {
                     Divider()
                     HStack {
-                        Text(selected.french ?? "Verset \(selected.verseKey)").font(.body)
+                        Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible pour ce passage").font(.body).lineLimit(5)
                         Spacer()
                         Button { model.selected=nil } label:{ Image(systemName:"xmark").frame(width:44,height:44) }.accessibilityLabel("Fermer la traduction")
                     }
-                    if selected.french != nil { Text("Sens du mot sélectionné · mode mot à mot").font(.caption).foregroundStyle(.secondary) }
+                    if let french=selected.french { Text("Sens du mot : \(french) · mode mot à mot").font(.caption).foregroundStyle(.secondary) }
+                    else { Text("\(FrenchTranslation.edition?.translator ?? "") · alignement mot à mot français indisponible").font(.caption).foregroundStyle(.secondary) }
                     HStack {
                         Button { model.selectAdjacentVerse(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
                         Spacer();Text(selected.verseKey).monospacedDigit();Spacer()
@@ -76,8 +78,9 @@ import SwiftData
                         Menu {
                             Button("Annoter",systemImage:"pencil") { annotate=true }
                             Button("Signet de verset",systemImage:"bookmark") { context.insert(Bookmark(page:number,wordID:selected.id));save() }
-                            if let text=selected.unicode { Button("Copier le mot arabe",systemImage:"doc.on.doc") { UIPasteboard.general.string=text } }
+                            if let text=selected.unicode ?? VerifiedVoiceWords.words[selected.id] { Button("Copier le mot arabe",systemImage:"doc.on.doc") { UIPasteboard.general.string=text } }
                             Button("Écouter le verset",systemImage:"play") { play(selected) }
+                            Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { removeHighlight(selected) }
                         } label:{ Image(systemName:"ellipsis.circle").frame(width:44,height:44) }
                     }
                 }.padding(.horizontal,18).background(.background)
@@ -94,6 +97,7 @@ import SwiftData
                 }.font(.subheadline).padding(.horizontal,12)
                 if AudioPlayer.shared.current != nil { MiniPlayer() }
             }
+            if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
         }
         .background(pageBackground)
         .preferredColorScheme(.light)
@@ -108,7 +112,7 @@ import SwiftData
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }
-        .sheet(isPresented:$showTafsir) { TafsirLibrary(verse:model.selected?.verseKey) }
+        .fullScreenCover(isPresented:$showTafsir) { UnifiedTafsirReader(reference:model.selected?.verseKey ?? "1:1") }
         .sheet(isPresented:$pagePicker) {
             NavigationStack { Form { TextField("Page de 1 à 604",text:$pageInput).keyboardType(.numberPad);Button("Ouvrir cette page") { if let value=Int(pageInput),(1...604).contains(value) { number=value;pagePicker=false } } }.navigationTitle("Aller à une page").navigationBarTitleDisplayMode(.inline).toolbar { Button("Fermer") { pagePicker=false } } }.presentationDetents([.height(240)])
         }
@@ -127,12 +131,16 @@ import SwiftData
         guard showAnnotations else { return [:] }
         var result:[String:WordHighlight]=[:]
         for annotation in annotations where annotation.page==page.id {
-            let words=page.words
-            if let start=words.firstIndex(where:{$0.id==annotation.startID}),let end=words.firstIndex(where:{$0.id==annotation.endID}) {
-                for word in words[min(start,end)...max(start,end)] { result[word.id]=WordHighlight(category:annotation.category,opacity:annotation.opacity) }
-            }
+            for word in AnnotationService.coveredWords(annotation,page:page) { result[word.id]=WordHighlight(category:annotation.category,opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
         }
         return result
+    }
+    private func removeHighlight(_ word:QuranWord) {
+        guard let page=model.page else { return }
+        do {
+            highlightUndo=try AnnotationService.remove(words:Set(page.words.filter {$0.verseKey==word.verseKey}.map(\.id)),page:page,context:context)
+            Task { try? await Task.sleep(for:.seconds(6));highlightUndo=nil }
+        } catch { self.error=error.localizedDescription }
     }
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
     private func jump(_ page:Int,_ reference:String?) {

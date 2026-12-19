@@ -6,14 +6,14 @@ import SwiftData
     private let startupError:String?
     init() {
         do {
-            container=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV1.self),migrationPlan:PersonalMigrationPlan.self,configurations:[ModelConfiguration(cloudKitDatabase:.none)])
+            container=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),migrationPlan:PersonalMigrationPlan.self,configurations:[ModelConfiguration(cloudKitDatabase:.none)])
             startupError=nil
         } catch { container=nil;startupError=error.localizedDescription }
     }
     var body:some Scene {
         WindowGroup {
             if let container { RootView().modelContainer(container).tint(Palette.burgundy) }
-            else { ContentUnavailableView("Données personnelles indisponibles",systemImage:"externaldrive.badge.exclamationmark",description:Text(startupError ?? "Réessayez après avoir libéré de l’espace.")) }
+            else { ContentUnavailableView("DonnÃ©es personnelles indisponibles",systemImage:"externaldrive.badge.exclamationmark",description:Text(startupError ?? "RÃ©essayez aprÃ¨s avoir libÃ©rÃ© de lâ€™espace.")) }
         }
     }
 }
@@ -23,7 +23,7 @@ enum Palette {
     static let ivory=Color(red:0.99,green:0.97,blue:0.94)
     static let gold=Color(red:0.73,green:0.48,blue:0.16)
     static let categories:[Color]=[.red,.orange,.yellow,.green,.blue,.purple,.pink]
-    static let categoryNames=["Erreur","Hésitation","Révision","Maîtrise","Remarque","Mémorisation","Méditation"]
+    static let categoryNames=["Erreur","HÃ©sitation","RÃ©vision","MaÃ®trise","Remarque","MÃ©morisation","MÃ©ditation"]
 }
 
 struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
@@ -39,7 +39,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             ProgrammeView(open:open).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             BookmarksView(open:open).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
-            SettingsView().tabItem { Label("Réglages",systemImage:"gearshape") }.tag(4)
+            SettingsView().tabItem { Label("RÃ©glages",systemImage:"gearshape") }.tag(4)
         }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)

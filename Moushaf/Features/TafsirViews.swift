@@ -21,10 +21,7 @@ import AVFoundation
                     }
                     if books.isEmpty { Text(error ?? "Ouverture de la bibliothèque…").foregroundStyle(.secondary) }
                 }
-                Section("À propos des traductions") {
-                    Text("Les traductions françaises proviennent du pipeline IA de Kutub et de ses contributions. Elles peuvent contenir des erreurs. Les textes absents ne sont ni traduits ni complétés par l’application.").font(.callout)
-                    Link("Source et conditions de partage Kutub",destination:URL(string:"https://kutub.io/fr/legal/terms")!)
-                }
+                Section("À propos des traductions") { Text("Les commentaires français sont des traductions assistées par IA et peuvent contenir des erreurs. Les textes absents ne sont ni traduits ni complétés par l’application.").font(.callout) }
             }
             .navigationTitle("Tafsirs")
             .task { do { books=try await OfflineLibrary.shared.books() } catch { self.error=error.localizedDescription } }
@@ -44,7 +41,7 @@ import AVFoundation
     @State private var showingSearch=false
     @State private var loading=true
     @State private var error:String?
-    @State private var speech=AVSpeechSynthesizer()
+    @State private var speech=SpeechPlayback.shared.synthesizer
     @State private var favorite=false
     @State private var resolving:Bool
     @State private var missingAnchor=false
@@ -70,9 +67,11 @@ import AVFoundation
                         VStack(alignment:.leading,spacing:18) {
                             Color.clear.frame(height:1).id("top")
                             if let arabic {
-                                Text(arabic.text).font(.custom("AmiriQuran-Regular",size:29)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing)
-                                Text("Verset sélectionné \(arabic.id)").font(.caption).foregroundStyle(.secondary)
-                                if let anchor { Text(anchor.firstVerse==anchor.lastVerse ? "Commentaire du verset \(anchor.chapter):\(anchor.firstVerse)" : "Commentaire des versets \(anchor.chapter):\(anchor.firstVerse)–\(anchor.lastVerse)").font(.caption.bold()).foregroundStyle(Palette.burgundy) }
+                                VStack(alignment:.leading,spacing:10) {
+                                    Text("Verset \(arabic.verse) · \(FrenchTranslation.edition?.translator ?? "Traduction indisponible")").font(.subheadline.bold()).foregroundStyle(Palette.burgundy)
+                                    Text(FrenchTranslation.verse(arabic.id) ?? "Traduction indisponible pour ce passage").font(.system(size:effectiveTextSize)).lineSpacing(5)
+                                }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(Palette.ivory,in:RoundedRectangle(cornerRadius:18))
+                                if let anchor { Text(anchor.firstVerse==anchor.lastVerse ? "Tafsir · Verset \(anchor.firstVerse)" : "Tafsir · Versets \(anchor.firstVerse) à \(anchor.lastVerse)").font(.title3.bold()) }
                                 if anchor?.fromContents == true { Text("Ouverture de la section commune indiquée par la table des matières.").font(.caption).foregroundStyle(.secondary) }
                                 Divider()
                             }
@@ -87,8 +86,7 @@ import AVFoundation
                                 ContentUnavailableView("Français indisponible pour cette page",systemImage:"text.book.closed",description:Text("Cette page n’a pas de texte français publié dans la source importée. Aucun contenu arabe ou texte généré ne le remplace."))
                             }
                             Divider()
-                            Text("Source : Kutub · traduction française assistée par IA, susceptible d’erreurs. Texte conservé tel que téléchargé.").font(.caption).foregroundStyle(.secondary)
-                            if let url=URL(string:book.source+"/\(page)") { Link("Voir cette page sur Kutub",destination:url) }
+                            Text("Commentaire français traduit avec assistance IA, susceptible d’erreurs. Auteur : \(book.author). Texte de l’édition conservé.").font(.caption).foregroundStyle(.secondary)
                         }.padding(22)
                     }.onAppear { DispatchQueue.main.asyncAfter(deadline:.now()+0.1) { proxy.scrollTo(scrollTarget,anchor:.top) } }
                     .onChange(of:page) { _,_ in proxy.scrollTo("top",anchor:.top) }

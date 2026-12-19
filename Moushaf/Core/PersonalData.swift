@@ -43,13 +43,57 @@ enum PersonalSchemaV1: VersionedSchema {
         init(date: Date) { self.date=date }
     }
 }
-typealias Annotation = PersonalSchemaV1.Annotation
-typealias Bookmark = PersonalSchemaV1.Bookmark
-typealias ReadingDay = PersonalSchemaV1.ReadingDay
-typealias BookmarkCollection = PersonalSchemaV1.BookmarkCollection
+enum PersonalSchemaV2: VersionedSchema {
+    static var versionIdentifier: Schema.Version { .init(2,0,0) }
+    static var models: [any PersistentModel.Type] { [Annotation.self, Bookmark.self, ReadingDay.self, BookmarkCollection.self] }
+    @Model final class Annotation {
+        var id: UUID = UUID()
+        var startID: String = ""
+        var endID: String = ""
+        var page: Int = 1
+        var note: String = ""
+        var category: Int = 0
+        var opacity: Double = 0.3
+        var highlighted: Bool = true
+        var excludedWordIDs: [String] = []
+        var corrected: Bool = false
+        var review: Bool = false
+        var created: Date = Date()
+        var modified: Date = Date()
+        init(startID: String, endID: String, page: Int, note: String, category: Int, review: Bool) {
+            self.startID=startID; self.endID=endID; self.page=page; self.note=note; self.category=category; self.review=review
+        }
+    }
+    @Model final class Bookmark {
+        var id: UUID = UUID()
+        var page: Int = 1
+        var wordID: String? = nil
+        var collectionID: UUID? = nil
+        var created: Date = Date()
+        init(page: Int, wordID: String? = nil, collectionID: UUID? = nil) { self.page=page; self.wordID=wordID; self.collectionID=collectionID }
+    }
+    @Model final class BookmarkCollection {
+        var id: UUID = UUID()
+        var name: String = ""
+        var color: Int = 0
+        init(name: String, color: Int) { self.name=name; self.color=color }
+    }
+    @Model final class ReadingDay {
+        var id: UUID = UUID()
+        var date: Date = Date()
+        var consulted: [Int] = []
+        var validated: [Int] = []
+        var activeSeconds: Double = 0
+        init(date: Date) { self.date=date }
+    }
+}
+typealias Annotation = PersonalSchemaV2.Annotation
+typealias Bookmark = PersonalSchemaV2.Bookmark
+typealias ReadingDay = PersonalSchemaV2.ReadingDay
+typealias BookmarkCollection = PersonalSchemaV2.BookmarkCollection
 enum PersonalMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [PersonalSchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [PersonalSchemaV1.self,PersonalSchemaV2.self] }
+    static var stages: [MigrationStage] { [.lightweight(fromVersion:PersonalSchemaV1.self,toVersion:PersonalSchemaV2.self)] }
 }
 
 struct PersonalArchive: Codable {
@@ -58,13 +102,13 @@ struct PersonalArchive: Codable {
     var bookmarks: [Mark]
     var collections: [Collection]
     var days: [Day]
-    struct Note: Codable { let id: UUID; let startID: String; let endID: String; let page: Int; let note: String; let category: Int; let opacity: Double; let corrected: Bool; let review: Bool; let created: Date; let modified: Date }
+    struct Note: Codable { let id: UUID; let startID: String; let endID: String; let page: Int; let note: String; let category: Int; let opacity: Double; let corrected: Bool; let review: Bool; let created: Date; let modified: Date; var highlighted:Bool?=nil; var excludedWordIDs:[String]?=nil }
     struct Mark: Codable { let id: UUID; let page: Int; let wordID: String?; let collectionID: UUID?; let created: Date }
     struct Collection: Codable { let id: UUID; let name: String; let color: Int }
     struct Day: Codable { let id: UUID; let date: Date; let consulted: [Int]; let validated: [Int]; let activeSeconds: Double }
     @MainActor static func export(from context: ModelContext) throws -> Data {
         let archive = PersonalArchive(
-            annotations: try context.fetch(FetchDescriptor<Annotation>()).map { .init(id:$0.id,startID:$0.startID,endID:$0.endID,page:$0.page,note:$0.note,category:$0.category,opacity:$0.opacity,corrected:$0.corrected,review:$0.review,created:$0.created,modified:$0.modified) },
+            annotations: try context.fetch(FetchDescriptor<Annotation>()).map { .init(id:$0.id,startID:$0.startID,endID:$0.endID,page:$0.page,note:$0.note,category:$0.category,opacity:$0.opacity,corrected:$0.corrected,review:$0.review,created:$0.created,modified:$0.modified,highlighted:$0.highlighted,excludedWordIDs:$0.excludedWordIDs) },
             bookmarks: try context.fetch(FetchDescriptor<Bookmark>()).map { .init(id:$0.id,page:$0.page,wordID:$0.wordID,collectionID:$0.collectionID,created:$0.created) },
             collections: try context.fetch(FetchDescriptor<BookmarkCollection>()).map { .init(id:$0.id,name:$0.name,color:$0.color) },
             days: try context.fetch(FetchDescriptor<ReadingDay>()).map { .init(id:$0.id,date:$0.date,consulted:$0.consulted,validated:$0.validated,activeSeconds:$0.activeSeconds) })
@@ -85,7 +129,7 @@ struct PersonalArchive: Codable {
         do {
             for n in archive.annotations where noteIDs.insert(n.id).inserted {
                 let value=Annotation(startID:n.startID,endID:n.endID,page:n.page,note:n.note,category:n.category,review:n.review)
-                value.id=n.id; value.opacity=n.opacity; value.corrected=n.corrected; value.created=n.created; value.modified=n.modified; context.insert(value)
+                value.id=n.id; value.highlighted=n.highlighted ?? true; value.excludedWordIDs=n.excludedWordIDs ?? []; value.opacity=n.opacity; value.corrected=n.corrected; value.created=n.created; value.modified=n.modified; context.insert(value)
             }
             for n in archive.bookmarks where markIDs.insert(n.id).inserted {
                 let value=Bookmark(page:n.page,wordID:n.wordID,collectionID:n.collectionID); value.id=n.id; value.created=n.created; context.insert(value)
@@ -101,7 +145,7 @@ struct PersonalArchive: Codable {
     }
 }
 
-/// Integration seam only. Hifdh scheduling and learning behavior belong to V2.
+/// Stable integration seam retained for external learning consumers.
 protocol FutureLearningConsumer {
     func consumeSelection(startWordID: String, endWordID: String, page: Int) async
 }

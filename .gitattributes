@@ -1,0 +1,7 @@
+* text=auto
+*.swift text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+Moushaf/Resources/Library/* -text
+
+Moushaf/Resources/Corpus/* -text

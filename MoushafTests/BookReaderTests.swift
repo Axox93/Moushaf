@@ -36,6 +36,13 @@ import SQLite3
         }
         XCTAssertLessThan(MushafPageGeometry.fittedSize(viewport:CGSize(width:390,height:800),opening:true).height,MushafPageGeometry.fittedSize(viewport:CGSize(width:390,height:800),opening:false).height)
     }
+    func testExistingUnicodeResumeMigratesWithoutInventedCards()throws {
+        let suite="moushaf-migration-test-\(UUID())"
+        let defaults=try XCTUnwrap(UserDefaults(suiteName:suite));defer { defaults.removePersistentDomain(forName:suite) }
+        defaults.set(true,forKey:"hasRead");defaults.set("",forKey:"lastWord");defaults.set("50:36",forKey:"unicodeLastReference");defaults.set(520,forKey:"lastPage")
+        let positions=ReadingHistoryStore(defaults:defaults).positions
+        XCTAssertEqual(positions.count,1);XCTAssertEqual(positions.first?.reference,"50:36");XCTAssertEqual(positions.first?.page,520)
+    }
 }
 
 final class TafsirNavigationTests:XCTestCase {
@@ -44,12 +51,13 @@ final class TafsirNavigationTests:XCTestCase {
         defer { try? FileManager.default.removeItem(at:url) }
         var db:OpaquePointer?
         XCTAssertEqual(sqlite3_open(url.path,&db),SQLITE_OK)
-        let sql="CREATE TABLE tafsir_anchors(book INTEGER,chapter INTEGER,verse INTEGER,firstVerse INTEGER,lastVerse INTEGER,page INTEGER,needle TEXT);INSERT INTO tafsir_anchors VALUES(42,50,36,36,40,1700,'section');INSERT INTO tafsir_anchors VALUES(20855,50,36,36,36,6500,'heading');"
+        let sql="CREATE TABLE tafsir_anchors(book INTEGER,chapter INTEGER,verse INTEGER,firstVerse INTEGER,lastVerse INTEGER,page INTEGER,needle TEXT,evidence TEXT);INSERT INTO tafsir_anchors VALUES(42,50,36,36,40,1700,'section','Contents interval: test fixture');INSERT INTO tafsir_anchors VALUES(20855,50,36,36,36,6500,'heading','Explicit heading: test fixture');"
         XCTAssertEqual(sqlite3_exec(db,sql,nil,nil,nil),SQLITE_OK);sqlite3_close(db)
         let library=OfflineLibrary(url:url)
         let sadi=try await library.tafsirAnchor(book:42,chapter:50,verse:36)
         XCTAssertEqual(sadi?.page,1700)
         XCTAssertEqual(sadi?.lastVerse,40)
+        XCTAssertEqual(sadi?.fromContents,true)
         let qurtubi=try await library.tafsirAnchor(book:20855,chapter:50,verse:36)
         XCTAssertEqual(qurtubi?.page,6500)
         let missing=try await library.tafsirAnchor(book:42,chapter:50,verse:35)

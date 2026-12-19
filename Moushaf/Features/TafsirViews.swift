@@ -73,6 +73,7 @@ import AVFoundation
                                 Text(arabic.text).font(.custom("AmiriQuran-Regular",size:29)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing)
                                 Text("Verset sélectionné \(arabic.id)").font(.caption).foregroundStyle(.secondary)
                                 if let anchor { Text(anchor.firstVerse==anchor.lastVerse ? "Commentaire du verset \(anchor.chapter):\(anchor.firstVerse)" : "Commentaire des versets \(anchor.chapter):\(anchor.firstVerse)–\(anchor.lastVerse)").font(.caption.bold()).foregroundStyle(Palette.burgundy) }
+                                if anchor?.fromContents == true { Text("Ouverture de la section commune indiquée par la table des matières.").font(.caption).foregroundStyle(.secondary) }
                                 Divider()
                             }
                             HStack { Text(book.author).font(.subheadline.bold());Spacer();Text(sourcePageLabel).font(.caption).foregroundStyle(.secondary) }

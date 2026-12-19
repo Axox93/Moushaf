@@ -2,7 +2,7 @@ name: iOS build and tests
 
 on:
   push:
-    branches: [main]
+    branches: [ios-code-build-v030]
   pull_request:
   workflow_dispatch:
 

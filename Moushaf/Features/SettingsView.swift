@@ -12,7 +12,7 @@ struct ArchiveDocument:FileDocument {
 
 @MainActor struct SettingsView:View {
     @Environment(\.modelContext) private var context
-    @AppStorage("readingTheme") private var theme="Crème"
+    @AppStorage("readingTheme") private var theme="Blanc"
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
     @AppStorage("renderMode") private var renderMode=RenderMode.vector.rawValue
@@ -23,7 +23,7 @@ struct ArchiveDocument:FileDocument {
     var body:some View {
         NavigationStack { Form {
             Section("Apparence") {
-                Text("Lecture active : texte Unicode Tanzil avec Amiri Quran. La taille du texte se règle dans le lecteur. Les options ci-dessous concernent le moteur QPC optionnel.").font(.caption).foregroundStyle(.secondary)
+                Text("Lecture du moushaf QPC V4 Tajweed en 604 pages. Le zoom conserve la disposition et les fins de lignes du livre.").font(.caption).foregroundStyle(.secondary)
                 Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
                     .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Text("Pour préserver le contraste des couleurs QPC, la page reste claire dans les thèmes Nuit et OLED jusqu’à validation d’une palette sombre sur iPhone.").font(.caption).foregroundStyle(.secondary)
@@ -49,7 +49,7 @@ struct ArchiveDocument:FileDocument {
                 Link("Police QPC V4 Tajweed · usage non commercial",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
                 Link("Disposition Médine 1441H · CC BY 4.0",destination:URL(string:"https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence")!)
                 Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajweed : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Redistribution commerciale soumise à autorisation écrite.").font(.caption)
-                Text("Copie personnelle : Coran Unicode complet et bibliothèque de tafsirs locale. Le jeu QPC V4 reste distinct ; ses ressources ne sont pas incluses dans ce paquet tant que leurs conditions d’utilisation ne sont pas clarifiées.").font(.caption).foregroundStyle(.secondary)
+                Text("Les véritables polices QPC V4 et leur disposition en pages sont incluses. Le texte Tanzil sert à la recherche et aux extraits copiables. Les ressources QPC sont réservées à un usage non commercial selon leurs conditions.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Réglages")
             .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Moushaf-sauvegarde") { result in if case .failure(let error)=result { message=error.localizedDescription } }

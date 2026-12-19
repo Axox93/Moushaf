@@ -14,10 +14,17 @@ with zipfile.ZipFile(args.ipa) as archive:
  assert 'Library/AmiriQuran.ttf' in info['UIAppFonts']
  assert archive.getinfo(prefix+'Moushaf').file_size>0
  with tempfile.TemporaryDirectory(prefix='moushaf-ipa-check-') as scratch:
-  resources=Path(scratch)
-  for name in ['library.sqlite','manifest.json','quran-uthmani.txt','quran-data.xml','AmiriQuran.ttf','Amiri-OFL.txt','NOTICE.txt']:
-   (resources/name).write_bytes(archive.read(prefix+'Library/'+name))
+  resources=Path(scratch)/'Library';resources.mkdir()
+  corpus=Path(scratch)/'Corpus';corpus.mkdir()
+  for folder,destination in [('Library',resources),('Corpus',corpus)]:
+   for entry in archive.namelist():
+    marker=prefix+folder+'/'
+    if not entry.startswith(marker) or entry.endswith('/'):continue
+    name=entry[len(marker):]
+    assert '/' not in name and '\\' not in name and name not in ['.','..'],'Unexpected nested resource path'
+    (destination/name).write_bytes(archive.read(entry))
   subprocess.run([sys.executable,str(Path(__file__).with_name('verify_offline_library.py')),'--resources',str(resources),'--require-complete'],check=True)
+  subprocess.run([sys.executable,str(Path(__file__).with_name('verify_corpus.py')),'--corpus-dir',str(corpus),'--library-dir',str(resources)],check=True)
  signed=any(name.startswith(prefix+'_CodeSignature/') for name in archive.namelist())
  print(f"IPA {info['CFBundleShortVersionString']} ({info['CFBundleVersion']}), iOS {info['MinimumOSVersion']}+, signature present: {signed}")
 print('SHA256',hashlib.sha256(args.ipa.read_bytes()).hexdigest())

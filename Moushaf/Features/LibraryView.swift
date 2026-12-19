@@ -4,6 +4,7 @@ import SwiftData
 @MainActor struct LibraryView:View {
     let open:(Int)->Void
     let openReference:(Int,Int)->Void
+    let openPosition:(Int,String?)->Void
     @Query(sort:\Bookmark.created,order:.reverse) private var bookmarks:[Bookmark]
     @State private var history=ReadingHistoryStore.shared
     @State private var catalog:QuranNavigation?
@@ -63,11 +64,11 @@ import SwiftData
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack(spacing:12) {
                         ForEach(Array(history.positions.enumerated()),id:\.element.id) { index,position in
-                            Button { openReference(position.chapter,position.verse) } label:{
+                            Button { openPosition(position.page,position.reference) } label:{
                                 VStack(alignment:.leading,spacing:9) {
                                     HStack { Text(catalog?.chapter(position.chapter)?.name ?? ChapterNames.name(position.chapter)).font(.subheadline.bold()).lineLimit(1);Spacer(minLength:8);Image(systemName:"arrow.up.right").font(.caption.bold()).foregroundStyle(index==0 ? Palette.gold : .secondary) }
                                     Text("\(position.reference) · Page \(position.page)").font(.caption).foregroundStyle(index==0 ? Palette.ivory.opacity(0.85) : .secondary)
-                                }.padding(14).frame(width:185,alignment:.leading).background(index==0 ? Palette.burgundy : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:18)).foregroundStyle(index==0 ? .white : Palette.burgundy)
+                                }.padding(14).frame(width:148,alignment:.leading).background(index==0 ? Palette.burgundy : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:18)).foregroundStyle(index==0 ? .white : Palette.burgundy)
                             }.buttonStyle(.plain).accessibilityLabel("Reprendre \(position.reference), page \(position.page)")
                         }
                     }.padding(.horizontal,inset)
@@ -133,7 +134,7 @@ import SwiftData
             ForEach(bookmarks) { bookmark in
                 Button {
                     let parts=bookmark.wordID?.split(separator:":").compactMap { Int($0) } ?? []
-                    if parts.count>=2 { openReference(parts[0],parts[1]) } else { open(bookmark.page) }
+                    if parts.count>=2 { openPosition(bookmark.page,"\(parts[0]):\(parts[1])") } else { open(bookmark.page) }
                 } label:{ HStack { Image(systemName:"bookmark.fill");Text("Page \(bookmark.page)");Spacer();if let word=bookmark.wordID { Text(word.split(separator:":").prefix(2).joined(separator:":")).font(.caption) };Image(systemName:"chevron.right") }.padding(18) }.buttonStyle(.plain)
                 Divider()
             }

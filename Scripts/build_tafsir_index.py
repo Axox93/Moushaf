@@ -1,7 +1,7 @@
 """Index explicit verse/range headings in downloaded editions. No semantic guesses."""
-import argparse,json,re,sqlite3,zlib,shutil,collections,unicodedata,functools
+import argparse,json,re,sqlite3,zlib,shutil,collections,unicodedata,functools,hashlib
 from pathlib import Path
-parser=argparse.ArgumentParser();parser.add_argument('--cache',type=Path,required=True);args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--cache',type=Path,required=True);parser.add_argument('--require-complete',action='store_true');args=parser.parse_args()
 root=Path(__file__).resolve().parents[1]/'Moushaf/Resources/Library'
 cache=sqlite3.connect(args.cache/'personal-tafsir-cache.sqlite')
 staging=root/'library.index-staging.sqlite';shutil.copyfile(root/'library.sqlite',staging)
@@ -10,10 +10,12 @@ counts=dict(db.execute('SELECT id,verseCount FROM chapters'))
 db.executescript('DROP TABLE IF EXISTS tafsir_anchors;CREATE TABLE tafsir_anchors(book INTEGER,chapter INTEGER,verse INTEGER,firstVerse INTEGER,lastVerse INTEGER,page INTEGER,needle TEXT,evidence TEXT,PRIMARY KEY(book,chapter,verse));')
 digits=str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹','01234567890123456789')
 coverage={};conflicts=[]
-def add(book,ch,first,last,page,needle,evidence):
+def add(book,ch,first,last,page,needle,evidence,*,missing_only=False):
+ assert all(isinstance(v,int) for v in [book,ch,first,last,page]) and isinstance(needle,str) and isinstance(evidence,str)
  if ch not in counts or not 1<=first<=last<=counts[ch]:return
  for verse in range(first,last+1):
   old=db.execute('SELECT page,firstVerse,lastVerse FROM tafsir_anchors WHERE book=? AND chapter=? AND verse=?',(book,ch,verse)).fetchone()
+  if old and missing_only:continue
   if old and old!=(page,first,last):
    conflicts.append((book,ch,verse,old,(page,first,last)))
    if old[2]-old[1]<=last-first:continue
@@ -91,11 +93,33 @@ for page, in cache.execute('SELECT page FROM pages WHERE book=20855 ORDER BY pag
 # match within that TOC section; a nearest preceding number alone is never used.
 sadi=json.loads((args.cache/'kutub42-details.json').read_text(encoding='utf-8'))
 def quote_key(text):
- text=arabic_key(text).translate(str.maketrans({'ى':'ي','ؤ':'و','ئ':'ي','ء':'','ٱ':'ا'}))
+ text=arabic_key(text.replace('ئ','ء').replace('ؤ','ء')).translate(str.maketrans({'ى':'ي','ء':'','ٱ':'ا'}))
  for old,new in [('صلوة','صلاة'),('زكوة','زكاة'),('حيوة','حياة')]:text=text.replace(old,new)
  # Search equivalence only: optional written/dagger alifs differ between
  # Uthmani Tanzil and the edition's ordinary Arabic quotation orthography.
  return ''.join(c for c in text if '\u0621'<=c<='\u064a' and c!='ا')
+def quote_page(book,start,end,needle):
+ maximum=2175 if book==42 else 7453
+ parts=[];offsets=[];offset=0
+ for page in range(max(1,start),min(maximum,end)+1):
+  text=quote_key(payload(book,page)['original_text']);parts.append(text);offsets.append((offset,page));offset+=len(text)
+ location=''.join(parts).find(needle)
+ if location<0:return None
+ return next(page for offset,page in reversed(offsets) if offset<=location)
+def fragment_page(book,start,end,canonical):
+ maximum=2175 if book==42 else 7453
+ parts=[];offsets=[];offset=0
+ for page in range(max(1,start),min(maximum,end)+1):
+  text=quote_key(payload(book,page)['original_text']);parts.append(text);offsets.append((offset,page));offset+=len(text)
+ combined=''.join(parts);words=canonical.split()
+ for size in [8,6,5,4]:
+  if len(words)<=size:continue
+  for selected in [words[:size],words[-size:]]:
+   phrase=' '.join(selected);needle=quote_key(phrase)
+   if len(needle)<18 or combined.count(needle)!=1:continue
+   location=combined.index(needle)
+   return next(page for offset,page in reversed(offsets) if offset<=location),phrase
+ return None
 for entry in sadi['table_content']:
  match=re.match(r'^(\d+)\.\s',entry['title'])
  if not match:continue
@@ -110,9 +134,21 @@ for entry in sadi['table_content']:
   canonical=db.execute('SELECT text FROM verses WHERE chapter=? AND verse=?',(ch,verse)).fetchone()[0]
   needle=quote_key(canonical)
   if len(needle)<12:continue
-  for page in range(start,max(start+1,end)):
-   if needle in quote_key(payload(42,page)['original_text']):
-    add(42,ch,verse,verse,page,'',f'Full Arabic verse quote matched across Uthmani/written-alif variants within edition TOC section {ch}:{verse}; source Quran text unchanged');break
+  page=quote_page(42,start,max(start+1,end),needle)
+  if page:add(42,ch,verse,verse,page,'',f'Full Arabic verse quote matched across Uthmani/ordinary orthography within edition TOC section {ch}:{verse}; source Quran text unchanged')
+  else:
+   found=fragment_page(42,start,max(start+1,end),canonical)
+   if found:add(42,ch,verse,verse,found[0],'',f'Unique Arabic quotation fragment within verified TOC section {ch}:{verse}: {found[1]}')
+ # An ordered verse-numbered TOC also defines shared commentary sections.
+ # These are explicitly grouped entries, never presented as an exact paragraph.
+ assert all(1<=v<=counts[ch] for v,_ in anchors)
+ starts=sorted(set(v for v,_ in anchors))
+ for verse in range(1,counts[ch]+1):
+  if db.execute('SELECT 1 FROM tafsir_anchors WHERE book=42 AND chapter=? AND verse=?',(ch,verse)).fetchone():continue
+  preceding=[v for v in starts if v<=verse]
+  if not preceding:continue
+  first=max(preceding);last=next((v-1 for v in starts if v>first),counts[ch]);page=min(p for v,p in anchors if v==first)
+  add(42,ch,first,last,page,'',f'Contents interval: chapter {ch}, ordered verse heading {first}, next heading {last+1 if last<counts[ch] else "end of chapter"}; shared commentary section',missing_only=True)
 for ch,count in counts.items():
  for verse in range(1,count+1):
   if db.execute('SELECT 1 FROM tafsir_anchors WHERE book=20855 AND chapter=? AND verse=?',(ch,verse)).fetchone():continue
@@ -121,15 +157,32 @@ for ch,count in counts.items():
   if not before or not after:continue
   text=db.execute('SELECT text FROM verses WHERE chapter=? AND verse=?',(ch,verse)).fetchone()[0];needle=quote_key(text)
   if len(needle)<12:continue
-  for page in range(before[0],after[0]+1):
-   if needle in quote_key(payload(20855,page)['original_text']):
-    add(20855,ch,verse,verse,page,'',f'Full Arabic verse quote matched between adjacent verified edition headings {ch}:{verse}; source Quran text unchanged');break
+  page=quote_page(20855,before[0],after[0]+1,needle)
+  if page:add(20855,ch,verse,verse,page,'',f'Full Arabic verse quote matched between adjacent verified edition headings {ch}:{verse}; source Quran text unchanged')
+  else:
+   found=fragment_page(20855,before[0],after[0]+1,text)
+   if found:add(20855,ch,verse,verse,found[0],'',f'Unique Arabic quotation fragment between verified headings {ch}:{verse}: {found[1]}')
+# The edition discusses 6:86's names inside its preceding numbered section.
+# This curated anchor is checked against the unique Quran word and actual source.
+if not db.execute('SELECT 1 FROM tafsir_anchors WHERE book=20855 AND chapter=6 AND verse=86').fetchone():
+ unique=quote_key('واليسع')
+ verses=[v for v,text in db.execute('SELECT verse,text FROM verses WHERE chapter=6') if unique in quote_key(text)]
+ assert verses==[86],verses
+ source=payload(20855,2569);assert unique in quote_key(source['original_text'])
+ french=source.get('corrected_translated_text') or source.get('translated_text') or ''
+ paragraph=next((p for p in french.split('\n\n') if re.search(r'Yasa|Élisée',p,re.I)),'')
+ add(20855,6,86,86,2569,paragraph.strip()[:90],'Curated edition check: quoted واليسع is unique to 6:86 within this surah; actual discussion on source page 2569, between verified 6:85 and 6:87 headings')
 for book in [42,20855]:
  covered=db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]
  missing=[f'{ch}:{verse}' for ch,count in counts.items() for verse in range(1,count+1) if not db.execute('SELECT 1 FROM tafsir_anchors WHERE book=? AND chapter=? AND verse=?',(book,ch,verse)).fetchone()]
  coverage[str(book)]={'covered':covered,'total':6236,'missing':missing}
  print(book,'covered',covered,'missing',len(missing),'sample',missing[:35])
-print('Conflicting headings:',len(conflicts),conflicts[:8])
+ if args.require_complete:assert not missing,(book,missing)
+print('Overlapping source headings resolved by the narrower interval / first page:',len(conflicts))
+all_anchors=db.execute('SELECT book,chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors ORDER BY book,chapter,verse').fetchall()
+manifest=json.loads((root/'manifest.json').read_text(encoding='utf-8'))
+manifest['tafsirIndex']={'anchors':len(all_anchors),'versesPerBook':6236,'sha256':hashlib.sha256(json.dumps(all_anchors,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest(),'sharedContentsSections':sum(row[7].startswith('Contents interval') for row in all_anchors)}
 db.commit();assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok';db.close();cache.close()
 staging.replace(root/'library.sqlite')
+(root/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
 (root/'tafsir-index-report.json').write_text(json.dumps({'coverage':coverage,'conflicts':conflicts},ensure_ascii=False,indent=2),encoding='utf-8',newline='\n')

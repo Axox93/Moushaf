@@ -27,6 +27,13 @@ struct LearningConfiguration:Codable {
     var chapter:Int?=nil
     var reciter="Al-Husary"
     var repeats=3
+    var finishVerse:Bool?=nil
+    var quantityMode:String?=nil
+    var quantity:Double?=nil
+    var startReference:String?=nil
+    var endReference:String?=nil
+    var targetDate:Date?=nil
+    var availableMinutes:Int?=nil
 }
 struct LearningResult:Codable,Identifiable {
     let id:UUID
@@ -98,6 +105,11 @@ enum LearningSchedule {
         }
         return picked.isEmpty ? nil : .init(words:picked)
     }
+    static func completeLastVerse(_ passage:LearningPassage,within words:[LearningWord])->LearningPassage {
+        guard let last=passage.words.last,let index=words.firstIndex(of:last) else { return passage }
+        let continuation=words.dropFirst(index+1).prefix { $0.chapter==last.chapter && $0.verse==last.verse }
+        return .init(words:passage.words+Array(continuation))
+    }
 }
 
 /// A separate, versioned local document leaves the existing SwiftData V1 store
@@ -152,11 +164,24 @@ enum LearningSchedule {
         if let draft=archive.draft,draft.block==block { return draft.passage }
         if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID}) { return draft.passage }
         let date=clock.day(clock.now())
-        if archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && clock.day($0.completed)==date}) { return nil }
+        if archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && $0.grade != .forgotten && clock.day($0.completed)==date}) { return nil }
         if block == .sabaq {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
-            let candidates=words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
-            return LearningSchedule.passage(from:candidates,after:learned,lines:config.dailyLines)
+            var candidates=words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
+            if let reference=config.startReference,let i=candidates.firstIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[i...]) }
+            if let reference=config.endReference,let i=candidates.lastIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[...i]) }
+            let lines=max(1,config.quantityMode=="Pages" ? Int((config.quantity ?? 1)*15) : config.quantityMode=="Fraction de page" ? Int((config.quantity ?? 0.25)*15) : config.dailyLines)
+            guard var passage=LearningSchedule.passage(from:candidates,after:learned,lines:lines) else { return nil }
+            if config.quantityMode=="Versets",let start=passage.words.first,let i=candidates.firstIndex(of:start) {
+                var seen:Set<String>=[];var selected:[LearningWord]=[]
+                for word in candidates[i...] {
+                    let key="\(word.chapter):\(word.verse)"
+                    if !seen.contains(key),seen.count>=Int(config.quantity ?? 1) { break }
+                    seen.insert(key);selected.append(word)
+                }
+                passage = .init(words:selected)
+            }
+            return config.finishVerse == true ? LearningSchedule.completeLastVerse(passage,within:candidates) : passage
         }
         let recent=clock.adding(-7,to:date)
         return latest.filter { item in

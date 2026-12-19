@@ -3,6 +3,12 @@ import AVFoundation
 import Observation
 import Tilawa
 
+private final class VoiceNotificationBag:@unchecked Sendable {
+    private var tokens:[NSObjectProtocol]=[]
+    func add(_ token:NSObjectProtocol) { tokens.append(token) }
+    deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
+}
+
 struct RecitationLocation:Equatable,Sendable {
     let chapter:Int
     let verse:Int
@@ -45,7 +51,10 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
         guard sdk==nil else { return }
         var options=TilawaOptions(tier:.lite,telemetry:false,onProgress:{ progress($0.fraction) })
         options.models="v3";options.recordEvidence=false
+        let directory=options.cacheDirectory
+        _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:true) }.value
         sdk=try await Tilawa.create(options)
+        _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()
@@ -127,17 +136,15 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     private var passage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
     private let owner=UUID()
-    private var interruption:NSObjectProtocol?
-    private var routeObserver:NSObjectProtocol?
+    private let notifications=VoiceNotificationBag()
     init(engine:(any RecitationEngine)? = nil) {
         self.engine=engine ?? OfficialRecitationEngine()
-        interruption=NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
+        notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
             let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
             if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
-        }
-        routeObserver=NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { [weak self] _ in Task { @MainActor in if self?.active == true { await self?.pause() } } }
+        })
+        notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { [weak self] _ in Task { @MainActor in if self?.active == true { await self?.pause() } } })
     }
-    deinit { if let interruption { NotificationCenter.default.removeObserver(interruption) };if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) } }
     var active:Bool { [.preparing,.searching,.listening,.uncertain].contains(state) }
     func start(passage:RecitationPassage?=nil) async {
         guard !active else { return }

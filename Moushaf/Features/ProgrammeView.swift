@@ -103,16 +103,23 @@ import SwiftData
     @Bindable var store:LearningProgramStore
     @Environment(\.dismiss) private var dismiss
     @State private var config=LearningConfiguration()
+    @State private var validation:String?
     var body:some View {
         NavigationStack { Form {
             Section("Objectif") {
                 Picker("Passage",selection:Binding(get:{config.chapter ?? 0},set:{config.chapter=$0==0 ? nil : $0})) { Text("Coran entier / pages").tag(0);ForEach(1...114,id:\.self) { Text(ChapterNames.name($0)).tag($0) } }
-                Stepper("Début : page \(config.startPage)",value:$config.startPage,in:1...604)
+                Stepper("Début : page \(config.startPage)",value:$config.startPage,in:1...604).onChange(of:config.startPage) { _,page in config.endPage=max(config.endPage,page) }
                 Stepper("Fin : page \(config.endPage)",value:$config.endPage,in:config.startPage...604)
+                TextField("Début précis, ex. 2:6 ou 2:6:3",text:Binding(get:{config.startReference ?? ""},set:{config.startReference=$0.isEmpty ? nil : $0})).textInputAutocapitalization(.never)
+                TextField("Fin précise facultative",text:Binding(get:{config.endReference ?? ""},set:{config.endReference=$0.isEmpty ? nil : $0})).textInputAutocapitalization(.never)
             }
             Section("Journée et quantité") {
                 Picker("Journée type",selection:$config.dayType) { ForEach(LearningDayType.allCases) { Text($0.rawValue).tag($0) } }.onChange(of:config.dayType) { _,type in config.dailyLines=type.defaultLines;config.reviewMinutes=type.defaultReview }
                 Stepper("\(config.dailyLines) nouvelles lignes",value:$config.dailyLines,in:0...30)
+                Picker("Unité",selection:Binding(get:{config.quantityMode ?? "Lignes"},set:{config.quantityMode=$0})) { ForEach(["Lignes","Versets","Fraction de page","Pages"],id:\.self) { Text($0) } }
+                if config.quantityMode != nil && config.quantityMode != "Lignes" { Stepper("Quantité : \(config.quantity ?? 1,specifier:"%.2g")",value:Binding(get:{config.quantity ?? 1},set:{config.quantity=$0}),in:(config.quantityMode=="Fraction de page" ? 0.25 : 1)...30,step:config.quantityMode=="Fraction de page" ? 0.25 : 1) }
+                Toggle("Terminer le dernier verset",isOn:Binding(get:{config.finishVerse ?? false},set:{config.finishVerse=$0}))
+                Text("Un objectif par lignes peut s’arrêter au milieu d’un verset. La séance conserve le dernier mot exact ; cette option prolonge jusqu’à sa fin.").font(.caption)
                 Stepper("\(config.reviewMinutes) min de révision",value:$config.reviewMinutes,in:5...120,step:5)
                 ForEach(1...7,id:\.self) { day in Toggle(Calendar.current.weekdaySymbols[day-1],isOn:Binding(get:{config.weekdays.contains(day)},set:{ on in config.weekdays.removeAll {$0==day};if on { config.weekdays.append(day) } })) }
             }
@@ -122,7 +129,17 @@ import SwiftData
                 Text("Les enregistrements autorisés déjà importés sont partagés avec le lecteur.").font(.caption)
             }
             Section { Text("Les modifications gardent vos acquis et vos bilans. Aucun rappel n’est activé sans votre choix.").font(.caption) }
-        }.navigationTitle("Mon programme").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fermer") { dismiss() } };ToolbarItem(placement:.confirmationAction) { Button("Enregistrer") { store.configure(config);dismiss() } } }.onAppear { config=store.archive.configuration ?? .init() } }
+            if let validation { Text(validation).foregroundStyle(.red) }
+        }.navigationTitle("Mon programme").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fermer") { dismiss() } };ToolbarItem(placement:.confirmationAction) { Button("Enregistrer") { save() } } }.onAppear { config=store.archive.configuration ?? .init() } }
+    }
+    private func save() {
+        let candidates=store.words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
+        for reference in [config.startReference,config.endReference].compactMap({$0}) {
+            guard candidates.contains(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) else { validation="Référence invalide ou située hors de votre objectif : \(reference)";return }
+        }
+        if let start=config.startReference,let end=config.endReference,
+           let a=candidates.firstIndex(where:{$0.id==start || "\($0.chapter):\($0.verse)"==start}),let b=candidates.lastIndex(where:{$0.id==end || "\($0.chapter):\($0.verse)"==end}),a>b { validation="La fin doit suivre le début dans l’ordre de récitation.";return }
+        store.configure(config);dismiss()
     }
 }
 

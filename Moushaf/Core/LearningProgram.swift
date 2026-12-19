@@ -34,7 +34,9 @@ struct LearningConfiguration:Codable {
     var endReference:String?=nil
     var targetDate:Date?=nil
     var availableMinutes:Int?=nil
+    var days:[String:LearningDaySettings]?=nil
 }
+struct LearningDaySettings:Codable { var lines:Int;var reviewMinutes:Int;var reminderHour:Int?=nil;var reminderMinute:Int?=nil }
 struct LearningResult:Codable,Identifiable {
     let id:UUID
     let profileID:UUID
@@ -59,6 +61,8 @@ struct LearningDraft:Codable {
     var revealed:[String]=[]
     var seconds:Double=0
     var repetitions:Int=0
+    var mask:Double?=nil
+    var firstWordOnly:Bool?=nil
 }
 struct LearningPersonalError:Codable,Identifiable {
     var id:UUID=UUID()
@@ -148,7 +152,21 @@ enum LearningSchedule {
         persist()
         if error != nil { throw CocoaError(.fileWriteUnknown) }
     }
-    func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist() }
+    func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist();replanReminders() }
+    func declareAcquired(before page:Int) {
+        let known=learned;var group:[LearningWord]=[]
+        func commit() {
+            guard !group.isEmpty else { return }
+            archive.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:group),block:.sabaq,grade:.correct,completed:clock.now(),due:clock.adding(3,to:clock.now()),interval:3,activeSeconds:0,hints:[],note:"Acquis déclarés manuellement lors de la configuration"))
+            group=[]
+        }
+        for word in words where word.page<page {
+            if known.contains(word.id) { commit();continue }
+            if let last=group.last,last.page != word.page { commit() }
+            group.append(word)
+        }
+        commit();persist()
+    }
     var latest:[LearningResult] {
         var seen:Set<String>=[]
         return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
@@ -157,8 +175,13 @@ enum LearningSchedule {
     var uniqueLineCount:Int { Set(words.filter { learned.contains($0.id) }.map(\.lineKey)).count }
     var activeSeconds:Double { archive.results.filter {$0.profileID==archive.profileID}.reduce(0) {$0+$1.activeSeconds} }
     var todayType:LearningDayType { archive.dayOverrides[dayKey(clock.now())] ?? archive.configuration?.dayType ?? .morning }
+    var todaySettings:LearningDaySettings {
+        guard let config=archive.configuration else { return .init(lines:3,reviewMinutes:15) }
+        return config.days?[todayType.rawValue] ?? .init(lines:todayType==config.dayType ? config.dailyLines : todayType.defaultLines,reviewMinutes:todayType==config.dayType ? config.reviewMinutes : todayType.defaultReview)
+    }
     func dayKey(_ date:Date)->String { let p=clock.calendar.dateComponents([.year,.month,.day],from:date);return "\(p.year ?? 0)-\(p.month ?? 0)-\(p.day ?? 0)" }
-    func setDay(_ date:Date,type:LearningDayType) { archive.dayOverrides[dayKey(date)]=type;persist() }
+    func setDay(_ date:Date,type:LearningDayType) { archive.dayOverrides[dayKey(date)]=type;persist();replanReminders() }
+    private func replanReminders() { guard let configuration=archive.configuration else { return };let overrides=archive.dayOverrides;Task { await LearningReminders.replan(configuration:configuration,overrides:overrides,clock:clock) } }
     func today(_ block:LearningBlock)->LearningPassage? {
         guard let config=archive.configuration,!archive.postponed.contains(dayKey(clock.now())+block.rawValue) else { return nil }
         if let draft=archive.draft,draft.block==block { return draft.passage }
@@ -170,7 +193,8 @@ enum LearningSchedule {
             var candidates=words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
             if let reference=config.startReference,let i=candidates.firstIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[i...]) }
             if let reference=config.endReference,let i=candidates.lastIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[...i]) }
-            let lines=max(1,config.quantityMode=="Pages" ? Int((config.quantity ?? 1)*15) : config.quantityMode=="Fraction de page" ? Int((config.quantity ?? 0.25)*15) : config.dailyLines)
+            guard todaySettings.lines>0 else { return nil }
+            let lines=max(1,config.quantityMode=="Pages" ? Int((config.quantity ?? 1)*15) : config.quantityMode=="Fraction de page" ? Int((config.quantity ?? 0.25)*15) : todaySettings.lines)
             guard var passage=LearningSchedule.passage(from:candidates,after:learned,lines:lines) else { return nil }
             if config.quantityMode=="Versets",let start=passage.words.first,let i=candidates.firstIndex(of:start) {
                 var seen:Set<String>=[];var selected:[LearningWord]=[]

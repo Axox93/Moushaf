@@ -40,11 +40,11 @@ for book in manifest['tafsirs']:
  assert actual==book['sha256']
  assert book['uniqueSourcePages']==book['downloaded']
  assert metadata[book['book']]==(book['expected'],book['downloaded'],book['french'])
-assert set(metadata)=={42,20855}
+assert {42,20855}<=set(metadata)=={book['book'] for book in manifest['tafsirs']}
 assert 'tafsirIndex' in manifest,'Build the verse index before compiling Moushaf 0.3.0'
 if 'tafsirIndex' in manifest:
  anchors=db.execute('SELECT book,chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors ORDER BY book,chapter,verse').fetchall()
- assert len(anchors)==12472
+ assert len(anchors)==manifest['tafsirIndex']['anchors']
  for book,ch,verse,first,last,page,needle,evidence in anchors:
   assert 1<=first<=verse<=last
   row=db.execute('SELECT body FROM tafsir_pages WHERE book=? AND page=?',(book,page)).fetchone();assert row

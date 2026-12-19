@@ -68,6 +68,6 @@ import UniformTypeIdentifiers
         let existing=(try? JSONDecoder().decode([AudioTrack].self,from:Data(contentsOf:currentURL))) ?? []
         var merged=Dictionary(existing.map {($0.id,$0)},uniquingKeysWith:{$1})
         for track in tracks { merged[track.id]=track }
-        try JSONEncoder().encode(merged.values.sorted {$0.id<$1.id}).write(to:currentURL,options:.atomic)
+        try JSONEncoder().encode(merged.values.sorted {($0.reciter,$0.chapter,$0.verse)<($1.reciter,$1.chapter,$1.verse)}).write(to:currentURL,options:.atomic)
     }
 }

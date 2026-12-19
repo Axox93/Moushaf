@@ -38,7 +38,7 @@ import SwiftData
                     Text(block.rawValue+" · "+description(block)).font(.headline)
                     if let passage=store.today(block) {
                         Text(passage.label)
-                        Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.archive.configuration?.reviewMinutes ?? 15) min").font(.caption).foregroundStyle(.secondary)
+                        Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.todaySettings.reviewMinutes) min").font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);session=true }.buttonStyle(.borderedProminent)
                             Button("Reporter") { store.postpone(block) }
@@ -63,27 +63,34 @@ import SwiftData
         }
     }
     private var progress:some View {
-        VStack(alignment:.leading,spacing:14) {
+        let states=pageStates
+        return VStack(alignment:.leading,spacing:14) {
             Text("\(store.uniqueLineCount) lignes apprises").font(.title2.bold())
             Text("\(Int(store.activeSeconds/60)) minutes actives · les répétitions ne multiplient pas les acquis").font(.caption)
             Text("Non commencé ○ · En apprentissage ◐ · Fragile ! · À réviser ↻ · Mémorisé ✓ · Solidement maîtrisé ✓✓").font(.caption)
             LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:8),spacing:8) {
                 ForEach(1...604,id:\.self) { page in
-                    Button { open(page) } label:{ VStack(spacing:3) { Text("\(page)").font(.caption.monospacedDigit());Text(pageStatus(page)).font(.caption2) }.frame(maxWidth:.infinity,minHeight:42).background(pageColor(page),in:RoundedRectangle(cornerRadius:7)) }.foregroundStyle(.primary)
+                    Button { open(page) } label:{ VStack(spacing:3) { Text("\(page)").font(.caption.monospacedDigit());Text(states[page] ?? "○").font(.caption2) }.frame(maxWidth:.infinity,minHeight:42).background(pageColor(states[page] ?? "○"),in:RoundedRectangle(cornerRadius:7)) }.foregroundStyle(.primary)
                 }
             }
         }
     }
-    private func pageStatus(_ page:Int)->String {
-        let all=store.words.filter { $0.page==page };let known=all.filter { store.learned.contains($0.id) }
-        guard !known.isEmpty else { return "○" }
-        if known.count<all.count { return "◐" }
-        let results=store.latest.filter { $0.passage.pages.contains(page) }
-        if results.contains(where:{$0.grade == .forgotten || $0.grade == .difficult}) { return "!" }
-        if results.contains(where:{$0.due<=Date()}) { return "↻" }
-        return results.allSatisfy {$0.grade == .mastered && $0.interval>=14} ? "✓✓" : "✓"
+    private var pageStates:[Int:String] {
+        let learned=store.learned,latest=store.latest
+        let grouped=Dictionary(grouping:store.words,by:{$0.page})
+        var states:[Int:String]=[:]
+        for (page,all) in grouped {
+            let count=all.filter { learned.contains($0.id) }.count
+            if count==0 { states[page]="○";continue }
+            if count<all.count { states[page]="◐";continue }
+            let results=latest.filter { $0.passage.pages.contains(page) }
+            if results.contains(where:{$0.grade == .forgotten || $0.grade == .difficult}) { states[page]="!" }
+            else if results.contains(where:{$0.due<=Date()}) { states[page]="↻" }
+            else { states[page]=results.allSatisfy {$0.grade == .mastered && $0.interval>=14} ? "✓✓" : "✓" }
+        }
+        return states
     }
-    private func pageColor(_ page:Int)->Color { switch pageStatus(page) { case "○":Color.secondary.opacity(0.06);case "!":Color.orange.opacity(0.16);case "↻":Color.yellow.opacity(0.2);case "◐":Palette.burgundy.opacity(0.12);default:Color.green.opacity(0.13) } }
+    private func pageColor(_ status:String)->Color { switch status { case "○":Color.secondary.opacity(0.06);case "!":Color.orange.opacity(0.16);case "↻":Color.yellow.opacity(0.2);case "◐":Palette.burgundy.opacity(0.12);default:Color.green.opacity(0.13) } }
     private var errors:some View {
         VStack(alignment:.leading,spacing:14) {
             if store.archive.errors.isEmpty && !annotations.contains(where:{$0.review || $0.category==0}) { Text("Les erreurs que vous confirmez et les passages à revoir apparaîtront ici.").foregroundStyle(.secondary) }
@@ -104,6 +111,9 @@ import SwiftData
     @Environment(\.dismiss) private var dismiss
     @State private var config=LearningConfiguration()
     @State private var validation:String?
+    @State private var reminderTime=Date()
+    @State private var reminder=false
+    @State private var acquired=false
     var body:some View {
         NavigationStack { Form {
             Section("Objectif") {
@@ -112,9 +122,10 @@ import SwiftData
                 Stepper("Fin : page \(config.endPage)",value:$config.endPage,in:config.startPage...604)
                 TextField("Début précis, ex. 2:6 ou 2:6:3",text:Binding(get:{config.startReference ?? ""},set:{config.startReference=$0.isEmpty ? nil : $0})).textInputAutocapitalization(.never)
                 TextField("Fin précise facultative",text:Binding(get:{config.endReference ?? ""},set:{config.endReference=$0.isEmpty ? nil : $0})).textInputAutocapitalization(.never)
+                if config.startPage>1 { Toggle("Je connais déjà les pages 1 à \(config.startPage-1)",isOn:$acquired);Text("Cette déclaration ajoute des acquis à réviser, sans inventer de temps de travail passé.").font(.caption) }
             }
             Section("Journée et quantité") {
-                Picker("Journée type",selection:$config.dayType) { ForEach(LearningDayType.allCases) { Text($0.rawValue).tag($0) } }.onChange(of:config.dayType) { _,type in config.dailyLines=type.defaultLines;config.reviewMinutes=type.defaultReview }
+                Picker("Journée type",selection:$config.dayType) { ForEach(LearningDayType.allCases) { Text($0.rawValue).tag($0) } }.onChange(of:config.dayType) { old,type in changeDay(from:old,to:type) }
                 Stepper("\(config.dailyLines) nouvelles lignes",value:$config.dailyLines,in:0...30)
                 Picker("Unité",selection:Binding(get:{config.quantityMode ?? "Lignes"},set:{config.quantityMode=$0})) { ForEach(["Lignes","Versets","Fraction de page","Pages"],id:\.self) { Text($0) } }
                 if config.quantityMode != nil && config.quantityMode != "Lignes" { Stepper("Quantité : \(config.quantity ?? 1,specifier:"%.2g")",value:Binding(get:{config.quantity ?? 1},set:{config.quantity=$0}),in:(config.quantityMode=="Fraction de page" ? 0.25 : 1)...30,step:config.quantityMode=="Fraction de page" ? 0.25 : 1) }
@@ -124,13 +135,19 @@ import SwiftData
                 ForEach(1...7,id:\.self) { day in Toggle(Calendar.current.weekdaySymbols[day-1],isOn:Binding(get:{config.weekdays.contains(day)},set:{ on in config.weekdays.removeAll {$0==day};if on { config.weekdays.append(day) } })) }
             }
             Section("Écoute") {
-                Text(config.reciter)
+                Picker("Récitateur",selection:$config.reciter) { ForEach(Array(Set(AudioPlayer.shared.tracks.map(\.reciter)+[config.reciter])).sorted(),id:\.self) { Text($0) } }
                 Stepper("\(config.repeats) répétitions",value:$config.repeats,in:1...20)
                 Text("Les enregistrements autorisés déjà importés sont partagés avec le lecteur.").font(.caption)
             }
+            Section("Rappel facultatif · \(config.dayType.rawValue)") {
+                DatePicker("Heure",selection:$reminderTime,displayedComponents:.hourAndMinute)
+                if reminder { Button("Désactiver ce rappel",role:.destructive) { reminder=false } }
+                else { Button("Activer ce rappel") { Task { do { reminder=try await LearningReminders.activate();if !reminder { validation="Les notifications sont désactivées dans les réglages iOS." } } catch { validation=error.localizedDescription } } } }
+            }
+            estimation
             Section { Text("Les modifications gardent vos acquis et vos bilans. Aucun rappel n’est activé sans votre choix.").font(.caption) }
             if let validation { Text(validation).foregroundStyle(.red) }
-        }.navigationTitle("Mon programme").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fermer") { dismiss() } };ToolbarItem(placement:.confirmationAction) { Button("Enregistrer") { save() } } }.onAppear { config=store.archive.configuration ?? .init() } }
+        }.navigationTitle("Mon programme").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fermer") { dismiss() } };ToolbarItem(placement:.confirmationAction) { Button("Enregistrer") { save() } } }.onAppear { config=store.archive.configuration ?? .init();if let day=config.days?[config.dayType.rawValue],let hour=day.reminderHour,let minute=day.reminderMinute { reminder=true;reminderTime=Calendar.current.date(bySettingHour:hour,minute:minute,second:0,of:Date()) ?? Date() } } }
     }
     private func save() {
         let candidates=store.words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) }
@@ -139,7 +156,36 @@ import SwiftData
         }
         if let start=config.startReference,let end=config.endReference,
            let a=candidates.firstIndex(where:{$0.id==start || "\($0.chapter):\($0.verse)"==start}),let b=candidates.lastIndex(where:{$0.id==end || "\($0.chapter):\($0.verse)"==end}),a>b { validation="La fin doit suivre le début dans l’ordre de récitation.";return }
-        store.configure(config);dismiss()
+        var days=config.days ?? [:]
+        let time=Calendar.current.dateComponents([.hour,.minute],from:reminderTime)
+        days[config.dayType.rawValue] = .init(lines:config.dailyLines,reviewMinutes:config.reviewMinutes,reminderHour:reminder ? time.hour : nil,reminderMinute:reminder ? time.minute : nil)
+        config.days=days;store.configure(config);if acquired { store.declareAcquired(before:config.startPage) };dismiss()
+    }
+    private var estimation:some View {
+        Section("Durée disponible et estimation") {
+            Stepper("Temps disponible : \(config.availableMinutes ?? 30) min",value:Binding(get:{config.availableMinutes ?? 30},set:{config.availableMinutes=$0}),in:5...180,step:5)
+            Toggle("Définir une date cible",isOn:Binding(get:{config.targetDate != nil},set:{config.targetDate=$0 ? Calendar.current.date(byAdding:.month,value:1,to:Date()) : nil}))
+            if config.targetDate != nil { DatePicker("Date cible",selection:Binding(get:{config.targetDate ?? Date()},set:{config.targetDate=$0}),in:Date()...,displayedComponents:.date) }
+            Text("Estimation indicative : \(estimatedDays) journées d’apprentissage à ce rythme. La quantité reste votre choix et la maîtrise reste manuelle.").font(.caption)
+            if let target=config.targetDate { Text("Environ \(targetLines(target)) lignes par jour d’apprentissage pour cette date.").font(.caption);Button("Appliquer cette quantité") { config.quantityMode="Lignes";config.dailyLines=min(30,max(1,targetLines(target))) } }
+        }
+    }
+    private var remainingLines:Int { let known=store.learned;return Set(store.words.filter { $0.page>=config.startPage && $0.page<=config.endPage && (config.chapter==nil || $0.chapter==config.chapter) && !known.contains($0.id) }.map(\.lineKey)).count }
+    private var estimatedDays:Int { Int(ceil(Double(remainingLines)/Double(max(1,config.dailyLines)))) }
+    private func targetLines(_ date:Date)->Int {
+        let calendar=Calendar.current;let today=calendar.startOfDay(for:Date())
+        let days=max(1,(calendar.dateComponents([.day],from:today,to:date).day ?? 0)+1)
+        var available=(days/7)*Set(config.weekdays).count
+        for offset in 0..<(days%7) { if let day=calendar.date(byAdding:.day,value:offset,to:today),config.weekdays.contains(calendar.component(.weekday,from:day)) { available+=1 } }
+        return Int(ceil(Double(remainingLines)/Double(max(1,available))))
+    }
+    private func changeDay(from old:LearningDayType,to type:LearningDayType) {
+        var days=config.days ?? [:];let time=Calendar.current.dateComponents([.hour,.minute],from:reminderTime)
+        days[old.rawValue] = .init(lines:config.dailyLines,reviewMinutes:config.reviewMinutes,reminderHour:reminder ? time.hour : nil,reminderMinute:reminder ? time.minute : nil)
+        config.days=days
+        let day=days[type.rawValue] ?? .init(lines:type.defaultLines,reviewMinutes:type.defaultReview)
+        config.dailyLines=day.lines;config.reviewMinutes=day.reviewMinutes;reminder=day.reminderHour != nil
+        if let hour=day.reminderHour,let minute=day.reminderMinute { reminderTime=Calendar.current.date(bySettingHour:hour,minute:minute,second:0,of:Date()) ?? Date() }
     }
 }
 
@@ -158,13 +204,17 @@ import SwiftData
     @State private var finished=false
     @State private var showAudio=false
     @State private var lastTick=Date()
+    @State private var voiceChapter:Int?
+    @State private var audio=AudioPlayer.shared
+    @State private var audioError:String?
+    @State private var audioWordID:String?
     private let ticker=Timer.publish(every:1,on:.main,in:.common).autoconnect()
+    init(draft:LearningDraft) { _draft=State(initialValue:draft);_mask=State(initialValue:draft.mask ?? 100);_firstWord=State(initialValue:draft.firstWordOnly ?? false) }
     private var words:[LearningWord] { draft.passage.words.filter {$0.page==draft.page} }
     private var hidden:Set<String> {
         guard draft.stage==2 else { return [] }
-        let all=words.filter { !draft.revealed.contains($0.id) }
         let firsts=Set(Dictionary(grouping:words,by:{$0.verse}).values.compactMap {$0.first?.id})
-        return Set(all.enumerated().filter { index,word in !(firstWord && firsts.contains(word.id)) && Double(index)/Double(max(all.count,1))*100<mask }.map { $0.element.id })
+        return Set(words.enumerated().filter { index,word in !draft.revealed.contains(word.id) && !(firstWord && firsts.contains(word.id)) && Double(index)/Double(max(words.count,1))*100<mask }.map { $0.element.id })
     }
     var body:some View {
         VStack(spacing:8) {
@@ -174,14 +224,24 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:nil,trackingID:voice.location?.wordID,maskedIDs:hidden,annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in reveal(word) },onBlank:{},onPage:{ step in movePage(step) })
+                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voice.location?.wordID,maskedIDs:hidden,annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in reveal(word) },onBlank:{},onPage:{ step in movePage(step) })
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)
                     HStack { Text("Masquage \(Int(mask)) %");Slider(value:$mask,in:0...100,step:25) }.padding(.horizontal)
                     VoiceControls(voice:voice,passage:voicePassage)
+                    if Set(draft.passage.words.map(\.chapter)).count>1 {
+                        Picker("Passage vocal guidé",selection:Binding(get:{voiceChapter ?? draft.passage.words.first?.chapter ?? 1},set:{ value in voiceChapter=value;Task { await voice.stop() } })) { ForEach(Array(Set(draft.passage.words.map(\.chapter))).sorted(),id:\.self) { Text(ChapterNames.name($0)).tag($0) } }.padding(.horizontal)
+                        Text("Le moteur traite une sourate à la fois. Changez de passage vocal à la transition ; le masquage et le bilan restent communs.").font(.caption).padding(.horizontal)
+                    }
                     HStack { Button("Tout afficher") { mask=0 };Spacer();Text("\(draft.hints.count) indice(s)") }.padding(.horizontal)
                 } else if draft.stage==1 { Stepper("\(draft.repetitions) répétitions lues",value:$draft.repetitions,in:0...100).padding(.horizontal) }
+                if draft.stage==0 {
+                    Button(audio.playing ? "Pause" : "Écouter mon passage",systemImage:audio.playing ? "pause.fill" : "play.fill") { if audio.playing { audio.pause() } else { playPassage() } }.buttonStyle(.borderedProminent)
+                    MiniPlayer()
+                    Text("Suivi au verset : aucun minutage de mot n’est inventé.").font(.caption).foregroundStyle(.secondary)
+                    if let audioError { Text(audioError).font(.caption).foregroundStyle(.secondary) }
+                }
                 HStack {
                     Button("Réécouter",systemImage:"headphones") { Task { await voice.stop();showAudio=true } }
                     Spacer();Button(draft.stage==2 ? "Évaluer le passage" : "Étape suivante",systemImage:"arrow.right") { draft.stage+=1;save();Task { await voice.stop() } }.buttonStyle(.borderedProminent)
@@ -191,17 +251,21 @@ import SwiftData
         .task(id:draft.page) { await reader.load(draft.page) }
         .onReceive(ticker) { now in defer {lastTick=now};if phase == .active && !finished { draft.seconds+=min(1,max(0,now.timeIntervalSince(lastTick))) } }
         .onChange(of:draft.stage) { _,_ in save();Task { await voice.stop() } }
+        .onChange(of:mask) { _,_ in save() }
+        .onChange(of:firstWord) { _,_ in save() }
         .onChange(of:voice.location) { _,location in
             guard let location,VerifiedVoiceWords.words[location.wordID] != nil,draft.passage.words.contains(where:{$0.id==location.wordID}) else { return }
             if !draft.revealed.contains(location.wordID) { draft.revealed.append(location.wordID) }
             if let word=draft.passage.words.first(where:{$0.id==location.wordID}) { draft.page=word.page };save()
         }
         .onChange(of:phase) { _,phase in if phase != .active { save();Task { await voice.stop() } };lastTick=Date() }
-        .onDisappear { if !finished { save() };Task { await voice.stop() } }
+        .onDisappear { if !finished { save() };audio.onVerse=nil;audio.allowedReferenceRange=nil;Task { await voice.dispose() } }
         .sheet(isPresented:$showAudio) { AudioView() }
     }
     private var voicePassage:RecitationPassage? {
-        guard let first=words.first,let last=words.last,first.chapter==last.chapter else { return nil }
+        let chapter=voiceChapter ?? draft.passage.words.first?.chapter
+        let segment=draft.passage.words.filter {$0.chapter==chapter}
+        guard let first=segment.first,let last=segment.last else { return nil }
         return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:last.verse)
     }
     private func reveal(_ word:QuranWord) {
@@ -209,7 +273,20 @@ import SwiftData
         if !draft.hints.contains(word.id) { draft.hints.append(word.id) }
         if !draft.revealed.contains(word.id) { draft.revealed.append(word.id) };save()
     }
-    private func save() { store.update(draft) }
+    private func save() { draft.mask=mask;draft.firstWordOnly=firstWord;store.update(draft) }
+    private func playPassage() {
+        guard let first=draft.passage.words.first,let last=draft.passage.words.last else { return }
+        guard let track=audio.tracks.first(where:{$0.chapter==first.chapter && $0.verse==first.verse && $0.reciter.localizedStandardContains(store.archive.configuration?.reciter ?? "Al-Husary")}) ?? audio.tracks.first(where:{$0.chapter==first.chapter && $0.verse==first.verse}) else { audioError="Importez un enregistrement autorisé de ce passage depuis Écoute et téléchargements.";showAudio=true;return }
+        Task {
+            await voice.stop()
+            audio.allowedReferenceRange=(first.chapter*1000+first.verse)...(last.chapter*1000+last.verse)
+            audio.repeatCount=store.archive.configuration?.repeats ?? 3
+            audio.onVerse={ track in
+                if let word=draft.passage.words.first(where:{$0.chapter==track.chapter && $0.verse==track.verse}) { draft.page=word.page;audioWordID=word.id }
+            }
+            audio.load(track);audio.play()
+        }
+    }
     private func movePage(_ step:Int) { let pages=draft.passage.pages;if let i=pages.firstIndex(of:draft.page),pages.indices.contains(i+step) { draft.page=pages[i+step];save() } }
     private var evaluation:some View {
         Form {

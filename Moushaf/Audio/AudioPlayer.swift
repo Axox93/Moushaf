@@ -28,6 +28,7 @@ struct AudioTrack: Codable, Identifiable, Hashable {
     var silence:Double=0
     var error:String?
     var onVerse:((AudioTrack)->Void)?
+    var allowedReferenceRange:ClosedRange<Int>?
     private var player:AVPlayer?
     private var observer:Any?
     private var completed=0
@@ -62,7 +63,7 @@ struct AudioTrack: Codable, Identifiable, Hashable {
             guard FileManager.default.fileExists(atPath:url.path) else { tracks=[];return }
             let decoded=try JSONDecoder().decode([AudioTrack].self,from:Data(contentsOf:url))
             guard decoded.allSatisfy({ Self.validFilename($0.filename) && !$0.source.isEmpty && !$0.license.isEmpty && (1...114).contains($0.chapter) && $0.verse>0 && (1...604).contains($0.page) }) else { throw CocoaError(.fileReadCorruptFile) }
-            tracks=decoded;error=nil
+            tracks=decoded.sorted { ($0.reciter,$0.chapter,$0.verse)<($1.reciter,$1.chapter,$1.verse) };error=nil
         } catch { self.error=error.localizedDescription }
     }
     static func validFilename(_ name:String)->Bool { !name.isEmpty && name == (name as NSString).lastPathComponent && !name.contains("..") && !name.contains(":") && !name.contains("\\") }
@@ -103,8 +104,10 @@ struct AudioTrack: Codable, Identifiable, Hashable {
     func setRate(_ value:Float) { rate=value;if playing { player?.rate=value } }
     func seek(_ seconds:Double) { player?.seek(to:CMTime(seconds:max(0,min(seconds,duration)),preferredTimescale:600)) }
     func next(_ offset:Int) {
-        guard let current,let index=tracks.firstIndex(of:current),tracks.indices.contains(index+offset) else { pause();return }
-        load(tracks[index+offset]);play()
+        guard let current else { return }
+        let sequence=tracks.filter { $0.reciter==current.reciter && (allowedReferenceRange?.contains($0.chapter*1000+$0.verse) ?? true) }
+        guard let index=sequence.firstIndex(of:current),sequence.indices.contains(index+offset) else { pause();return }
+        load(sequence[index+offset]);play()
     }
     private func finished() {
         completed+=1;playing=false

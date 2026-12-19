@@ -7,7 +7,7 @@ struct WordRegion {
     let word: QuranWord
     let rect: CGRect
 }
-struct WordHighlight {
+struct WordHighlight:Equatable {
     let category:Int
     let opacity:Double
     var selectionID:String=""
@@ -257,12 +257,12 @@ struct ZoomableMushaf: UIViewRepresentable {
     }
     func updateUIView(_ scroll:UIScrollView,context:Context) {
         guard let canvas=context.coordinator.canvas else { return }
+        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.mode != mode || canvas.headings != headings
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
         canvas.headings=headings
         canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
-        canvas.setNeedsDisplay()
-        scroll.setNeedsLayout()
+        if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout() }
     }
     @MainActor final class Coordinator:NSObject,UIScrollViewDelegate {
         weak var canvas:MushafCanvas?

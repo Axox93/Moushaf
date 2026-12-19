@@ -22,7 +22,7 @@ enum Palette {
     static let burgundy=Color(red:0.35,green:0.035,blue:0.16)
     static let ivory=Color(red:0.99,green:0.97,blue:0.94)
     static let gold=Color(red:0.73,green:0.48,blue:0.16)
-    static let categories:[Color]=[.red,.orange,.yellow,.green,.blue,.purple,.pink]
+    @MainActor static var categories:[Color] { (0..<7).map { HighlightPalette.shared.color($0) } }
     static let categoryNames=["Erreur","Hésitation","Révision","Maîtrise","Remarque","Mémorisation","Méditation"]
 }
 

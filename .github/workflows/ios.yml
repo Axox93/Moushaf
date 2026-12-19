@@ -33,7 +33,9 @@ jobs:
       - name: Build unsigned iPhone app
         run: bash Scripts/ci_build.sh device
       - name: Compile and run simulator tests
-        run: bash Scripts/ci_build.sh test
+        run: |
+          python3 Scripts/prepare_voice_test_assets.py
+          bash Scripts/ci_build.sh test
       - name: Verify resources inside the IPA
         run: python3 Scripts/verify_ipa.py build/Moushaf-unsigned.ipa
       - name: Build artifacts and test reports

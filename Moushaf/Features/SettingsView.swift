@@ -17,6 +17,8 @@ struct ArchiveDocument:FileDocument {
     @AppStorage("showAnnotations") private var annotations=true
     @AppStorage("renderMode") private var renderMode=RenderMode.vector.rawValue
     @AppStorage("preferredName.v1") private var name=""
+    @AppStorage("highlightOpacity.v1") private var highlightOpacity=0.3
+    @State private var palette=HighlightPalette.shared
     @State private var exporting=false
     @State private var importing=false
     @State private var archive=ArchiveDocument()
@@ -38,6 +40,11 @@ struct ArchiveDocument:FileDocument {
                 Text("Le rendu vectoriel reprend les contours COLR/CPAL de la police QPC officielle. Le mode Core Text permet de vérifier ses couleurs natives sur appareil. Le mode monochrome utilise toujours les contours vectoriels.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Médaillons") { Text("Médaillons QPC originaux conservés. Le remplacement décoratif attend la validation de l’isolation des marqueurs et de leurs largeurs.").foregroundStyle(.secondary) }
+            Section("Mes sept couleurs") {
+                ForEach(0..<7,id:\.self) { index in ColorPicker(Palette.categoryNames[index],selection:Binding(get:{palette.color(index)},set:{palette.set($0,at:index)}),supportsOpacity:false) }
+                Slider(value:$highlightOpacity,in:0.1...0.7) { Text("Opacité par défaut") }
+                Text("Opacité : \(Int(highlightOpacity*100)) %").font(.caption)
+            }
             Section("Mes données") {
                 Button("Exporter notes, signets et historique",systemImage:"square.and.arrow.up") { do { archive=ArchiveDocument(data:try PersonalArchive.export(from:context));exporting=true } catch { message=error.localizedDescription } }
                 Button("Importer une sauvegarde",systemImage:"square.and.arrow.down") { importing=true }

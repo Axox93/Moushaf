@@ -69,7 +69,7 @@ import SwiftData
                         Spacer()
                         Button { model.selected=nil } label:{ Image(systemName:"xmark").frame(width:44,height:44) }.accessibilityLabel("Fermer la traduction")
                     }
-                    if let french=selected.french { Text("Sens du mot : \(french) · mode mot à mot").font(.caption).foregroundStyle(.secondary) }
+                    if let french=selected.french ?? FrenchTranslation.word(selected.id) { Text("Sens du mot : \(french) · mode mot à mot").font(.caption).foregroundStyle(.secondary) }
                     else { Text("\(FrenchTranslation.edition?.translator ?? "") · alignement mot à mot français indisponible").font(.caption).foregroundStyle(.secondary) }
                     HStack {
                         Button { model.selectAdjacentVerse(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
@@ -109,7 +109,7 @@ import SwiftData
             do { let day=try today();day.activeSeconds+=min(15,max(0,now.timeIntervalSince(lastTick)));try context.save() } catch { self.error=error.localizedDescription }
         }
         .onChange(of:scenePhase) { _,phase in lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
-        .onDisappear { rememberPosition();Task { await voice.stop() } }
+        .onDisappear { rememberPosition();Task { await voice.dispose() } }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }

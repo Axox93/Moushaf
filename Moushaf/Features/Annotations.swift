@@ -64,6 +64,7 @@ import SwiftData
                 } catch { context.rollback();self.error=error.localizedDescription }
             }.disabled(start.isEmpty || end.isEmpty) }
         }.onAppear {
+            if let value=UserDefaults.standard.object(forKey:"highlightOpacity.v1") as? Double { opacity=value }
             let verseWords=page.words.filter {$0.verseKey==word.verseKey};start=verseWords.first?.id ?? word.id;end=verseWords.last?.id ?? word.id
             if let all=try? context.fetch(FetchDescriptor<Annotation>()),let item=all.first(where:{$0.page==page.id && $0.startID==start && $0.endID==end}) { existingID=item.id;note=item.note;category=item.category;opacity=item.opacity;review=item.review }
         }.fullScreenCover(isPresented:$tafsir) { UnifiedTafsirReader(reference:word.verseKey) } }
@@ -77,18 +78,20 @@ import SwiftData
     @Query(sort:\Annotation.modified,order:.reverse) private var notes:[Annotation]
     @State private var search=""
     @State private var error:String?
+    @State private var highlightUndo:AnnotationUndo?
     private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search)) } }
     var body:some View {
         List {
+            if let undo=highlightUndo { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }
             if filtered.isEmpty { ContentUnavailableView(reviewOnly ? "Aucun passage à revoir" : "Aucune note",systemImage:"pencil",description:Text("Un appui long sur un mot ouvre les annotations.")) }
             ForEach(filtered) { item in
                 VStack(alignment:.leading,spacing:8) {
                     Button("\(item.startID) → \(item.endID) · page \(item.page)") { open(item.page) }.font(.headline)
                     Text(item.note.isEmpty ? Palette.categoryNames[item.category] : item.note)
                     Toggle("Corrigé",isOn:Binding(get:{item.corrected},set:{item.corrected=$0;item.modified=Date();save()}))
-                    if item.highlighted { Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { item.highlighted=false;item.modified=Date();save() } }
+                    if item.highlighted { Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { highlightUndo = .init(values:[.init(id:item.id,highlighted:item.highlighted,excluded:item.excludedWordIDs,modified:item.modified)]);item.highlighted=false;item.modified=Date();save() } }
                     if !item.note.isEmpty { Button("Retirer uniquement la note",role:.destructive) { item.note="";item.modified=Date();save() } }
-                }.listRowBackground(Palette.categories[item.category].opacity(0.08))
+                }.listRowBackground(item.highlighted ? Palette.categories[item.category].opacity(0.08) : Color.clear)
             }.onDelete { indexes in let selected=filtered;for index in indexes { context.delete(selected[index]) };save() }
         }.navigationTitle(reviewOnly ? "À revoir" : "Mes notes").searchable(text:$search)
             .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 { error=nil }})) { Button("Fermer") {} } message:{ Text(error ?? "") }

@@ -36,7 +36,9 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error>
     func stop() async
+    func dispose() async
 }
+extension RecitationEngine { func dispose() async { await stop() } }
 
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
@@ -47,13 +49,17 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     private var savedCategory:AVAudioSession.Category?
     private var savedMode:AVAudioSession.Mode?
     private var savedOptions:AVAudioSession.CategoryOptions=[]
+    private var preparation=UUID()
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
         guard sdk==nil else { return }
+        let token=preparation
         var options=TilawaOptions(tier:.lite,telemetry:false,onProgress:{ progress($0.fraction) })
         options.models="v3";options.recordEvidence=false
         let directory=options.cacheDirectory
         _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:true) }.value
-        sdk=try await Tilawa.create(options)
+        let loaded=try await Tilawa.create(options)
+        guard preparation==token else { await loaded.dispose();throw CancellationError() }
+        sdk=loaded
         _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
@@ -107,6 +113,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
         }
     }
     func stop() async {
+        preparation=UUID()
         eventTask?.cancel();eventTask=nil
         let mic=microphone;microphone=nil
         let old=session;session=nil
@@ -118,6 +125,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
         }
         savedCategory=nil;savedMode=nil
     }
+    func dispose() async { await stop();await sdk?.dispose();sdk=nil }
 }
 
 @MainActor @Observable final class RecitationController {
@@ -149,14 +157,16 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     func start(passage:RecitationPassage?=nil) async {
         guard !active else { return }
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
+        let token=UUID();generation=token;state = .preparing;progress=0
         self.passage=passage
         denied=false;error=nil
         let allowed=await AVAudioApplication.requestRecordPermission()
+        guard generation==token else { return }
         guard allowed else { denied=true;state = .failed;error="Le microphone est désactivé. La lecture manuelle reste disponible.";return }
         AudioPlayer.shared.pause()
         SpeechPlayback.shared.stop()
         await AudioSessionCoordinator.shared.claim(owner) { [weak self] in await self?.stop() }
-        let token=UUID();generation=token;state = .preparing
+        guard generation==token else { AudioSessionCoordinator.shared.release(owner);return }
         let defaults=UserDefaults.standard
         if defaults.object(forKey:"voicePronunciation.v1")==nil { defaults.set(true,forKey:"voicePronunciation.v1") }
         pronunciationRequested=defaults.bool(forKey:"voicePronunciation.v1") && !defaults.bool(forKey:"voiceManualProfile.v1")
@@ -197,6 +207,7 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     func pause() async { await stop();state = .paused }
     func resume() async { await start(passage:passage) }
     func stop() async { generation=UUID();task?.cancel();task=nil;await engine.stop();AudioSessionCoordinator.shared.release(owner);level=0;state = .idle }
+    func dispose() async { await stop();await engine.dispose() }
     func ignore(_ id:String) { alerts.removeAll { $0.id==id } }
 }
 

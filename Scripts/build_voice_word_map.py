@@ -30,7 +30,8 @@ def build(reference):
         for i,(identifier,text) in enumerate(zip(ids,canonical),1):
             if identifier!=f'{c}:{v}:{i}':raise ValueError('Index QUL non contigu')
             mapping[identifier]=text
-    result={'version':1,'sdkReferenceSha256':EXPECTED,'method':'Exact normalized token equality to verbatim Tanzil; equal QUL canonical positions/counts; no fuzzy alignment','words':mapping,'verseOnly':rejected}
+    notice='\n'.join(line for line in (lib/'quran-uthmani.txt').read_text(encoding='utf-8-sig').splitlines() if line.startswith('#'))
+    result={'version':1,'notice':notice,'sdkReferenceSha256':EXPECTED,'method':'Exact normalized token equality to verbatim Tanzil; equal QUL canonical positions/counts; no fuzzy alignment','words':mapping,'verseOnly':rejected}
     (lib/'voice-word-map.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     print(f'{len(mapping)} correspondances de mots vérifiées ; {len(rejected)} versets limités au suivi de verset.')
 if __name__=='__main__':

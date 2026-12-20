@@ -32,4 +32,4 @@ POLICE
 Amiri Quran — SIL Open Font License 1.1, voir Amiri-OFL.txt.
 
 TAFSIRS
-As-Sa’di et Al-Qurtubi — textes français Kutub. Traductions assistées par IA, susceptibles d’erreurs. Source : https://kutub.io/fr ; conditions https://kutub.io/fr/legal/terms sections 7 et 8.
+As-Sa’di, At-Tabari et Al-Qurtubi — textes français Kutub. Traductions assistées par IA, susceptibles d’erreurs. Sources : https://kutub.io/fr/book/42 ; https://kutub.io/fr/book/7798 ; https://kutub.io/fr/book/20855 ; conditions https://kutub.io/fr/legal/terms sections 7 et 8. Les pages sans traduction restent explicitement manquantes. Les textes sources ne sont pas modifiés ; les sections affichées sont délimitées par leurs en-têtes vérifiés.

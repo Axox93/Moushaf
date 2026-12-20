@@ -93,7 +93,10 @@ import SwiftData
                 }.padding(.horizontal,18).background(.background)
             }
             if menus {
-                VoiceControls(voice:voice)
+                VoiceControls(voice:voice,confirm:{ alert in
+                    guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else { return }
+                    LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
+                })
                 if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {
                     Button { navigate(1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Page suivante") .disabled(number>=604)

@@ -1,16 +1,26 @@
-# Moushaf — iPhone natif, version 0.3.0
+# Tilawa — iPhone natif, version 0.5.0
 
 Application Swift / SwiftUI, iOS 17 minimum. Le dépôt contient le code et toutes les ressources embarquées, publiés sur demande explicite de l’utilisateur.
 
 ## Lecture
 
 - 604 pages QPC V4 Tajweed, véritables polices couleur et contours COLR/CPAL, disposition fixe et médaillons originaux. Une page tient à l’écran ; le zoom conserve les lignes. Les pages 1 et 2 sont centrées comme dans le livre.
-- Onglet Coran : recherche, trois dernières positions de lecture persistantes, Sourates, Juz et hizb, Favoris. Les anciennes positions Unicode sont reprises quand elles existent.
-- Un appui sur le texte ouvre les actions du verset. Le choix du tafsir mène au commentaire indexé de ce verset, et non à la préface. Les commentaires communs à plusieurs versets sont indiqués comme tels.
+- Onglet Coran : recherche, vingt dernières positions distinctes persistantes, Sourates, Juz et hizb, Favoris. Les anciennes positions sont reprises quand elles existent.
+- Un appui court montre la traduction ; un appui long ouvre la palette d’annotation. Le Tafsir natif s’ouvre au commentaire vérifié du verset. Les groupes de versets sont indiqués ; un passage non indexé reste explicitement indisponible.
 - 114 sourates, 6 236 versets Tanzil conservés à l’identique pour la recherche et les extraits.
 - As-Sa’di : 2 175 pages françaises. Al-Qurtubi : 7 453 pages traitées, 7 428 françaises, 25 absences explicites. Index : 6 236 versets par ouvrage.
 
-Les traductions françaises proviennent de Kutub et sont assistées par IA, donc susceptibles d’erreurs. L’index exploite les en-têtes et les tables des matières publiés, complétés par des contrôles de citations et un repère vérifié manuellement. Aucun commentaire n’est généré. Hifdh reste réservé à la version 2.
+At-Tabari : 16 700 pages source embarquées, dont 10 680 françaises et 6 020 sans traduction. L’index français direct est limité à 741 versets : citation arabe canonique et en-tête français alignés. Aucun début de page arbitraire ne remplace un commentaire manquant.
+
+Traduction complète Muhammad Hamidullah/Tanzil, 6 236 versets. Le français mot par mot QUL n’est pas embarqué tant que son accès et sa licence ne sont pas confirmés ; aucune traduction par mot n’est inventée.
+
+Les traductions françaises des tafsirs proviennent de Kutub et sont assistées par IA, donc susceptibles d’erreurs. Aucun commentaire n’est généré. Les attributions restent dans les notices et ce dépôt.
+
+## Programme et suivi vocal
+
+Programme persistant local : Sabaq, Sabqi, Manzil, quantités calculées sur les lignes et pages réelles, journées types, calendrier, reprise de séance, masquage, indices, autoévaluation et échéances. Les exercices sur les acquis utilisent le même lecteur. Une suggestion vocale n’ajoute jamais automatiquement une erreur ou une maîtrise.
+
+SDK officiel Tilawa 2.5.1 épinglé à `dd54b48e923428b26e937e6808cf79f616ecd205`, tracker V3 Lite, téléchargement initial puis cache vérifié par taille et SHA256. Capture explicite, traitement local, télémétrie et preuves audio désactivées. Le modèle complémentaire V5 est disponible et vérifié ; son exécution n’est pas observable par l’API Swift publique. Aucun statut « V5 actif » n’est revendiqué. Voir `Docs/Audit-SDK-Tilawa.md` et `Docs/Verification-Tilawa-V5.md`.
 
 ## Compilation et vérification
 
@@ -22,7 +32,9 @@ python3 Scripts/verify_corpus.py
 python3 Scripts/verify_ipa.py chemin/Moushaf-unsigned.ipa
 ```
 
-Le lecteur utilise SQLite et des contours compressés locaux. Aucun serveur ni compte n’est nécessaire pour lire. Les données personnelles restent dans le conteneur de l’iPhone et ne figurent pas dans ce dépôt.
+Le module et le projet restent nommés Moushaf ; le nom visible est Tilawa. Le bundle ID `org.moushaf.ios` est conservé. Le schéma SwiftData est versionné avec migration et sauvegarde compatible ; le programme utilise un document séparé. Pour conserver les données d’un iPhone, installer comme mise à jour avec la même équipe de signature, sans désinstaller. La migration est testée sur simulateur, pas sur les données du téléphone de l’utilisateur.
+
+Le lecteur utilise SQLite et des contours compressés locaux. Aucun serveur ni compte n’est nécessaire pour lire. Les données personnelles restent dans le conteneur de l’iPhone et ne figurent pas dans ce dépôt. Aucune publication App Store.
 
 ## Conditions des ressources
 

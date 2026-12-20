@@ -15,6 +15,8 @@ if pages!=list(range(1,expected+1)):raise SystemExit(f'Complete source required:
 staging=root/'library.tabari-staging.sqlite';shutil.copyfile(root/'library.sqlite',staging)
 db=sqlite3.connect(staging)
 db.execute('DELETE FROM books WHERE id=7798');db.execute('DELETE FROM tafsir_pages WHERE book=7798');db.execute('DELETE FROM contents WHERE book=7798');db.execute('DELETE FROM tafsir_anchors WHERE book=7798')
+db.execute('CREATE TABLE IF NOT EXISTS tafsir_boundaries(book INTEGER,startPage INTEGER,startNeedle TEXT,endPage INTEGER,endNeedle TEXT,PRIMARY KEY(book,startPage,startNeedle))')
+db.execute('DELETE FROM tafsir_boundaries WHERE book=7798')
 chapters=details['table_content'][4:]
 assert len(chapters)==114
 starts=[int(entry['page'].split('/')[1]) for entry in chapters]
@@ -28,7 +30,7 @@ def key(text):
 canonical={}
 for c,v,text in db.execute('SELECT chapter,verse,text FROM verses'):
     canonical.setdefault(c,{})[v]=key(text)
-digest=hashlib.sha256();keys=set();french=0;heading_count=0
+digest=hashlib.sha256();keys=set();french=0;heading_count=0;source_headings=[];indexed=[]
 for page,packed,source_hash in cache.execute('SELECT page,payload,sha256 FROM pages WHERE book=7798 ORDER BY page'):
     raw=zlib.decompress(packed);assert hashlib.sha256(raw).hexdigest()==source_hash
     source=json.loads(raw);assert source['page_key'] not in keys;keys.add(source['page_key'])
@@ -40,7 +42,15 @@ for page,packed,source_hash in cache.execute('SELECT page,payload,sha256 FROM pa
     if page<starts[0]:continue
     chapter=bisect.bisect_right(starts,page)
     original=''.join(c for c in unicodedata.normalize('NFD',source.get('original_text','').translate(digits)) if not unicodedata.combining(c))
-    for match in re.finditer(r'القول\s+في\s+تاويل.{0,180}?﴿(.{1,4000}?)﴾',original,re.S):
+    primary=list(re.finditer(r'القول\s+في\s+تاويل.{0,180}?﴿(.{1,4000}?)﴾',original,re.S))
+    french_headings=[p.strip() for p in text.split('\n\n') if re.match(r'^(?:(?:L[’\u0027]|Examen de l[’\u0027])\s*)?(?:interprétation|explication|commentaire)\s+(?:de|sur)\s+(?:sa|la)\s+parole',p.strip(),re.I)]
+    # Pair only equal, ordered lists of explicit primary headings in both
+    # languages. A page's first paragraph is never a substitute for its heading.
+    paired=len(primary)==len(french_headings)
+    for ordinal,match in enumerate(primary):
+        needle=french_headings[ordinal] if paired else ''
+        source_headings.append((page,needle))
+        if not needle:continue
         quote=match[1];quoted=key(quote)
         numbers=[int(n) for n in re.findall(r'\(\s*(\d{1,3})\s*\)',quote)]
         verified=[v for v in numbers if v in canonical[chapter] and canonical[chapter][v] and canonical[chapter][v] in quoted]
@@ -50,9 +60,16 @@ for page,packed,source_hash in cache.execute('SELECT page,payload,sha256 FROM pa
         first,last=min(verified),max(verified)
         if verified!=list(range(first,last+1)):continue
         heading_count+=1
-        needle=next((p.strip()[:100] for p in text.split('\n\n') if p.strip()),'')
+        indexed.append((page,needle,len(source_headings)-1))
         for verse in verified:
             db.execute('INSERT OR IGNORE INTO tafsir_anchors VALUES(?,?,?,?,?,?,?,?)',(7798,chapter,verse,first,last,page,needle,'Explicit original Tabari primary quotation heading; chapter verified by ordered 114-surah edition TOC; canonical verse text matched; no nearest-page inference'))
+
+for page,needle,ordinal in indexed:
+    end_page,end_needle=source_headings[ordinal+1] if ordinal+1<len(source_headings) else (expected+1,'')
+    # An unaligned later heading on the same page cannot be trimmed reliably.
+    if end_page==page and not end_needle:
+        db.execute('DELETE FROM tafsir_anchors WHERE book=7798 AND page=? AND needle=?',(page,needle));continue
+    db.execute('INSERT OR REPLACE INTO tafsir_boundaries VALUES(?,?,?,?,?)',(7798,page,needle,end_page,end_needle))
 db.execute('INSERT INTO books VALUES(?,?,?,?,?,?,?)',(7798,details['translated_book_title'],details['translated_book_author'],expected,len(pages),french,'https://kutub.io/fr/book/7798'))
 def walk(entries,depth=0):
     for entry in entries:

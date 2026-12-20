@@ -5,13 +5,21 @@
 | Élément | État actuel | Preuve / limite |
 | --- | --- | --- |
 | Révision Swift | Auditée, épinglée | SDK 2.5.1, dd54b48e923428b26e937e6808cf79f616ecd205 |
-| Suivi V3 Lite | Intégré, tests natifs en cours | Session libre et guidée, événements locked seulement ; aucun avancement chronométré |
+| Suivi V3 Lite | Exécuté sur simulateur ARM64 | Modèles officiels réels, extrait autorisé Yasin 36:1–5, quatre combinaisons libre/guidé et prononciation arrêtée/activée ; aucun avancement chronométré |
 | Mode prononciation | Politique intégrée | SessionPolicy(confirm: .nextWord, pronunciation: .all) dans les deux parcours si choisi |
 | Vérificateur V5 | Chemin statique audité ; exécution non démontrée | Le SDK charge son modèle complémentaire et appelle verifyWord ; API Swift sans compteur public, échec complémentaire silencieux |
 | Micro iPhone physique | Non testé | Aucun iPhone connecté à cet environnement Windows |
-| Mesures acoustiques / énergie | Non mesurées | Aucun résultat inventé à partir de la compilation ou du simulateur |
+| Latence réelle / énergie | Non mesurées | Les temps de traitement du fixture sur simulateur ne sont pas des mesures de latence ou d’énergie sur iPhone |
 
 V3 désigne le tracker ; V5 désigne le vérificateur de mots, pas une famille de tracker ni une version Swift majeure. Le produit Swift reste Tilawa dans une app dont le module technique reste Moushaf.
+
+## Tests natifs exécutés
+
+Le commit `1f80a49cbb3ddce3aa07c17a0e48bbd2004904fe` a compilé pour iPhone et passé **31 tests, zéro échec** sur simulateur ARM64 : https://github.com/Axox93/Moushaf/actions/runs/50542087831. Cela comprend une migration réelle V1→V2 avec note et couleur préservées, effacement partiel puis annulation, corpus complet, navigation, persistance, calendrier local et moteur officiel. Les modifications postérieures ont leur propre compilation ; ce résultat n’est pas présenté comme leur validation.
+
+Pour le fixture officiel de 28,6 s, les quatre traitements ont duré respectivement 2,682 s (libre sans prononciation), 2,335 s (libre avec), 2,551 s (guidé sans), 3,073 s (guidé avec), avec 11, 11, 13 et 13 positions stabilisées et aucune alerte. Cinq secondes de silence n’ont produit aucune position verrouillée. Ce petit échantillon ne mesure ni précision générale, ni qualité du Tajweed, ni exécution interne de V5. Les extraits d’erreur annotée, omission, autocorrection, bruit et les essais sur iPhone physique restent à effectuer.
+
+Les trois fichiers modèle/référence et l’extrait ont été téléchargés et vérifiés par SHA256. Ils sont réservés aux tests ; les ressources vocales de production sont téléchargées à la demande dans le cache de l’app. Aucun enregistrement personnel n’est utilisé.
 
 ## Correspondance canonique
 
@@ -38,8 +46,8 @@ Documenter iPhone, iOS, révision, hash des modèles, profil Hafs, passage et au
 - Français mot par mot QUL : compte gratuit requis, licence indiquée « Not yet confirmed » lors de la consultation. Pas d’alignement français inventé. Traduction complète Muhammad Hamidullah/Tanzil disponible pour usage non commercial.
 - Quran Lab : SDK officiel consulté ; clé liée au bundle et conditions NPL/transmissions techniques à valider avant activation. Non lié à la compilation standard ; aucune clé dans Git.
 - Natlu : référence de conception uniquement ; aucun adaptateur natif fonctionnel revendiqué.
-- Autres tafsirs français : seuls As-Sa’di et Al-Qurtubi actuellement intégrés sont proposés. Les ouvrages non importés ne deviennent pas disponibles sur la foi d’une maquette.
+- Tafsirs français intégrés : As-Sa’di (2 175/2 175 pages françaises), Al-Qurtubi (7 428/7 453), At-Tabari (10 680/16 700). Les deux premiers ont 6 236 ancres chacun. At-Tabari n’a que 741 ancres françaises directes vérifiées par citation canonique et en-têtes alignés ; le reste reste explicitement indisponible en accès par verset. Les 16 700 pages source sont conservées pour consultation manuelle. Le catalogue français consulté ne fournit pas Ibn Kathir ou Al-Muyassar ; les autres ouvrages non importés ne sont pas proposés comme intégrés.
 
 ## Sources et attribution hors interface de lecture
 
-Les textes des tafsirs existants proviennent de Kutub : https://kutub.io/fr/book/42 et https://kutub.io/fr/book/20855. Traductions assistées par IA. Conditions https://kutub.io/fr/legal/terms, sections 7 et 8 : usage et partage libres, intégrité des œuvres et citation de la source lorsque approprié. Attribution conservée dans ces documents et les notices de ressources, sans lien ni marque du fournisseur dans le lecteur. Aucune page de référence graphique n’est embarquée.
+Les textes des tafsirs proviennent de Kutub : https://kutub.io/fr/book/42, https://kutub.io/fr/book/7798 et https://kutub.io/fr/book/20855. Traductions assistées par IA. Conditions https://kutub.io/fr/legal/terms, sections 7 et 8 : usage et partage libres, intégrité des œuvres et citation de la source lorsque approprié. Attribution conservée dans ces documents et les notices de ressources, sans lien ni marque du fournisseur dans le lecteur. Aucune page de référence graphique n’est embarquée.

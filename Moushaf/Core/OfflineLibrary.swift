@@ -208,10 +208,19 @@ actor OfflineLibrary {
     /// Gather the complete verified section, including continuation pages. Trim
     /// only at exact source needles; never synthesize missing commentary.
     func tafsirSection(book:Int,anchor:OfflineTafsirAnchor)throws->OfflineTafsirPage? {
-        try read { db in
+        return try read { db in
+            var first=""
+            try rows(db,"SELECT body,bodySize FROM tafsir_pages WHERE book=? AND page=?",integers:[book,anchor.page]) { first=try inflate($0,0,sizeColumn:1) }
+            guard !first.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return nil }
+            if book==7798 && (anchor.needle.isEmpty || !first.contains(anchor.needle)) { return nil }
             var nextPage:Int?,nextNeedle="",maximum=anchor.page
             try rows(db,"SELECT expectedPages FROM books WHERE id=?",integers:[book]) { maximum=integer($0,0) }
             try rows(db,"SELECT page,needle FROM tafsir_anchors WHERE book=? AND (chapter>? OR (chapter=? AND verse>?)) AND page>=? ORDER BY chapter,verse LIMIT 1",integers:[book,anchor.chapter,anchor.chapter,anchor.lastVerse,anchor.page]) { s in nextPage=integer(s,0);nextNeedle=string(s,1) }
+            var hasBoundaries=false
+            try rows(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='tafsir_boundaries'") { _ in hasBoundaries=true }
+            if hasBoundaries {
+                try rows(db,"SELECT endPage,endNeedle FROM tafsir_boundaries WHERE book=? AND startPage=? AND startNeedle=?",integers:[book,anchor.page],text:anchor.needle) { s in nextPage=integer(s,0);nextNeedle=string(s,1) }
+            }
             let end=min(maximum,max(anchor.page,nextPage ?? maximum))
             var paragraphs:[String]=[],footnotes:[String]=[],missing=false,lastIncluded=anchor.page
             try rows(db,"SELECT page,body,bodySize,footnote,footnoteSize FROM tafsir_pages WHERE book=? AND page>=? AND page<=? ORDER BY page",integers:[book,anchor.page,end]) { s in

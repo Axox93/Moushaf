@@ -8,6 +8,11 @@ import SwiftData
     @State private var setup=false
     @State private var session=false
     @State private var date=Date()
+    @State private var progressScope=0
+    @State private var errorQuery=""
+    @State private var errorStatus=0
+    @State private var errorCategory="Toutes"
+    @State private var recentErrors=false
     @Query private var annotations:[Annotation]
     var body:some View {
         NavigationStack {
@@ -47,6 +52,7 @@ import SwiftData
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(.background,in:RoundedRectangle(cornerRadius:18))
             }
             NavigationLink("Écoute et téléchargements") { AudioView() }
+            NavigationLink("Exercices sur mes acquis") { LearningExercisesView(store:store) }
         }
     }
     private func description(_ block:LearningBlock)->String { switch block { case .sabaq:"Nouveau passage";case .sabqi:"Révision récente";case .manzil:"Anciens acquis" } }
@@ -68,12 +74,25 @@ import SwiftData
             Text("\(store.uniqueLineCount) lignes apprises").font(.title2.bold())
             Text("\(Int(store.activeSeconds/60)) minutes actives · les répétitions ne multiplient pas les acquis").font(.caption)
             Text("Non commencé ○ · En apprentissage ◐ · Fragile ! · À réviser ↻ · Mémorisé ✓ · Solidement maîtrisé ✓✓").font(.caption)
+            Picker("Passage",selection:$progressScope) {
+                Text("Tout le Coran").tag(0)
+                ForEach(1...30,id:\.self) { Text("Juz \($0)").tag(1000+$0) }
+                ForEach(1...114,id:\.self) { Text(ChapterNames.name($0)).tag($0) }
+            }
+            Text("Cette semaine : \(Int(store.archive.results.filter { $0.profileID==store.archive.profileID && Calendar.current.isDate($0.completed,equalTo:Date(),toGranularity:.weekOfYear) }.reduce(0) {$0+$1.activeSeconds}/60)) min actives").font(.caption)
             LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:8),spacing:8) {
-                ForEach(1...604,id:\.self) { page in
+                ForEach(progressPages,id:\.self) { page in
                     Button { open(page) } label:{ VStack(spacing:3) { Text("\(page)").font(.caption.monospacedDigit());Text(states[page] ?? "○").font(.caption2) }.frame(maxWidth:.infinity,minHeight:42).background(pageColor(states[page] ?? "○"),in:RoundedRectangle(cornerRadius:7)) }.foregroundStyle(.primary)
                 }
             }
         }
+    }
+    private var progressPages:[Int] {
+        guard progressScope != 0 else { return Array(1...604) }
+        let navigation=try? QuranNavigation.bundled()
+        return Array(Set(store.words.filter { word in
+            progressScope>1000 ? navigation?.divisions(chapter:word.chapter,verse:word.verse).juz==progressScope-1000 : word.chapter==progressScope
+        }.map(\.page))).sorted()
     }
     private var pageStates:[Int:String] {
         let learned=store.learned,latest=store.latest
@@ -93,16 +112,42 @@ import SwiftData
     private func pageColor(_ status:String)->Color { switch status { case "○":Color.secondary.opacity(0.06);case "!":Color.orange.opacity(0.16);case "↻":Color.yellow.opacity(0.2);case "◐":Palette.burgundy.opacity(0.12);default:Color.green.opacity(0.13) } }
     private var errors:some View {
         VStack(alignment:.leading,spacing:14) {
+            TextField("Passage, référence ou catégorie",text:$errorQuery).textFieldStyle(.roundedBorder)
+            Picker("Statut",selection:$errorStatus) { Text("Toutes").tag(0);Text("À revoir").tag(1);Text("Corrigées").tag(2) }.pickerStyle(.segmented)
+            Picker("Catégorie",selection:$errorCategory) { ForEach(["Toutes"]+Array(Set(store.archive.errors.map(\.category))).sorted(),id:\.self) { Text($0) } }
+            Toggle("Sept derniers jours",isOn:$recentErrors)
             if store.archive.errors.isEmpty && !annotations.contains(where:{$0.review || $0.category==0}) { Text("Les erreurs que vous confirmez et les passages à revoir apparaîtront ici.").foregroundStyle(.secondary) }
-            ForEach(store.archive.errors) { item in
+            ForEach(filteredErrors) { item in
                 VStack(alignment:.leading,spacing:8) {
                     Text("\(item.wordID) · \(item.category)").font(.headline)
                     Text("\(item.dates.count) occurrence(s) · \(item.corrected ? "Corrigée" : "À revoir")").font(.caption)
-                    HStack { Button("Ouvrir") { open(item.page) };if !item.corrected { Button("Corrigée") { store.correctError(item.id) } } }
+                    HStack { Button("Ouvrir") { open(item.page) };Button("Séance ciblée") { review(item.wordID) } }
+                    Menu("Bilan de cette difficulté") {
+                        Button("Toujours une erreur") { store.confirmError(wordID:item.wordID,page:item.page,category:item.category) }
+                        Button("Hésitation") { store.confirmError(wordID:item.wordID,page:item.page,category:"Hésitation") }
+                        Button("Corrigée") { store.correctError(item.id) }
+                    }
+                    DisclosureGroup("Historique") {
+                        ForEach(Array(item.dates.enumerated()),id:\.offset) { _,date in Text("Erreur · "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption) }
+                        ForEach(Array(item.corrections.enumerated()),id:\.offset) { _,date in Text("Correction · "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption) }
+                    }
                 }.padding().background(.background,in:RoundedRectangle(cornerRadius:12))
             }
-            ForEach(annotations.filter { $0.review || $0.category==0 }) { item in Button { open(item.page) } label:{ VStack(alignment:.leading) { Text("\(item.startID) · annotation personnelle");Text(item.note).font(.caption) } } }
+            ForEach(annotations.filter { ($0.review || $0.category==0) && (errorQuery.isEmpty || ($0.startID+" "+$0.note).localizedStandardContains(errorQuery)) && (errorStatus==0 || $0.corrected == (errorStatus==2)) && (!recentErrors || $0.modified>=Date().addingTimeInterval(-7*86400)) }) { item in
+                VStack(alignment:.leading) { Button { open(item.page) } label:{ Text("\(item.startID) · annotation personnelle") };Text(item.note).font(.caption);Button("Réviser ce passage") { review(item.startID) } }
+            }
         }
+    }
+    private var filteredErrors:[LearningPersonalError] {
+        store.archive.errors.filter { item in
+            item.profileID==store.archive.profileID && (errorStatus==0 || item.corrected == (errorStatus==2)) && (errorCategory=="Toutes" || item.category==errorCategory) && (errorQuery.isEmpty || (item.wordID+" "+item.category+" "+ChapterNames.name(Int(item.wordID.split(separator:":").first ?? "") ?? 1)).localizedStandardContains(errorQuery)) && (!recentErrors || item.dates.contains {$0>=Date().addingTimeInterval(-7*86400)})
+        }
+    }
+    private func review(_ id:String) {
+        let reference=id.split(separator:":").prefix(2).joined(separator:":")
+        let words=store.words.filter { "\($0.chapter):\($0.verse)"==reference }
+        guard !words.isEmpty else { return }
+        store.begin(.sabqi,passage:.init(words:words));session=true
     }
 }
 
@@ -202,6 +247,7 @@ import SwiftData
 }
 
 @MainActor struct LearningSessionView:View {
+    @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State var draft:LearningDraft
@@ -237,12 +283,12 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voice.location?.wordID,maskedIDs:hidden,annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
+                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)
                     HStack { Text("Masquage \(Int(mask)) %");Slider(value:$mask,in:0...100,step:25) }.padding(.horizontal)
-                    VoiceControls(voice:voice,passage:voicePassage)
+                    VoiceControls(voice:voice,passage:voicePassage,allowedWordIDs:Set(draft.passage.words.map(\.id)))
                     if Set(draft.passage.words.map(\.chapter)).count>1 {
                         Picker("Passage vocal guidé",selection:Binding(get:{voiceChapter ?? draft.passage.words.first?.chapter ?? 1},set:{ value in voiceChapter=value;Task { await voice.stop() } })) { ForEach(Array(Set(draft.passage.words.map(\.chapter))).sorted(),id:\.self) { Text(ChapterNames.name($0)).tag($0) } }.padding(.horizontal)
                         Text("Le moteur traite une sourate à la fois. Changez de passage vocal à la transition ; le masquage et le bilan restent communs.").font(.caption).padding(.horizontal)
@@ -268,7 +314,7 @@ import SwiftData
         .onChange(of:mask) { _,_ in save() }
         .onChange(of:firstWord) { _,_ in save() }
         .onChange(of:voice.location) { _,location in
-            guard let location,VerifiedVoiceWords.words[location.wordID] != nil,draft.passage.words.contains(where:{$0.id==location.wordID}) else { return }
+            guard voiceTracking,let location,VerifiedVoiceWords.words[location.wordID] != nil,draft.passage.words.contains(where:{$0.id==location.wordID}) else { return }
             if !draft.revealed.contains(location.wordID) { draft.revealed.append(location.wordID) }
             if let word=draft.passage.words.first(where:{$0.id==location.wordID}) { draft.page=word.page };save()
         }
@@ -310,7 +356,7 @@ import SwiftData
                 ForEach(voice.alerts.filter { alert in draft.passage.words.contains {$0.id==alert.location.wordID} }) { alert in
                     VStack(alignment:.leading,spacing:8) {
                         Text(alert.label);Text("\(alert.location.wordID) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage")")
-                        HStack { Button("Confirmer") { store.confirmError(wordID:alert.location.wordID,page:draft.passage.words.first {$0.id==alert.location.wordID}?.page ?? draft.page,category:alert.rule,eventID:alert.id);voice.ignore(alert.id) };Button("Ignorer") { voice.ignore(alert.id) } }
+                        HStack { Button("Confirmer") { store.confirmError(wordID:alert.location.wordID,page:draft.passage.words.first {$0.id==alert.location.wordID}?.page ?? draft.page,category:alert.label,eventID:alert.id);voice.ignore(alert.id) };Button("Ignorer") { voice.ignore(alert.id) } }
                     }
                 }
             }

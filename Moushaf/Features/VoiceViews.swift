@@ -38,6 +38,8 @@ import SwiftUI
 @MainActor struct VoiceControls:View {
     @Bindable var voice:RecitationController
     var passage:RecitationPassage?=nil
+    var allowedWordIDs:Set<String>?=nil
+    var confirm:((RecitationAlert)->Void)?=nil
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @State private var consent=false
     var body:some View {
@@ -70,12 +72,15 @@ import SwiftUI
                 Button("Continuer sans micro") { Task { await voice.stop() } }
                 Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.start(passage:passage) } }
             }
-            if let alert=voice.alerts.last {
+            if let alert=voice.alerts.last(where:{ allowedWordIDs?.contains($0.location.wordID) ?? true }) {
                 VStack(alignment:.leading,spacing:5) {
                     Text(alert.label).font(.subheadline.bold())
                     Text("\(alert.location.reference) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage à vérifier")").font(.body)
                     Text("Aucune erreur personnelle enregistrée automatiquement.").font(.caption)
-                    Button("Ignorer") { voice.ignore(alert.id) }
+                    HStack {
+                        if let confirm { Button("Confirmer l’erreur") { confirm(alert);voice.ignore(alert.id) } }
+                        Button("Ignorer") { voice.ignore(alert.id) }
+                    }
                 }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.1),in:RoundedRectangle(cornerRadius:12))
             }
         }.padding(.horizontal,16).padding(.vertical,4)

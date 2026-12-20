@@ -106,6 +106,7 @@ import SwiftUI
     private var effectiveUnit:String { config.level=="Intensif" ? "Pages" : config.quantityMode ?? unit }
     private var unitLabel:String { effectiveUnit=="Fraction de page" ? "page" : config.quantity==1 ? String(effectiveUnit.lowercased().dropLast()) : effectiveUnit.lowercased() }
     private var cycleLabel:String { cycle==1 && cycleUnit != "Mois" ? String(cycleUnit.lowercased().dropLast()) : cycleUnit.lowercased() }
+    private var cycleMaximum:Int {cycleUnit=="Mois" ? 12 : cycleUnit=="Semaines" ? 52 : 365}
     private var days:some View {
         VStack(alignment:.leading,spacing:20) {
             title("Quels jours veux-tu apprendre ?")
@@ -116,7 +117,7 @@ import SwiftUI
                 }
                 Button("Tous") { config.weekdays=Array(1...7) }.frame(maxWidth:.infinity,minHeight:48).background(.pink.opacity(0.09),in:RoundedRectangle(cornerRadius:17))
             }
-            card { VStack(alignment:.leading,spacing:18) { Label("Revoir tous mes acquis en",systemImage:"arrow.triangle.2.circlepath").font(.headline).foregroundStyle(Palette.burgundy);Picker("Cycle de révision",selection:$cycleUnit) {ForEach(["Jours","Semaines","Mois"],id:\.self) {Text($0)}}.pickerStyle(.segmented);HStack {Button {cycle=max(1,cycle-1)} label:{Image(systemName:"minus").frame(width:44,height:44)};Spacer();Text("\(cycle) \(cycleLabel)").font(.title2.bold()).foregroundStyle(accent);Spacer();Button {cycle=min(52,cycle+1)} label:{Image(systemName:"plus").frame(width:44,height:44)}} } }
+            card { VStack(alignment:.leading,spacing:18) { Label("Revoir tous mes acquis en",systemImage:"arrow.triangle.2.circlepath").font(.headline).foregroundStyle(Palette.burgundy);Picker("Cycle de révision",selection:$cycleUnit) {ForEach(["Jours","Semaines","Mois"],id:\.self) {Text($0)}}.pickerStyle(.segmented).onChange(of:cycleUnit) {_,_ in cycle=min(cycleMaximum,cycle)};HStack {Button {cycle=max(1,cycle-1)} label:{Image(systemName:"minus").frame(width:44,height:44)};Spacer();Text("\(cycle) \(cycleLabel)").font(.title2.bold()).foregroundStyle(accent);Spacer();Button {cycle=min(cycleMaximum,cycle+1)} label:{Image(systemName:"plus").frame(width:44,height:44)}} } }
             VStack(alignment:.leading,spacing:8) { Text(goal).font(.system(size:26,weight:.bold,design:.serif));Text("\(config.quantityLabel) par séance");if let end=estimatedEnd {Text("Fin estimée le \(end.formatted(date:.long,time:.omitted))").font(.subheadline)};Text("Estimation révisable, sans valider automatiquement la maîtrise.").font(.caption).opacity(0.8) }.padding(22).frame(maxWidth:.infinity,alignment:.leading).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:24)).foregroundStyle(.white)
         }
     }
@@ -161,6 +162,7 @@ import SwiftUI
         guard store.error==nil else {message=store.error;return}
         if config.level=="Intensif" {config.quantityMode="Pages"}
         config.dailyLines=effectiveUnit=="Pages" || effectiveUnit=="Fraction de page" ? max(1,Int(ceil((config.quantity ?? 1)*15))) : max(1,Int(config.quantity ?? 3))
+        config.synchronizeDayQuantity()
         config.reviewCycleDays=min(365,cycle*(cycleUnit=="Jours" ? 1 : cycleUnit=="Semaines" ? 7 : 30))
         store.configure(config)
         store.declareAcquired(wordIDs:Set(store.words.filter {known.contains("\($0.chapter):\($0.verse)")}.map(\.id)))

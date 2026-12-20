@@ -40,6 +40,11 @@ import Tilawa
         XCTAssertEqual(config.effectiveQuantityMode,"Pages");XCTAssertEqual(config.quantity,1)
         config.quantityMode="Versets"
         XCTAssertEqual(config.effectiveQuantityMode,"Pages","Advanced settings cannot silently turn intensive pages into verses")
+        var legacy=LearningConfiguration()
+        legacy.days=[LearningDayType.morning.rawValue:.init(lines:3,reviewMinutes:15,reminderHour:7,reminderMinute:30)]
+        legacy.setRhythm("Intermédiaire")
+        XCTAssertEqual(legacy.days?[LearningDayType.morning.rawValue]?.lines,8)
+        XCTAssertEqual(legacy.days?[LearningDayType.morning.rawValue]?.reminderHour,7)
         config.reverseChapters=true;config.startReference="51:1"
         let words=[50,51,52].flatMap {c in (1...2).map {v in LearningWord(id:"\(c):\(v):1",page:520,line:v,chapter:c,verse:v,position:1)}}
         XCTAssertEqual(config.candidateWords(from:words,navigation:nil).map(\.id),["51:1:1","51:2:1","50:1:1","50:2:1"])

@@ -54,6 +54,12 @@ struct LearningConfiguration:Codable {
         quantity=name=="Intensif" ? 1 : name=="Intermédiaire" ? 8 : 3
         dailyLines=name=="Intensif" ? 15 : Int(quantity ?? 3)
         finishVerse=true
+        synchronizeDayQuantity()
+    }
+    mutating func synchronizeDayQuantity() {
+        guard var settings=days?[dayType.rawValue] else {return}
+        settings.lines=dailyLines
+        days?[dayType.rawValue]=settings
     }
     func contains(_ word:LearningWord,navigation:QuranNavigation?)->Bool {
         guard word.page>=startPage,word.page<=endPage,chapter==nil || chapter==word.chapter else { return false }

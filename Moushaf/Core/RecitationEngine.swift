@@ -90,10 +90,13 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         let directory=options.cacheDirectory
         _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:true) }.value
         let loaded=try await Tilawa.create(options)
-        guard preparation==token else { await loaded.dispose();throw CancellationError() }
-        sdk=loaded;detailedModel=detailed
-        let verified=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
-        verifierAssetAvailable=verified.contains("tilawa-v5-word-microscope-int8@1/model.onnx")
+        do {
+            guard preparation==token,!Task.isCancelled else {throw CancellationError()}
+            let verified=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
+            guard preparation==token,!Task.isCancelled else {throw CancellationError()}
+            sdk=loaded;detailedModel=detailed
+            verifierAssetAvailable=verified.contains("tilawa-v5-word-microscope-int8@1/model.onnx")
+        } catch {await loaded.dispose();throw error}
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()

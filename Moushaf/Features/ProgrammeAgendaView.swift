@@ -35,7 +35,8 @@ import SwiftUI
             Picker("Planning à venir",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("programme-upcoming-period")
             Text("Prévision indicative : les nouveaux passages supposent les séances précédentes terminées. Les révisions affichées utilisent les échéances déjà enregistrées.").font(.caption).foregroundStyle(.secondary)
             ForEach(LearningBlock.allCases) {block in
-                let items=planned.filter {$0.block==block}
+                let limit=store.clock.adding(period == .day ? 1 : period == .week ? 7 : 31,to:store.clock.now())
+                let items=planned.filter {$0.block==block && $0.date<limit}
                 VStack(alignment:.leading,spacing:12) {
                     Text(block.title).font(.headline)
                     if items.isEmpty {Text("Aucune séance prévue sur cette période.").font(.subheadline).foregroundStyle(.secondary)}
@@ -51,12 +52,26 @@ import SwiftUI
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).dashboardCard()
             }
+            if let next=planned.first(where:{$0.block == .sabaq}) {
+                Button {if let page=next.passage.pages.first {preview(page)}} label:{VStack(alignment:.leading,spacing:9) {Label("Prochaine séance",systemImage:"calendar.badge.clock").font(.headline);Text(next.passage.label).font(.subheadline);Text(next.date,style:.date).font(.caption)}}.frame(maxWidth:.infinity,alignment:.leading).dashboardCard()
+            }
+            weeklyGoal
             overdue
             HStack {Text("Historique").font(.system(size:23,weight:.bold,design:.serif));Spacer();Button(history ? "Réduire" : "Voir tout") {history.toggle()}}
             ForEach(Array(store.archive.results.filter {$0.profileID==store.archive.profileID && !$0.wasDeclared}.sorted {$0.completed>$1.completed}.prefix(history ? 200 : 3))) {result in
                 VStack(alignment:.leading,spacing:7) {Text(result.block.title).font(.headline);Text(result.passage.label).font(.subheadline);Text(result.completed,style:.date).font(.caption).foregroundStyle(.secondary);Text(result.grade.rawValue).font(.caption)}.frame(maxWidth:.infinity,alignment:.leading).dashboardCard()
             }
-        }.task(id:fingerprint) {await store.prepare();planned=store.forecast(days:period == .day ? 1 : period == .week ? 7 : 31)}
+        }.task(id:fingerprint) {await store.prepare();planned=store.forecast(days:31)}
+    }
+    private var weeklyGoal:some View {
+        let cal=store.clock.calendar,now=store.clock.now()
+        let complete=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && cal.isDate($0.completed,equalTo:now,toGranularity:.weekOfYear)}.map {cal.startOfDay(for:$0.completed)}).count
+        let target=max(1,store.archive.configuration?.weekdays.count ?? 1)
+        return VStack(alignment:.leading,spacing:12) {
+            Text("Objectif de la semaine").font(.headline)
+            Text("\(complete) / \(target) séances d’apprentissage terminées").font(.subheadline)
+            ProgressView(value:Double(min(complete,target)),total:Double(target)).tint(Palette.burgundy)
+        }.frame(maxWidth:.infinity,alignment:.leading).dashboardCard()
     }
     private var overdue:some View {
         let due=store.latest.filter {$0.due<store.clock.day(store.clock.now())}

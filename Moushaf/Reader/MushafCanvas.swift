@@ -95,7 +95,7 @@ enum MushafPageGeometry {
         let width = bounds.width - margin*2
         let rows = max(page.lines.count,1)
         let height = bounds.height / CGFloat(rows)
-        // A shared font size for the page, preserving inter-line size consistency.
+        // Measure the actual QPC ink, including the vowel and pause marks.
         if measuredPage != page.id {
             measuredLines=Dictionary(uniqueKeysWithValues:page.lines.filter {!$0.words.isEmpty}.map { ($0.number,inkMetrics($0.words,vectors:vectors)) })
             measuredWidths=Dictionary(uniqueKeysWithValues:page.lines.filter {!$0.words.isEmpty}.map { ($0.number,horizontalMetrics($0.words,vectors:vectors)) })
@@ -115,7 +115,14 @@ enum MushafPageGeometry {
             } else if line.kind == "basmallah", let bv = bismillahVectors {
                 drawWords(bismillahWords,vectors:bv,scale:scale*0.85,y:y,height:height,width:width,margin:margin,centered:true,touchable:false,metrics:inkMetrics(bismillahWords,vectors:bv),context:ctx)
             } else {
-                drawWords(line.words,vectors:vectors,scale:scale,y:y,height:height,width:width,margin:margin,centered:line.centered,touchable:true,metrics:lineMetrics[line.number] ?? metrics,overhang:measuredWidths[line.number],context:ctx)
+                let ink=lineMetrics[line.number] ?? metrics
+                let extent=measuredWidths[line.number] ?? (left:0,right:0,total:1)
+                let advance=extent.total+extent.left+extent.right+CGFloat(max(0,line.words.count-1))*vectors.unitsPerEm*0.006
+                // Fit each justified line to the available width. A tall mark on
+                // another line must not shrink every word on the whole page.
+                // Keep centered short lines at the page's normal size.
+                let readingScale=line.centered ? scale : min(width/max(advance,1),height/max(ink.top-ink.bottom,1)*0.98)
+                drawWords(line.words,vectors:vectors,scale:readingScale,y:y,height:height,width:width,margin:margin,centered:line.centered,touchable:true,metrics:ink,overhang:measuredWidths[line.number],context:ctx)
             }
         }
         accessibilityElements = regions.map { region -> UIAccessibilityElement in

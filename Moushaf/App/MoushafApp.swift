@@ -44,7 +44,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
         }
-        .sheet(item:$previewBook) { book in NavigationStack { TafsirPageView(book:book,selectedVerse:previewVerse) } }
+        .fullScreenCover(item:$previewBook) { book in UnifiedTafsirReader(reference:previewVerse ?? "1:1",initialAuthor:book.id) }
         .task {
             if CommandLine.arguments.contains("--uitest-reader") { open(520) }
             if CommandLine.arguments.contains("--uitest-fatiha") { open(1) }

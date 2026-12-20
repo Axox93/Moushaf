@@ -83,6 +83,7 @@ class CorpusChecks(unittest.TestCase):
             actual=hashlib.sha256(json.dumps(normalized,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
             self.assertEqual(actual,page['semanticSha256'])
             if page.get('vectorSha256'):self.assertEqual(hashlib.sha256((RES/f'p{id}-vectors.json.zlib').read_bytes()).hexdigest(),page['vectorSha256'])
+            if page.get('paletteSha256'):self.assertEqual(hashlib.sha256((RES/f'p{id}-palettes.json').read_bytes()).hexdigest(),page['paletteSha256'])
     def test_no_invented_text(self):
         # Bootstrap deliberately contains no unlicensed translation or copied glyph-as-Unicode.
         manifest=json.loads((RES/'manifest.json').read_text())

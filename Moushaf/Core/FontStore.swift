@@ -42,10 +42,21 @@ struct PageVectors: Decodable {
     let descent: CGFloat
     let glyphs: [String: VectorGlyph]
     var wordAdvances:[String:[CGFloat]]=[:]
+    var paint:QPCPaint?=nil
     private enum CodingKeys:String,CodingKey { case unitsPerEm,ascent,descent,glyphs }
     func advances(for word:QuranWord)->[CGFloat] {
         if let values=wordAdvances[word.id],values.count==word.glyph.unicodeScalars.count { return values }
         return word.glyph.unicodeScalars.reversed().map { glyphs[String($0.value)]?.advance ?? 0 }
+    }
+}
+struct QPCPaint:Decodable {
+    let palettes:[[[CGFloat]]]
+    let indices:[String:[Int]]
+    func color(scalar:UInt32,layer:Int,palette:Int)->[CGFloat]? {
+        guard palettes.indices.contains(palette),let values=indices[String(scalar)],values.indices.contains(layer) else { return nil }
+        let index=values[layer]==65535 ? 0 : values[layer]
+        guard palettes[palette].indices.contains(index) else { return nil }
+        return palettes[palette][index]
     }
 }
 
@@ -79,6 +90,7 @@ struct PageVectors: Decodable {
         } else if let url=Bundle.main.url(forResource:"p\(page)-vectors",withExtension:"json",subdirectory:"Corpus") { data=try Data(contentsOf:url) }
         else { throw CorpusError.pageMissing(page) }
         var value = try JSONDecoder().decode(PageVectors.self,from:data)
+        if let url=Bundle.main.url(forResource:"p\(page)-palettes",withExtension:"json",subdirectory:"Corpus"),let data=try? Data(contentsOf:url) { value.paint=try? JSONDecoder().decode(QPCPaint.self,from:data) }
         value.wordAdvances=wordPositions[String(page)] ?? [:]
         cache[page] = value; touch(page)
         while recent.count > limit { cache.removeValue(forKey:recent.removeFirst()) }

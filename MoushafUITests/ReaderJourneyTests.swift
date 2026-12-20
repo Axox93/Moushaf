@@ -1,0 +1,32 @@
+import XCTest
+
+final class ReaderJourneyTests:XCTestCase {
+    func testLongPressOpensVerseTafsirAndReturnsToSameZoom() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
+        let word=app.buttons["quran-word-2:3:1"]
+        XCTAssertTrue(word.waitForExistence(timeout:15))
+        let scroll=app.scrollViews["mushaf-scroll"]
+        if scroll.exists { scroll.pinch(withScale:1.15,velocity:1) }
+        let before=word.frame
+        word.press(forDuration:0.6)
+        let tafsir=app.buttons["Lire le Tafsir"]
+        XCTAssertTrue(tafsir.waitForExistence(timeout:5));tafsir.tap()
+        let back=app.buttons["Revenir au moushaf"]
+        XCTAssertTrue(back.waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Verset 3 ·")).firstMatch.waitForExistence(timeout:10))
+        back.tap()
+        let cancel=app.buttons["Annuler"].firstMatch
+        if cancel.waitForExistence(timeout:5) { cancel.tap() }
+        XCTAssertTrue(word.waitForExistence(timeout:5))
+        XCTAssertEqual(word.frame.width,before.width,accuracy:3,"Tafsir must preserve the reader’s zoom")
+        let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Retour-du-Tafsir";attachment.lifetime = .keepAlways;add(attachment)
+    }
+    func testShortTapShowsRealTranslationInsteadOfAnnotationPalette() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-523"];app.launch()
+        let word=app.buttons["quran-word-52:1:1"]
+        XCTAssertTrue(word.waitForExistence(timeout:15));word.tap()
+        XCTAssertTrue(app.staticTexts["52:1"].waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["Lire le Tafsir"].exists,"Short tap must not trigger the annotation editor")
+        XCTAssertTrue(app.buttons["Tafsir"].exists)
+    }
+}

@@ -13,13 +13,14 @@ def choose():
         if developer:env['DEVELOPER_DIR']=developer
         try:
             data=json.loads(run('xcrun','simctl','list','--json',env=env))
+            sdk=tuple(map(int,run('xcrun','--sdk','iphonesimulator','--show-sdk-version',env=env).strip().split('.')[:2]))
             runtimes=[r for r in data['runtimes'] if r.get('isAvailable') and r.get('platform')=='iOS' or r.get('isAvailable') and '.iOS-' in r.get('identifier','')]
             runtimes.sort(key=lambda r:tuple(map(int,r['version'].split('.'))),reverse=True)
             types=[t for t in data['devicetypes'] if t['name'].startswith('iPhone')]
             types.sort(key=lambda t:("16 Pro" not in t['name'],"17 Pro" not in t['name'],t['name']))
             for runtime in runtimes:
                 version=tuple(map(int,runtime['version'].split('.')))
-                if version<(17,):continue
+                if version<(17,) or version[:2]>sdk:continue
                 for device in types:
                     try:
                         identifier=run('xcrun','simctl','create','Tilawa CI',device['identifier'],runtime['identifier'],env=env).strip()

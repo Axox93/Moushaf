@@ -38,12 +38,25 @@
       "source": "https://kutub.io/fr/book/20855",
       "terms": "https://kutub.io/fr/legal/terms",
       "translation": "AI-assisted French translation provided by Kutub, may contain errors"
+    },
+    {
+      "book": 7798,
+      "expected": 16700,
+      "downloaded": 16700,
+      "french": 10680,
+      "sourceFrenchCount": 10680,
+      "sha256": "2e54819dcd9d1d847d05d723768aef9ee4ff198472d8d568f977b3cf8dc5b0dc",
+      "uniqueSourcePages": 16700,
+      "source": "https://kutub.io/fr/book/7798",
+      "terms": "https://kutub.io/fr/legal/terms",
+      "translation": "AI-assisted French translation provided by Kutub, may contain errors"
     }
   ],
   "tafsirIndex": {
-    "anchors": 12472,
+    "anchors": 15938,
     "versesPerBook": 6236,
-    "sha256": "7cc5f3d755f3eb44958edf14679d061353d9774e38bf16284dd90fc38af25669",
-    "sharedContentsSections": 74
+    "sha256": "4dff3cb5b136c46797eb8866b50eac0fe33d52e2fdc12a648f04c24314baaa0b",
+    "sharedContentsSections": 74,
+    "tabariVerifiedVerses": 3466
   }
 }

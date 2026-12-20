@@ -1,0 +1,13 @@
+{
+  "pins": [
+    {
+      "identity": "tilawa",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/yazinsai/tilawa",
+      "state": {
+        "revision": "dd54b48e923428b26e937e6808cf79f616ecd205"
+      }
+    }
+  ],
+  "version": 2
+}

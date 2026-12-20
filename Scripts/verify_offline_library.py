@@ -53,5 +53,5 @@ if 'tafsirIndex' in manifest:
  digest=hashlib.sha256(json.dumps(anchors,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
  assert digest==manifest['tafsirIndex']['sha256']
  for book in [42,20855]:assert db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]==6236
- print('Tafsir navigation: 6236 verse anchors per book; actual pages, source evidence and French scroll targets verified')
+ print('Tafsir navigation:',dict(db.execute('SELECT book,count(*) FROM tafsir_anchors GROUP BY book')),'verified anchors; actual pages, source evidence and French scroll targets verified')
 print('Offline library: 114 chapters, 6236 verbatim verses, sources/hash/SQLite/zlib verified')

@@ -134,6 +134,8 @@ struct PersonalArchive: Codable {
         var collectionIDs = Set(try context.fetch(FetchDescriptor<BookmarkCollection>()).map(\.id))
         var dayIDs = Set(try context.fetch(FetchDescriptor<ReadingDay>()).map(\.id))
         let programmeBefore=try archive.programme.map { _ in try LearningProgramStore.shared.exportData() }
+        let vocabularyData=preferences?["vocabulary.v1"] as? Data
+        let vocabularyBefore=vocabularyData.map { _ in VocabularyStore.shared.snapshot() }
         do {
             for n in archive.annotations where noteIDs.insert(n.id).inserted {
                 let value=Annotation(startID:n.startID,endID:n.endID,page:n.page,note:n.note,category:n.category,review:n.review)
@@ -149,15 +151,16 @@ struct PersonalArchive: Codable {
                 let value=ReadingDay(date:n.date);value.id=n.id;value.consulted=n.consulted;value.validated=n.validated;value.activeSeconds=n.activeSeconds;context.insert(value)
             }
             if let programme=archive.programme { try LearningProgramStore.shared.restoreData(programme) }
+            if let vocabularyData { try VocabularyStore.shared.importData(vocabularyData) }
             try context.save()
             for (key,value) in preferences ?? [:] where PersonalPreferenceKeys.contains(key) && UserDefaults.standard.object(forKey:key)==nil { UserDefaults.standard.set(value,forKey:key) }
-        } catch { context.rollback();if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };throw error }
+        } catch { context.rollback();if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };if let vocabularyBefore { VocabularyStore.shared.restore(vocabularyBefore) };throw error }
     }
 }
 
 enum PersonalPreferenceKeys {
     static func contains(_ key:String)->Bool {
-        ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1","highlightPalette.v1","highlightOpacity.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")
+        ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1","highlightPalette.v1","highlightOpacity.v1","vocabulary.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")
     }
 }
 

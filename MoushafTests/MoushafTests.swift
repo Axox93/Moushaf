@@ -40,6 +40,31 @@ final class CorpusTests:XCTestCase {
 }
 
 @MainActor final class RenderingTests:XCTestCase {
+    func testInkFitsControlPagesAtCompactAndLargeWidths()async throws {
+        try requireCorpus()
+        for id in [1,2,3,22,475,518,520,523,604] {
+            let page=try await CorpusRepository.shared.page(id),vectors=try FontStore.shared.vectors(id)
+            for viewport in [CGSize(width:320,height:400),CGSize(width:390,height:650),CGSize(width:440,height:740)] {
+                let canvas=MushafCanvas(frame:CGRect(origin:.zero,size:MushafPageGeometry.fittedSize(viewport:viewport,opening:id<=2)))
+                canvas.page=page;canvas.vectors=vectors
+                _=UIGraphicsImageRenderer(size:canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
+                XCTAssertEqual(canvas.regions.count,page.words.count)
+                for region in canvas.regions where !region.inkRect.isNull {
+                    XCTAssertGreaterThanOrEqual(region.inkRect.minX,-0.5,"\(id) \(region.word.id)")
+                    XCTAssertLessThanOrEqual(region.inkRect.maxX,canvas.bounds.maxX+0.5,"\(id) \(region.word.id)")
+                    XCTAssertGreaterThanOrEqual(region.inkRect.minY,-0.5)
+                    XCTAssertLessThanOrEqual(region.inkRect.maxY,canvas.bounds.maxY+0.5)
+                }
+                var previous:CGRect?
+                for line in page.lines {
+                    let ink=canvas.regions.filter {$0.word.line==line.number}.reduce(CGRect.null) {$0.union($1.inkRect)}
+                    guard !ink.isNull else { continue }
+                    if let previous { XCTAssertLessThanOrEqual(previous.maxY,ink.minY+0.5,"Adjacent lines must preserve reading marks without collision, page \(id)") }
+                    previous=ink
+                }
+            }
+        }
+    }
     func testOriginalHizbPositioningAndZeroAdvanceMarkRender()async throws {
         try requireCorpus()
         for id in [22,475,518] {

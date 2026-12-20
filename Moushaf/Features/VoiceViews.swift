@@ -1,13 +1,5 @@
 import SwiftUI
 
-enum VerifiedVoiceWords {
-    private struct Map:Decodable { let words:[String:String] }
-    static let words:[String:String] = {
-        guard let url=Bundle.main.url(forResource:"voice-word-map",withExtension:"json",subdirectory:"Library"),let data=try? Data(contentsOf:url),let map=try? JSONDecoder().decode(Map.self,from:data) else { return [:] }
-        return map.words
-    }()
-}
-
 @MainActor struct VoiceSettingsView:View {
     @AppStorage("voiceTracking.v1") private var tracking=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
@@ -66,6 +58,10 @@ enum VerifiedVoiceWords {
             if voice.active {
                 ProgressView(value:voice.level).accessibilityLabel("Volume réel du microphone")
                 Text("Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary)
+                if voice.pronunciationRequested {
+                    Text(voice.verifierAvailable ? "Prononciation demandée · ressource V5 vérifiée, exécution non observable" : "Suivi disponible · ressource V5 indisponible").font(.caption).foregroundStyle(.secondary)
+                    if !voice.verifierAvailable { Button("Réessayer le modèle complémentaire") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.pause();await voice.resume() } } }
+                }
             }
             if let error=voice.error {
                 Text(error).font(.footnote).foregroundStyle(.secondary)

@@ -48,6 +48,8 @@ import AVFoundation
     @State private var resolving:Bool
     @State private var missingAnchor=false
     @State private var anchor:OfflineTafsirAnchor?
+    @State private var manual=false
+    @State private var notes=false
     @AppStorage("tafsirTextSize") private var textSize=19.0
     @ScaledMetric(relativeTo:.body) private var scaledBodySize=19.0
     init(book:OfflineBook,selectedVerse:String?=nil) {
@@ -60,13 +62,13 @@ import AVFoundation
         VStack(spacing:0) {
             if loading || resolving { Spacer();ProgressView("Ouverture du commentaire…");Spacer() }
             else if missingAnchor {
-                ContentUnavailableView("Passage non repéré",systemImage:"text.magnifyingglass",description:Text("Aucune référence vérifiée n’est disponible pour ce verset dans cet ouvrage. L’application n’ouvre pas sa préface à la place du commentaire."))
-                Button("Consulter l’ouvrage manuellement") { missingAnchor=false;Task { await load() } }.padding()
+                ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"text.magnifyingglass",description:Text("Choisissez un autre ouvrage disponible. Aucune référence vérifiée n’est disponible pour ce passage dans cette édition."))
+                Button("Consulter l’ouvrage manuellement") { manual=true;anchor=nil;arabic=nil;missingAnchor=false;Task { await load() } }.padding()
             }
             else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment:.leading,spacing:18) {
+                        LazyVStack(alignment:.leading,spacing:18) {
                             Color.clear.frame(height:1).id("top")
                             if let arabic {
                                 VStack(alignment:.leading,spacing:10) {
@@ -80,6 +82,7 @@ import AVFoundation
                             HStack { Text(book.author).font(.subheadline.bold());Spacer();Text(sourcePageLabel).font(.caption).foregroundStyle(.secondary) }
                             if let error { Text(error).foregroundStyle(.red) }
                             else if let content,!content.text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+                                if content.containsMissingPages { Label("Commentaire indisponible pour une page de cette section.",systemImage:"info.circle").font(.caption).foregroundStyle(.secondary) }
                                 ForEach(Array(content.text.components(separatedBy:"\n\n").enumerated()),id:\.offset) { index,paragraph in
                                     Text(markdown(paragraph)).font(.system(size:effectiveTextSize)).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).id("paragraph-\(index)")
                                 }
@@ -94,7 +97,7 @@ import AVFoundation
                     .onChange(of:page) { _,_ in proxy.scrollTo("top",anchor:.top) }
                 }
             }
-            Divider()
+            if selectedVerse==nil || manual { Divider()
             HStack {
                 Button { page-=1 } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.disabled(page<=1).accessibilityLabel("Page précédente")
                 TextField("Page",text:$pageInput).keyboardType(.numberPad).multilineTextAlignment(.center).frame(width:70)
@@ -102,7 +105,7 @@ import AVFoundation
                 Text("/ \(book.expectedPages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button { page+=1 } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.disabled(page>=book.expectedPages).accessibilityLabel("Page suivante")
-            }.padding(.horizontal,12)
+            }.padding(.horizontal,12) }
         }
         .navigationTitle(book.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -115,6 +118,7 @@ import AVFoundation
                     Button("Réduire") { textSize=max(15,textSize-1) }
                     Button("Lire la page à voix haute",systemImage:"speaker.wave.2") { speak() }.disabled(content?.text.isEmpty != false)
                     Button("Arrêter la lecture",systemImage:"stop") { speech.stopSpeaking(at:.immediate) }
+                    if let selectedVerse { Button("Ajouter ou modifier une note",systemImage:"note.text") { notes=true } }
                 } label:{ Image(systemName:"ellipsis.circle") }
             }
         }
@@ -137,14 +141,17 @@ import AVFoundation
         .onDisappear { speech.stopSpeaking(at:.immediate) }
         .sheet(isPresented:$showingContents) { TafsirContentsView(book:book,entries:contents,select:{ page=$0;showingContents=false }) }
         .sheet(isPresented:$showingSearch) { TafsirSearchView(book:book,select:{ page=$0;showingSearch=false }) }
+        .sheet(isPresented:$notes) { if let selectedVerse { TafsirNoteEditor(reference:selectedVerse) } }
     }
     private var sourcePageLabel:String {
         guard let content else { return "Page \(page)" }
+        if let end=content.sourceEndPage { return end==page ? "Page numérique \(page)" : "Pages numériques \(page)–\(end)" }
         let label=content.printedPage.isEmpty ? "Page numérique \(page)" : "Page de l’édition \(content.printedPage)"
         return content.tome.isEmpty ? label : "Tome \(content.tome) · \(label)"
     }
     private var effectiveTextSize:Double { scaledBodySize*textSize/19 }
     private var scrollTarget:String {
+        if selectedVerse != nil { return "top" }
         guard let anchor,anchor.page==page,!anchor.needle.isEmpty,let content else { return "top" }
         let paragraphs=content.text.components(separatedBy:"\n\n")
         guard let index=paragraphs.firstIndex(where:{$0.localizedStandardContains(anchor.needle)}) else { return "top" }
@@ -157,7 +164,9 @@ import AVFoundation
         let requestedPage=page
         loading=true;error=nil;speech.stopSpeaking(at:.immediate)
         do {
-            let result=try await OfflineLibrary.shared.tafsirPage(book:book.id,page:requestedPage)
+            let result:OfflineTafsirPage?
+            if let anchor,anchor.page==requestedPage { result=try await OfflineLibrary.shared.tafsirSection(book:book.id,anchor:anchor) }
+            else { result=try await OfflineLibrary.shared.tafsirPage(book:book.id,page:requestedPage) }
             guard !Task.isCancelled,page==requestedPage else { return }
             content=result
             pageInput=String(page)

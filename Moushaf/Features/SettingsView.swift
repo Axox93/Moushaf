@@ -31,7 +31,8 @@ struct ArchiveDocument:FileDocument {
                 Text("Lecture du moushaf QPC V4 Tajweed en 604 pages. Le zoom conserve la disposition et les fins de lignes du livre.").font(.caption).foregroundStyle(.secondary)
                 Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
                     .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
-                Text("Les thèmes Nuit et OLED éclaircissent les encres QPC pour le contraste. Leurs couleurs restent à contrôler sur l’écran de votre iPhone.").font(.caption).foregroundStyle(.secondary)
+                Text("Les thèmes utilisent les palettes claires, sombres, sépia et monochromes de la police QPC originale.").font(.caption).foregroundStyle(.secondary)
+                NavigationLink("Légende des couleurs Tajweed") { TajweedLegendView() }
                 Toggle("Tajweed en couleur",isOn:$tajweed)
                     .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
                 Toggle("Afficher mes annotations",isOn:$annotations)
@@ -46,6 +47,7 @@ struct ArchiveDocument:FileDocument {
                 Text("Opacité : \(Int(highlightOpacity*100)) %").font(.caption)
             }
             Section("Mes données") {
+                NavigationLink("Mon vocabulaire") { VocabularyView() }
                 Button("Exporter notes, signets et historique",systemImage:"square.and.arrow.up") { do { archive=ArchiveDocument(data:try PersonalArchive.export(from:context));exporting=true } catch { message=error.localizedDescription } }
                 Button("Importer une sauvegarde",systemImage:"square.and.arrow.down") { importing=true }
                 Text("Stockage local SwiftData versionné. iCloud n’est pas activé dans cette version ; aucun compte n’est nécessaire.").font(.caption).foregroundStyle(.secondary)
@@ -61,7 +63,7 @@ struct ArchiveDocument:FileDocument {
                 Text("Les véritables polices QPC V4 et leur disposition en pages sont incluses. Le texte Tanzil sert à la recherche et aux extraits copiables. Les ressources QPC sont réservées à un usage non commercial selon leurs conditions.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Réglages")
-            .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Moushaf-sauvegarde") { result in if case .failure(let error)=result { message=error.localizedDescription } }
+            .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Tilawa-sauvegarde") { result in if case .failure(let error)=result { message=error.localizedDescription } }
             .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
                 do { let url=try result.get();let access=url.startAccessingSecurityScopedResource();defer { if access {url.stopAccessingSecurityScopedResource()} };let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0;guard size<20_000_000 else {throw CocoaError(.fileReadTooLarge)};try PersonalArchive.restore(Data(contentsOf:url),into:context);message="Sauvegarde importée. Les identifiants déjà présents sont conservés." } catch { message=error.localizedDescription }
             }

@@ -16,6 +16,7 @@ import SwiftData
     @State private var trackingID:String?
     @State private var pendingReference:String?
     @State private var highlightUndo:AnnotationUndo?
+    @State private var errorCategory=false
     @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @State private var number=520
@@ -52,7 +53,7 @@ import SwiftData
             }
             if model.loading { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,mode:isDark ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -80,14 +81,19 @@ import SwiftData
                             Button("Annoter",systemImage:"pencil") { annotate=true }
                             Button("Signet de verset",systemImage:"bookmark") { context.insert(Bookmark(page:number,wordID:selected.id));save() }
                             if let text=selected.unicode ?? VerifiedVoiceWords.words[selected.id] { Button("Copier le mot arabe",systemImage:"doc.on.doc") { UIPasteboard.general.string=text } }
+                            if !selected.isMarker,selected.unicode != nil || VerifiedVoiceWords.words[selected.id] != nil { Button("Ajouter au carnet de vocabulaire",systemImage:"character.book.closed") { VocabularyStore.shared.add(selected) } }
+                            Button("Copier le verset arabe",systemImage:"doc.on.doc") { Task { if let verse=try? await OfflineLibrary.shared.verse(chapter:selected.chapter,verse:selected.verse) { UIPasteboard.general.string=verse.text } } }
                             Button("Écouter le verset",systemImage:"play") { play(selected) }
+                            Menu("Répéter le verset",systemImage:"repeat") { ForEach(1...20,id:\.self) { count in Button("\(count) fois") { AudioPlayer.shared.repeatCount=count;AudioPlayer.shared.loop=false;play(selected) } };Button("En boucle") { AudioPlayer.shared.loop=true;play(selected) } }
+                            Button("Erreur personnelle",systemImage:"flag") { errorCategory=true }
+                            Button("À revoir",systemImage:"arrow.clockwise") { markForReview(selected) }
                             Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { removeHighlight(selected) }
                         } label:{ Image(systemName:"ellipsis.circle").frame(width:44,height:44) }
                     }
                 }.padding(.horizontal,18).background(.background)
             }
             if menus {
-                if voiceTracking { VoiceControls(voice:voice) }
+                VoiceControls(voice:voice)
                 if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {
                     Button { navigate(1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Page suivante") .disabled(number>=604)
@@ -118,6 +124,9 @@ import SwiftData
             NavigationStack { Form { TextField("Page de 1 à 604",text:$pageInput).keyboardType(.numberPad);Button("Ouvrir cette page") { if let value=Int(pageInput),(1...604).contains(value) { number=value;pagePicker=false } } }.navigationTitle("Aller à une page").navigationBarTitleDisplayMode(.inline).toolbar { Button("Fermer") { pagePicker=false } } }.presentationDetents([.height(240)])
         }
         .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 { error=nil }})) { Button("Fermer",role:.cancel) {} } message:{ Text(error ?? "") }
+        .confirmationDialog("Catégorie de l’erreur personnelle",isPresented:$errorCategory,titleVisibility:.visible) {
+            ForEach(["Tajweed","Prononciation","Oubli","Inversion","Confusion","Enchaînement","Hésitation"],id:\.self) { category in Button(category) { if let word=model.selected { LearningProgramStore.shared.confirmError(wordID:word.id,page:number,category:category) } } }
+        }
     }
     private var pageBackground:Color {
         switch theme {
@@ -131,6 +140,7 @@ import SwiftData
         }
     }
     private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
+    private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
         guard showAnnotations else { return [:] }
         var result:[String:WordHighlight]=[:]
@@ -146,6 +156,12 @@ import SwiftData
             Task { try? await Task.sleep(for:.seconds(6));highlightUndo=nil }
         } catch { self.error=error.localizedDescription }
     }
+    private func markForReview(_ word:QuranWord) {
+        guard let words=model.page?.words.filter({$0.verseKey==word.verseKey}),let first=words.first,let last=words.last else { return }
+        if let item=annotations.first(where:{$0.page==number && $0.startID==first.id && $0.endID==last.id}) { item.review=true;item.modified=Date() }
+        else { let item=Annotation(startID:first.id,endID:last.id,page:number,note:"",category:2,review:true);item.highlighted=false;context.insert(item) }
+        save()
+    }
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
     private func jump(_ page:Int,_ reference:String?) {
         rememberPosition();session=UUID();browsing=false;autoCenter=false
@@ -153,6 +169,7 @@ import SwiftData
         else { pendingReference=reference;number=page }
     }
     private func followVoice() async {
+        guard voiceTracking else { trackingID=nil;return }
         guard let location=voice.location else { return }
         if autoCenter,autoPage,let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse),page != number { number=page }
         trackingID=VerifiedVoiceWords.words[location.wordID] == nil ? nil : location.wordID

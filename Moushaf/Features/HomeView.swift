@@ -49,7 +49,7 @@ import SwiftData
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    Label("Tilawa",systemImage:"sparkle").font(.title2.bold()).foregroundStyle(Palette.burgundy)
+                    HStack(spacing:10) { Image("BrandMark").resizable().scaledToFit().frame(width:32,height:32).clipShape(RoundedRectangle(cornerRadius:8)).accessibilityHidden(true);Text("Tilawa").font(.title2.bold()) }.foregroundStyle(Palette.burgundy)
                     Text(preferredName.isEmpty ? "Salam" : "Salam \(preferredName)").font(.largeTitle.bold()).foregroundStyle(Palette.burgundy)
                     ZStack(alignment:.leading) {
                         SunsetMosque()

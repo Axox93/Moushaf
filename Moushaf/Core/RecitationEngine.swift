@@ -33,12 +33,13 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
 
 /// SDK-independent boundary; deterministic event fixtures belong only in the test target.
 @MainActor protocol RecitationEngine:AnyObject {
+    var verifierAssetAvailable:Bool { get }
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error>
     func stop() async
     func dispose() async
 }
-extension RecitationEngine { func dispose() async { await stop() } }
+extension RecitationEngine { var verifierAssetAvailable:Bool { false };func dispose() async { await stop() } }
 
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
@@ -50,6 +51,7 @@ extension RecitationEngine { func dispose() async { await stop() } }
     private var savedMode:AVAudioSession.Mode?
     private var savedOptions:AVAudioSession.CategoryOptions=[]
     private var preparation=UUID()
+    private(set) var verifierAssetAvailable=false
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
         guard sdk==nil else { return }
         let token=preparation
@@ -60,7 +62,8 @@ extension RecitationEngine { func dispose() async { await stop() } }
         let loaded=try await Tilawa.create(options)
         guard preparation==token else { await loaded.dispose();throw CancellationError() }
         sdk=loaded
-        _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
+        let verified=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
+        verifierAssetAvailable=verified.contains("tilawa-v5-word-microscope-int8@1/model.onnx")
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()
@@ -73,6 +76,7 @@ extension RecitationEngine { func dispose() async { await stop() } }
         let audio=AVAudioSession.sharedInstance()
         savedCategory=audio.category;savedMode=audio.mode;savedOptions=audio.categoryOptions
         let pair=AsyncThrowingStream<RecitationSignal,Error>.makeStream()
+        let namespace=UUID().uuidString+":"
         // Subscribe before capture; no audio recording or report API is ever enabled.
         let events=current.events
         eventTask=Task {
@@ -85,9 +89,9 @@ extension RecitationEngine { func dispose() async { await stop() } }
                             pair.continuation.yield(.position(Self.location(first.word),stable:true))
                         } else { pair.continuation.yield(.uncertain) }
                     case .checker(let m):
-                        if m.state == .resolved || m.state == .uncertain { pair.continuation.yield(.withdrawn(m.id)) }
+                        if m.state == .resolved || m.state == .uncertain { pair.continuation.yield(.withdrawn(namespace+m.id)) }
                         else if m.state == .confirmed || (m.state == .suspected && m.due == true) {
-                            pair.continuation.yield(.alert(.init(id:m.id,location:Self.location(m.location),rule:m.errorClass.rawValue,label:Self.ruleLabel(m.errorClass.rawValue))))
+                            pair.continuation.yield(.alert(.init(id:namespace+m.id,location:Self.location(m.location),rule:m.errorClass.rawValue,label:Self.ruleLabel(m.errorClass.rawValue))))
                         }
                     default:break
                     }
@@ -109,7 +113,13 @@ extension RecitationEngine { func dispose() async { await stop() } }
         case "omitted_word":"Oubli possible"
         case "added_word":"Ajout possible"
         case "skipped_passage":"Saut de passage possible"
-        default:"Prononciation à vérifier"
+        case "short_vowel":"Voyelle courte à vérifier"
+        case "missing_shadda":"Chadda à vérifier"
+        case "madd_natural":"Durée de prolongation à vérifier"
+        case "tafkheem":"Emphase à vérifier"
+        case "ghunna":"Nasalisation à vérifier"
+        case "qalqalah":"Qalqala à vérifier"
+        default:rule.hasPrefix("consonant_") ? "Articulation des lettres à vérifier" : "Prononciation à vérifier"
         }
     }
     func stop() async {
@@ -138,11 +148,13 @@ extension RecitationEngine { func dispose() async { await stop() } }
     var error:String?
     var denied=false
     var pronunciationRequested=false
+    var verifierAvailable=false
     private var generation=UUID()
     private let engine:any RecitationEngine
     private var task:Task<Void,Never>?
     private var passage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
+    private var handledAlerts:Set<String>=[]
     private let owner=UUID()
     private let notifications=VoiceNotificationBag()
     init(engine:(any RecitationEngine)? = nil) {
@@ -151,7 +163,11 @@ extension RecitationEngine { func dispose() async { await stop() } }
             let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
             if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
         })
-        notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { [weak self] _ in Task { @MainActor in if self?.active == true { await self?.pause() } } })
+        notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { [weak self] note in
+            let raw=(note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+            guard raw==AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || raw==AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue else { return }
+            Task { @MainActor in if self?.active == true && self?.state != .preparing { await self?.pause() } }
+        })
     }
     var active:Bool { [.preparing,.searching,.listening,.uncertain].contains(state) }
     func start(passage:RecitationPassage?=nil) async {
@@ -172,6 +188,7 @@ extension RecitationEngine { func dispose() async { await stop() } }
         pronunciationRequested=defaults.bool(forKey:"voicePronunciation.v1") && !defaults.bool(forKey:"voiceManualProfile.v1")
         do {
             try await engine.prepare { [weak self] value in Task { @MainActor in guard self?.generation==token else { return };self?.progress=value } }
+            verifierAvailable=engine.verifierAssetAvailable
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
             guard generation==token else { await engine.stop();return }
@@ -200,15 +217,16 @@ extension RecitationEngine { func dispose() async { await stop() } }
             }
             relocationCandidate=nil;location=value;state = .listening
         case .uncertain:state = .uncertain
-        case .alert(let value):if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) }
-        case .withdrawn(let id):alerts.removeAll { $0.id==id }
+        case .alert(let value):if !handledAlerts.contains(value.id) { if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) } }
+        case .withdrawn(let id):handledAlerts.insert(id);alerts.removeAll { $0.id==id }
         }
     }
     func pause() async { await stop();state = .paused }
     func resume() async { await start(passage:passage) }
+    func retryModels() async { let current=passage;await stop();await engine.dispose();await start(passage:current) }
     func stop() async { generation=UUID();task?.cancel();task=nil;await engine.stop();AudioSessionCoordinator.shared.release(owner);level=0;state = .idle }
     func dispose() async { await stop();await engine.dispose() }
-    func ignore(_ id:String) { alerts.removeAll { $0.id==id } }
+    func ignore(_ id:String) { handledAlerts.insert(id);alerts.removeAll { $0.id==id } }
 }
 
 /// A shared owner also lets microphone entry stop French text-to-speech.

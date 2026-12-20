@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor struct UnifiedTafsirReader:View {
     @Environment(\.dismiss) private var dismiss
     @State var reference:String
+    var initialAuthor:Int?=nil
     @State private var books:[OfflineBook]=[]
     @State private var error:String?
     @AppStorage("tafsir-preferred-author.v1") private var author=42
@@ -25,6 +26,7 @@ import SwiftUI
             else if let error { ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"book.closed",description:Text(error)) }
             else { Spacer();ProgressView();Spacer() }
         }.tint(Palette.burgundy).task {
+            if let initialAuthor { author=initialAuthor }
             do { books=try await OfflineLibrary.shared.books().sorted { rank($0.id)<rank($1.id) } } catch { self.error=error.localizedDescription }
         }
     }

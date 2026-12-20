@@ -30,6 +30,8 @@ struct OfflineTafsirPage:Sendable {
     let tome:String
     let text:String
     let footnote:String
+    var containsMissingPages:Bool=false
+    var sourceEndPage:Int?=nil
 }
 struct OfflineContentsEntry:Identifiable,Sendable {
     let id:Int
@@ -201,6 +203,37 @@ actor OfflineLibrary {
             try rows(db,"SELECT chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors WHERE book=? AND chapter=? AND verse=?",integers:[book,chapter,verse]) { s in
                 result = .init(chapter:integer(s,0),verse:integer(s,1),firstVerse:integer(s,2),lastVerse:integer(s,3),page:integer(s,4),needle:string(s,5),fromContents:string(s,6).hasPrefix("Contents interval"))
             };return result
+        }
+    }
+    /// Gather the complete verified section, including continuation pages. Trim
+    /// only at exact source needles; never synthesize missing commentary.
+    func tafsirSection(book:Int,anchor:OfflineTafsirAnchor)throws->OfflineTafsirPage? {
+        try read { db in
+            var nextPage:Int?,nextNeedle="",maximum=anchor.page
+            try rows(db,"SELECT expectedPages FROM books WHERE id=?",integers:[book]) { maximum=integer($0,0) }
+            try rows(db,"SELECT page,needle FROM tafsir_anchors WHERE book=? AND (chapter>? OR (chapter=? AND verse>?)) AND page>=? ORDER BY chapter,verse LIMIT 1",integers:[book,anchor.chapter,anchor.chapter,anchor.lastVerse,anchor.page]) { s in nextPage=integer(s,0);nextNeedle=string(s,1) }
+            let end=min(maximum,max(anchor.page,nextPage ?? maximum))
+            var paragraphs:[String]=[],footnotes:[String]=[],missing=false,lastIncluded=anchor.page
+            try rows(db,"SELECT page,body,bodySize,footnote,footnoteSize FROM tafsir_pages WHERE book=? AND page>=? AND page<=? ORDER BY page",integers:[book,anchor.page,end]) { s in
+                let page=integer(s,0)
+                var text=try inflate(s,1,sizeColumn:2)
+                if page==anchor.page,!anchor.needle.isEmpty,let found=text.range(of:anchor.needle) {
+                    let beginning=text.range(of:"\n\n",options:.backwards,range:text.startIndex..<found.lowerBound)?.upperBound ?? text.startIndex
+                    text=String(text[beginning...])
+                }
+                if page==nextPage {
+                    if !nextNeedle.isEmpty,let found=text.range(of:nextNeedle),found.lowerBound>text.startIndex || page>anchor.page {
+                        let ending=text.range(of:"\n\n",options:.backwards,range:text.startIndex..<found.lowerBound)?.upperBound ?? found.lowerBound
+                        text=String(text[..<ending])
+                    } else if page>anchor.page { return }
+                }
+                if text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { missing=true }
+                else { paragraphs.append(text);lastIncluded=page }
+                let notes=try inflate(s,3,sizeColumn:4)
+                if !notes.isEmpty { footnotes.append(notes) }
+            }
+            guard !paragraphs.isEmpty else { return nil }
+            return .init(book:book,page:anchor.page,printedPage:"",tome:"",text:paragraphs.joined(separator:"\n\n"),footnote:footnotes.joined(separator:"\n\n"),containsMissingPages:missing,sourceEndPage:lastIncluded)
         }
     }
     func searchContents(book:Int,input:String)throws->[OfflineContentsEntry] {

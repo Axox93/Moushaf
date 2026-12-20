@@ -118,7 +118,11 @@ enum MushafPageGeometry {
         }
         accessibilityElements = regions.map { region -> UIAccessibilityElement in
             let element = WordAccessibilityElement(accessibilityContainer:self)
-            element.accessibilityLabel = region.word.unicode ?? "\(region.word.isMarker ? "Fin du verset" : "Mot \(region.word.position)"), sourate \(region.word.chapter), verset \(region.word.verse)"
+            if maskedIDs.contains(region.word.id),!region.word.isMarker {
+                element.accessibilityLabel="Mot masqué, sourate \(region.word.chapter), verset \(region.word.verse). Touchez pour révéler un indice."
+            } else {
+                element.accessibilityLabel = region.word.unicode ?? "\(region.word.isMarker ? "Fin du verset" : "Mot \(region.word.position)"), sourate \(region.word.chapter), verset \(region.word.verse)"
+            }
             element.accessibilityTraits = .button
             element.accessibilityIdentifier="quran-word-\(region.word.id)"
             element.accessibilityFrameInContainerSpace = region.rect

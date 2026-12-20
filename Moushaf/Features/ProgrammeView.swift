@@ -307,7 +307,7 @@ import SwiftData
     private var words:[LearningWord] { draft.passage.words.filter {$0.page==draft.page} }
     private var hidden:Set<String> {
         guard draft.stage==2 else { return [] }
-        let firsts=Set(Dictionary(grouping:words,by:{$0.verse}).values.compactMap {$0.first?.id})
+        let firsts=Set(Dictionary(grouping:words,by:{$0.chapter*1000+$0.verse}).values.compactMap {$0.first?.id})
         return Set(words.enumerated().filter { index,word in !draft.revealed.contains(word.id) && !(firstWord && firsts.contains(word.id)) && Double(index)/Double(max(words.count,1))*100<mask }.map { $0.element.id })
     }
     var body:some View {

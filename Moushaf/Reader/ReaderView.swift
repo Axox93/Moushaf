@@ -93,6 +93,11 @@ import SwiftData
                             Button("Signet de verset",systemImage:"bookmark") {context.insert(Bookmark(page:number,wordID:selected.id));save()}
                             if !selected.isMarker,VerifiedVoiceWords.words[selected.id] != nil {Button("Ajouter au carnet de vocabulaire",systemImage:"character.book.closed") {VocabularyStore.shared.add(selected)}}
                             Button("Écouter le verset",systemImage:"play") {play(selected)}
+                            Menu("Répéter le verset",systemImage:"repeat") {
+                                ForEach(1...20,id:\.self) {count in Button("\(count) fois") {AudioPlayer.shared.repeatCount=count;AudioPlayer.shared.loop=false;play(selected)}}
+                                Button("En boucle") {AudioPlayer.shared.loop=true;play(selected)}
+                            }
+                            if let text=selected.unicode ?? VerifiedVoiceWords.words[selected.id] {Button("Copier le mot arabe",systemImage:"doc.on.doc") {UIPasteboard.general.string=text}}
                             Button("Copier le verset arabe",systemImage:"doc.on.doc") {Task {if let verse=try? await OfflineLibrary.shared.verse(chapter:selected.chapter,verse:selected.verse) {UIPasteboard.general.string=verse.text}}}
                             Button("Erreur personnelle",systemImage:"flag") {errorCategory=true}
                             Button("À revoir",systemImage:"arrow.clockwise") {markForReview(selected)}

@@ -218,6 +218,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var generation=UUID()
     private let engine:any RecitationEngine
     private let requestPermission:@MainActor ()async->Bool
+    private let notifyError:@MainActor ()->Void
     private var task:Task<Void,Never>?
     private var passage:RecitationPassage?
     private var originalPassage:RecitationPassage?
@@ -234,9 +235,10 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         if CommandLine.arguments.contains("--uitest-deny-microphone") {return false}
         #endif
         return await AVAudioApplication.requestRecordPermission()
-    }) {
+    },notifyError:@escaping @MainActor ()->Void = {RecitationErrorFeedback.play()}) {
         self.engine=engine ?? OfficialRecitationEngine()
         self.requestPermission=requestPermission
+        self.notifyError=notifyError
         notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
             let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
             if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
@@ -311,7 +313,11 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
             relocationCandidate=nil;location=value;state = .listening
             if passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
-        case .alert(let value):if !handledAlerts.contains(value.id) { takeFaults[value.id]=value;if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) } }
+        case .alert(let value):if !handledAlerts.contains(value.id) {
+            takeFaults[value.id]=value
+            if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
+            else {alerts.append(value);if active {notifyError()}}
+        }
         case .withdrawn(let id):takeFaults.removeValue(forKey:id);handledAlerts.insert(id);alerts.removeAll { $0.id==id }
         }
     }

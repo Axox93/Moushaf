@@ -6,6 +6,8 @@ import SwiftUI
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @AppStorage("voiceDetailed.v1") private var detailed=true
+    @AppStorage("voiceErrorSound.v1") private var errorSound=true
+    @AppStorage("voiceErrorVibration.v1") private var errorVibration=true
     var body:some View {
         Form {
             Section("Suivi vocal facultatif") {
@@ -14,6 +16,11 @@ import SwiftUI
                 Toggle("Analyse approfondie",isOn:$detailed)
                 Toggle("Tourner les pages automatiquement",isOn:$autoPage)
                 Text("Le micro démarre uniquement après votre appui. Votre voix est traitée sur cet iPhone, sans enregistrement permanent ni télémétrie.").font(.footnote)
+            }
+            Section("Alertes d’erreur") {
+                Toggle("Son à chaque erreur",isOn:$errorSound)
+                Toggle("Vibration à chaque erreur",isOn:$errorVibration)
+                Text("Un signal par nouvelle alerte. Le son et les vibrations respectent les réglages de l’iPhone.").font(.footnote)
             }
             Section("Profil de récitation") {
                 Toggle("Profil enfant ou récitation très rapide",isOn:$manual)

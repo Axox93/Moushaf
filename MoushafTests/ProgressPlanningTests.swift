@@ -2,6 +2,24 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ProgressPlanningTests:XCTestCase {
+    func testErrorFeedbackIsDeduplicatedAndPreferencesAreIndependent()throws {
+        var calls=0
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{calls+=1})
+        voice.state = .listening
+        let alert=RecitationAlert(id:"vowel",location:.init(chapter:1,verse:1,word:1),rule:"short_vowel",label:"Voyelle à vérifier")
+        voice.consume(.alert(alert));voice.consume(.alert(alert))
+        XCTAssertEqual(calls,1)
+        voice.consume(.withdrawn(alert.id));voice.consume(.alert(alert));XCTAssertEqual(calls,1)
+        voice.consume(.alert(.init(id:"omission",location:alert.location,rule:"omitted_word",label:"Oubli")));XCTAssertEqual(calls,2)
+        let suite="feedback-\(UUID())",defaults=try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer {defaults.removePersistentDomain(forName:suite)}
+        XCTAssertTrue(RecitationErrorFeedback.enabled(RecitationErrorFeedback.soundKey,defaults:defaults))
+        defaults.set(false,forKey:RecitationErrorFeedback.soundKey)
+        XCTAssertFalse(RecitationErrorFeedback.enabled(RecitationErrorFeedback.soundKey,defaults:defaults))
+        XCTAssertTrue(RecitationErrorFeedback.enabled(RecitationErrorFeedback.vibrationKey,defaults:defaults))
+        XCTAssertTrue(PersonalPreferenceKeys.contains(RecitationErrorFeedback.soundKey))
+        XCTAssertNotNil(Bundle.main.url(forResource:"recitation-error",withExtension:"wav",subdirectory:"Library"))
+    }
     func testPreparingAheadDoesNotRequestMicrophoneOrStartCapture()async {
         let engine=PrewarmProbe()
         var permissionCalls=0
@@ -28,7 +46,9 @@ import XCTest
         let forecast=store.forecast(days:7)
         XCTAssertFalse(forecast.isEmpty)
         XCTAssertTrue(forecast.filter {$0.block == .sabaq}.allSatisfy {$0.passage.words.allSatisfy {$0.chapter<78}})
-        XCTAssertEqual(try store.exportData(),before,"Preview must not acquire future lessons or reschedule real reviews")
+        let prior=try JSONSerialization.jsonObject(with:before) as? NSDictionary
+        let after=try JSONSerialization.jsonObject(with:store.exportData()) as? NSDictionary
+        XCTAssertEqual(after,prior,"Preview must not acquire future lessons or reschedule real reviews")
         let start=Date();_ = store.uniqueLineCount
         XCTAssertLessThan(Date().timeIntervalSince(start),5,"The progress counter must build the known-word set once, not once per Quran word")
         XCTAssertEqual(LearningBlock.sabaq.rawValue,"Sabaq")

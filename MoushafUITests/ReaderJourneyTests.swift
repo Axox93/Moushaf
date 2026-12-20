@@ -108,10 +108,12 @@ final class ReaderJourneyTests:XCTestCase {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-517"];app.launch()
         let icon=app.buttons["reader-show-translation"]
         XCTAssertTrue(icon.waitForExistence(timeout:15));icon.tap()
-        let panel=app.otherElements["reader-translation-panel"]
-        XCTAssertTrue(app.staticTexts["49:12"].waitForExistence(timeout:5))
-        XCTAssertTrue(panel.exists)
-        XCTAssertGreaterThan(panel.frame.minY,app.frame.height*0.70)
+        let reference=app.staticTexts["49:12"]
+        let close=app.buttons["Fermer la traduction"]
+        XCTAssertTrue(reference.waitForExistence(timeout:5))
+        XCTAssertTrue(close.exists)
+        XCTAssertGreaterThan(reference.frame.minY,app.frame.height*0.70)
+        XCTAssertGreaterThan(close.frame.minY,app.frame.height*0.70)
         app.buttons["Verset précédent"].tap()
         XCTAssertTrue(app.staticTexts["49:11"].waitForExistence(timeout:8))
         app.buttons["Verset suivant"].tap()

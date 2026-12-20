@@ -28,7 +28,7 @@ enum MushafPageGeometry {
         guard zoomScale<=1.001,let canvas,bounds.width>0,bounds.height>0 else { return }
         let size=MushafPageGeometry.fittedSize(viewport:bounds.size,opening:(canvas.page?.id ?? 3)<=2)
         if canvas.bounds.size != size { canvas.bounds=CGRect(origin:.zero,size:size);canvas.setNeedsDisplay() }
-        canvas.center=CGPoint(x:bounds.width/2,y:(canvas.page?.id ?? 3)<=2 ? bounds.height/2 : size.height/2+4)
+        canvas.center=CGPoint(x:bounds.width/2,y:(canvas.page?.id ?? 3)<=2 ? bounds.height/2 : size.height/2+1)
         if contentSize != bounds.size { contentSize=bounds.size }
     }
 }

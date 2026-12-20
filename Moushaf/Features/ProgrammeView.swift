@@ -52,6 +52,7 @@ import SwiftData
                 #endif
             }
             .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
+            .onChange(of:initialSection) {_,value in section=value}
             .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
             .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
         }

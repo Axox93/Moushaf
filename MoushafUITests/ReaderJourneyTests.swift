@@ -1,6 +1,16 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testHomeShortcutsAndProgrammeSummaryKeepExistingToolsAccessible() {
+        let app=XCUIApplication();app.launch()
+        XCTAssertTrue(app.staticTexts["Aujourd’hui"].waitForExistence(timeout:15))
+        XCTAssertTrue(app.buttons["Réglages"].exists)
+        app.buttons["Voir la semaine"].tap()
+        XCTAssertTrue(app.navigationBars["Mon programme"].waitForExistence(timeout:8))
+        app.buttons["Accueil"].tap()
+        app.buttons["Signets"].tap()
+        XCTAssertTrue(app.navigationBars["Mes signets"].waitForExistence(timeout:8))
+    }
     func testIntensiveWizardUsesPagesAndMicrophoneStaysAvailable() {
         let app=XCUIApplication();app.launchArguments=["--uitest-programme"];app.launch()
         let configure=app.buttons["Configurer mon programme"]

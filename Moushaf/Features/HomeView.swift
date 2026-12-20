@@ -31,6 +31,7 @@ import SwiftData
     let open:(Int)->Void
     var openPosition:((Int,String?)->Void)?=nil
     var openTab:((Int)->Void)?=nil
+    var openProgramme:((Int)->Void)?=nil
     @AppStorage("lastPage") private var lastPage=520
     @AppStorage("hasRead") private var hasRead=false
     @AppStorage("preferredName.v1") private var preferredName=""
@@ -63,7 +64,7 @@ import SwiftData
                         shortcut("Bilan","chart.bar") {showProgress=true}
                     }
                     statistics
-                    PlanningCard(store:learning,openDay:{openTab?(2)},openWeek:{openTab?(2)})
+                    PlanningCard(store:learning,openDay:{openProgramme?(0)},openWeek:{openProgramme?(1)})
                     Text("Cette semaine").font(.system(size:23,weight:.bold,design:.serif))
                     week.dashboardCard()
                     Text("Lus récemment").font(.system(size:23,weight:.bold,design:.serif))

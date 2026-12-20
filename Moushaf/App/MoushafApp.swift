@@ -29,14 +29,15 @@ enum Palette {
 struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
 @MainActor struct RootView:View {
     @State private var tab=0
+    @State private var programmeSection = -1
     @State private var destination:PageDestination?
     @State private var previewTafsir:TafsirDestination?
     @State private var openingError:String?
     var body:some View {
         TabView(selection:$tab) {
-            HomeView(open:open,openPosition:openPosition,openTab:{tab=$0}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
+            HomeView(open:open,openPosition:openPosition,openTab:{tab=$0},openProgramme:{programmeSection=$0;tab=2}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
-            ProgrammeView(open:open).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
+            ProgrammeView(open:open,initialSection:programmeSection).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             NavigationStack {VocabularyView()}.tabItem { Label("Vocabulaire",systemImage:"rectangle.stack") }.tag(3)
         }
         .fullScreenCover(item:$destination) { destination in

@@ -6,7 +6,12 @@ final class ReaderJourneyTests:XCTestCase {
         let configure=app.buttons["Configurer mon programme"]
         XCTAssertTrue(configure.waitForExistence(timeout:15));configure.tap()
         let next=app.buttons["programme-continue"]
-        XCTAssertTrue(next.waitForExistence(timeout:10));next.tap();next.tap()
+        XCTAssertTrue(next.waitForExistence(timeout:10))
+        app.buttons["knowledge-chapter-1"].tap()
+        let verse=app.switches["known-verse-1:1"]
+        XCTAssertTrue(verse.waitForExistence(timeout:5));verse.tap()
+        app.buttons["Terminer"].tap()
+        next.tap();next.tap()
         let intensive=app.buttons["rhythm-Intensif"]
         XCTAssertTrue(intensive.waitForExistence(timeout:5));intensive.tap()
         XCTAssertTrue(app.staticTexts["Intensif est toujours calculé en pages réelles du moushaf."].exists)

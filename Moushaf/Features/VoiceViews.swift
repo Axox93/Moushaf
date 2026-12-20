@@ -91,7 +91,7 @@ import SwiftUI
             }
         }.padding(.horizontal,16).padding(.vertical,4)
         .confirmationDialog("Activer le suivi vocal",isPresented:$consent,titleVisibility:.visible) {
-            if !manual { Button("Commencer sur cet iPhone") { Task { await voice.start(passage:passage) } } }
+            if !manual { Button("Commencer sur cet iPhone") { Task { await voice.startOrResume(passage:passage) } } }
             Button("Continuer sans micro",role:.cancel) {}
         } message:{ Text(manual ? "Ce profil utilise le mode manuel, car les voix d’enfants et le débit très rapide ne sont pas validés." : "Hafs · V3 Lite. Le premier démarrage télécharge les modèles. Votre voix reste sur cet iPhone. Les retours de prononciation restent à vérifier.") }
     }

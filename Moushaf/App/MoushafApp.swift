@@ -51,7 +51,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-dhariyat") { openReference(51,1) }
             if CommandLine.arguments.contains("--uitest-library") { tab=1 }
             if CommandLine.arguments.contains("--uitest-programme") { tab=2 }
-            for page in [2,3,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
+            for page in [2,3,515,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
             if CommandLine.arguments.contains("--uitest-tafsir") { previewTafsir = .init(reference:"1:1",author:42) }
             if CommandLine.arguments.contains("--uitest-qurtubi") { previewTafsir = .init(reference:"1:1",author:20855) }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }

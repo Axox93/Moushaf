@@ -60,7 +60,7 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi-verse
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi-50-36.png
-  for page in 2 3 523 604; do
+  for page in 2 3 515 523 604; do
     xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
     xcrun simctl launch "$simulator_id" org.moushaf.ios "--uitest-page-$page"
     sleep 3
@@ -70,6 +70,12 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Programme.png
+  for stage in 1 2 3 4; do
+    xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+    xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme "--uitest-setup-step-$stage"
+    sleep 3
+    xcrun simctl io "$simulator_id" screenshot "build/Programme-Etape-$stage.png"
+  done
   fi
 elif [[ "$1" == "device" ]]; then
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \

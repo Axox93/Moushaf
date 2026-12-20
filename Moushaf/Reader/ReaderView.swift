@@ -19,6 +19,7 @@ import SwiftData
     @State private var errorCategory=false
     @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
+    @AppStorage("voiceGuidedReader.v1") private var guidedReader=true
     @State private var number=520
     @State private var menus=true
     @State private var annotate=false
@@ -95,7 +96,7 @@ import SwiftData
             VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
                     guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else { return }
                     LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                })
+                },allowFreeTracking:true,startEnabled:!model.loading)
             if menus {
                 if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {
@@ -146,8 +147,17 @@ import SwiftData
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private var readerPassage:RecitationPassage? {
         guard let page=model.page else {return nil}
-        let word=model.selected ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first(where:{$0.verseKey==voice.location?.reference}) ?? page.words.first
+        let word=model.selected ?? page.words.first(where:{$0.id==voice.location?.wordID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first
         guard let word,let chapter=model.navigation?.chapter(word.chapter) else {return nil}
+        if model.selected==nil,voice.state == .paused,word.id==voice.location?.wordID,VerifiedVoiceWords.words[word.id] != nil {
+            if VerifiedVoiceWords.words["\(word.verseKey):\(word.position+1)"] != nil {return .init(chapter:chapter.id,firstVerse:word.verse,lastVerse:chapter.verseCount,firstWord:word.position+1)}
+            if word.verse<chapter.verseCount {return .init(chapter:chapter.id,firstVerse:word.verse+1,lastVerse:chapter.verseCount)}
+            if let next=model.navigation?.chapter(chapter.id+1) {return .init(chapter:next.id,firstVerse:1,lastVerse:next.verseCount)}
+        }
+        if word.isMarker {
+            if word.verse<chapter.verseCount {return .init(chapter:chapter.id,firstVerse:word.verse+1,lastVerse:chapter.verseCount)}
+            if let next=model.navigation?.chapter(chapter.id+1) {return .init(chapter:next.id,firstVerse:1,lastVerse:next.verseCount)}
+        }
         let first=VerifiedVoiceWords.words[word.id] != nil ? word.position : word.position>1 ? Int.max : 1
         return .init(chapter:word.chapter,firstVerse:word.verse,lastVerse:chapter.verseCount,firstWord:first)
     }
@@ -179,10 +189,19 @@ import SwiftData
         else { pendingReference=reference;number=page }
     }
     private func followVoice() async {
-        guard voiceTracking else { trackingID=nil;return }
         guard let location=voice.location else { return }
+        if guidedReader,voice.active,scenePhase == .active,
+           let chapter=model.navigation?.chapter(location.chapter),location.verse==chapter.verseCount,
+           VerifiedVoiceWords.words[location.wordID] != nil,
+           VerifiedVoiceWords.words["\(location.reference):\(location.word+1)"]==nil,
+           let next=model.navigation?.chapter(location.chapter+1) {
+            await voice.continuePassage(.init(chapter:next.id,firstVerse:1,lastVerse:next.verseCount));return
+        }
+        guard voiceTracking else { trackingID=nil;return }
         if autoCenter,autoPage,let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse),page != number { number=page }
         trackingID=VerifiedVoiceWords.words[location.wordID] == nil ? nil : location.wordID
+        model.recitationAnchor=model.page?.words.first {$0.id==location.wordID} ?? model.page?.words.first {$0.verseKey==location.reference}
+        if voice.active {model.selected=nil}
         if trackingID==nil { focusID=model.page?.words.first { $0.verseKey==location.reference }?.id }
     }
     private func load() async {
@@ -199,7 +218,7 @@ import SwiftData
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } }
+    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } }
     private func rememberPosition() {
         guard let word=model.page?.words.first(where:{$0.id==trackingID}) ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
         lastWord=word.id

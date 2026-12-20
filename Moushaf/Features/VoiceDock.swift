@@ -6,9 +6,13 @@ import SwiftUI
     var passage:RecitationPassage?=nil
     var allowedWordIDs:Set<String>?=nil
     var confirm:((RecitationAlert)->Void)?=nil
+    var allowFreeTracking=false
+    var startEnabled=true
     @State private var consent=false
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
+    @AppStorage("voiceGuidedReader.v1") private var guided=true
+    private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
     private var alert:RecitationAlert? {voice.alerts.last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
         VStack(spacing:5) {
@@ -26,18 +30,22 @@ import SwiftUI
                     if voice.active {Task {await voice.pause()}} else {consent=true}
                 } label:{
                     Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.burgundy,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
-                }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone")
+                }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.frame(minHeight:54)
         }.padding(.horizontal,16).padding(.vertical,4)
         .confirmationDialog("Activer le suivi de récitation",isPresented:$consent,titleVisibility:.visible) {
-            if !manual {Button("Commencer sur cet iPhone") {Task {await voice.start(passage:passage)}}}
+            if !manual {Button("Commencer sur cet iPhone") {Task {await voice.startOrResume(passage:selectedPassage)}}}
             Button("Annuler",role:.cancel) {}
-        } message:{Text(manual ? "Ce profil utilise le mode manuel." : passage.map {"Commence au verset \($0.chapter):\($0.firstVerse). Le suivi vérifie l’ordre du passage et signale les erreurs possibles. Micro local, sans enregistrement ; Hafs uniquement."} ?? "Suivi libre : le moteur recherche ton passage. Pour contrôler un saut, sélectionne d’abord le verset de départ.")}
+        } message:{Text(manual ? "Ce profil utilise le mode manuel." : selectedPassage.map {"Commence au verset \($0.chapter):\($0.firstVerse). Le suivi vérifie l’ordre du passage et signale les erreurs possibles. Micro local, sans enregistrement ; Hafs uniquement."} ?? "Suivi libre : le moteur recherche ton passage. Pour contrôler un saut, active la vérification du passage affiché.")}
         .sheet(isPresented:$details) {
             NavigationStack {
-                ScrollView {VoiceControls(voice:voice,passage:passage,allowedWordIDs:allowedWordIDs,confirm:confirm).padding(.vertical)}
+                ScrollView {VStack {
+                    if allowFreeTracking {Toggle("Vérifier le passage affiché",isOn:$guided).padding();Text(guided ? "Détecte les erreurs possibles par rapport au verset de départ." : "Localise librement la récitation ; les sauts ne sont pas jugés contre un passage imposé.").font(.caption).foregroundStyle(.secondary).padding(.horizontal)}
+                    VoiceControls(voice:voice,passage:selectedPassage,allowedWordIDs:allowedWordIDs,confirm:confirm).padding(.vertical)
+                }}
                     .navigationTitle("Suivi de récitation").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {details=false}}
             }.presentationDetents([.medium,.large])
         }
+        .onChange(of:guided) {_,_ in if allowFreeTracking {Task {await voice.pause()}}}
     }
 }

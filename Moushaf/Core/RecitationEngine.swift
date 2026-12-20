@@ -97,7 +97,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
             do {
                 for try await event in events {
                     guard !Task.isCancelled else { break }
-                    if case .checker(let checker)=event { observedCheckerIDs.insert(checker.id) }
+                    if case .checker(let checker)=event,eventNamespace==namespace { observedCheckerIDs.insert(checker.id) }
                     if let signal=Self.normalized(event,namespace:namespace,passage:passage) { pair.continuation.yield(signal) }
                 }
                 pair.continuation.finish()
@@ -126,17 +126,25 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         }
     }
     func finish() async -> [RecitationSignal] {
-        microphone?.stop();microphone=nil
-        let current=session,namespace=eventNamespace,bounds=activePassage
+        preparation=UUID()
+        // Detach the take before awaiting the decoder. A late stop must never
+        // dispose a newer take that was started while this one was draining.
+        let current=session,namespace=eventNamespace,bounds=activePassage,observed=observedCheckerIDs
+        session=nil;activePassage=nil
+        let listener=eventTask;eventTask=nil
+        let capture=microphone;microphone=nil;capture?.stop()
+        let category=savedCategory,mode=savedMode,options=savedOptions
+        savedCategory=nil;savedMode=nil
         var finalEvents:[TilawaEvent]=[]
         if let current { finalEvents=(try? await current.end()) ?? [] }
         var signals=finalEvents.compactMap {Self.normalized($0,namespace:namespace,passage:bounds)}
         if let current,let confirmed=try? await current.mistakes() {
             let ids=Set(confirmed.map(\.id))
-            signals += observedCheckerIDs.subtracting(ids).map { .withdrawn(namespace+$0) }
+            signals += observed.subtracting(ids).map { .withdrawn(namespace+$0) }
             signals += confirmed.compactMap {Self.normalized(.checker($0),namespace:namespace,passage:bounds)}
         }
-        await stop()
+        listener?.cancel();current?.dispose()
+        if session==nil,savedCategory==nil,let category,let mode {try? AVAudioSession.sharedInstance().setCategory(category,mode:mode,options:options)}
         return signals
     }
     private static func location(_ word:WordRef)->RecitationLocation { .init(chapter:word.surah,verse:word.ayah,word:word.word) }
@@ -157,16 +165,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     }
     func stop() async {
         preparation=UUID()
-        eventTask?.cancel();eventTask=nil
-        let mic=microphone;microphone=nil
-        let old=session;session=nil
-        mic?.stop()
-        if let old { _ = try? await old.end() }
-        old?.dispose()
-        if let category=savedCategory,let mode=savedMode {
-            try? AVAudioSession.sharedInstance().setCategory(category,mode:mode,options:savedOptions)
-        }
-        savedCategory=nil;savedMode=nil
+        _=await finish()
     }
     func dispose() async { await stop();await sdk?.dispose();sdk=nil }
 }
@@ -184,14 +183,17 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     var verifierAvailable=false
     private var generation=UUID()
     private let engine:any RecitationEngine
+    private let requestPermission:@MainActor ()async->Bool
     private var task:Task<Void,Never>?
     private var passage:RecitationPassage?
+    private var originalPassage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
     private var handledAlerts:Set<String>=[]
     private let owner=UUID()
     private let notifications=VoiceNotificationBag()
-    init(engine:(any RecitationEngine)? = nil) {
+    init(engine:(any RecitationEngine)? = nil,requestPermission:@escaping @MainActor ()async->Bool = {await AVAudioApplication.requestRecordPermission()}) {
         self.engine=engine ?? OfficialRecitationEngine()
+        self.requestPermission=requestPermission
         notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
             let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
             if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
@@ -203,13 +205,15 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         })
     }
     var active:Bool { [.preparing,.searching,.listening,.uncertain].contains(state) }
-    func start(passage:RecitationPassage?=nil) async {
+    func start(passage:RecitationPassage?=nil,resuming:Bool=false) async {
         guard !active else { return }
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
         let token=UUID();generation=token;state = .preparing;progress=0
         self.passage=passage
+        if !resuming {originalPassage=passage}
+        if let passage,location?.chapter != passage.chapter {location=nil;relocationCandidate=nil}
         denied=false;error=nil
-        let allowed=await AVAudioApplication.requestRecordPermission()
+        let allowed=await requestPermission()
         guard generation==token else { return }
         guard allowed else { denied=true;state = .failed;error="Le microphone est désactivé. La lecture manuelle reste disponible.";return }
         AudioPlayer.shared.pause()
@@ -255,15 +259,35 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         }
     }
     func pause() async { await stop();state = .paused }
-    func resume() async { await start(passage:passage) }
+    func resume() async {
+        var target=passage
+        if let scope=passage,let point=location,scope.contains(chapter:point.chapter,verse:point.verse,word:point.word),VerifiedVoiceWords.words[point.wordID] != nil {
+            if VerifiedVoiceWords.words["\(point.reference):\(point.word+1)"] != nil,scope.contains(chapter:point.chapter,verse:point.verse,word:point.word+1) {
+                target = .init(chapter:scope.chapter,firstVerse:point.verse,lastVerse:scope.lastVerse,firstWord:point.word+1,lastWord:scope.lastWord)
+            } else if point.verse<scope.lastVerse {target = .init(chapter:scope.chapter,firstVerse:point.verse+1,lastVerse:scope.lastVerse,firstWord:1,lastWord:scope.lastWord)}
+        }
+        await start(passage:target,resuming:true)
+    }
+    func startOrResume(passage:RecitationPassage?)async {
+        if state == .paused,passage==originalPassage {await resume()} else {await start(passage:passage)}
+    }
     func retryModels() async { let current=passage;await stop();await engine.dispose();await start(passage:current) }
     func stop() async {
-        let token=UUID();generation=token;task?.cancel();task=nil
-        let final=await engine.finish()
+        let token=UUID();generation=token;await finishTake(token:token)
+    }
+    func continuePassage(_ next:RecitationPassage)async {
+        guard active else {return}
+        let token=UUID();generation=token;await finishTake(token:token)
+        guard generation==token else {return}
+        await start(passage:next)
+    }
+    private func finishTake(token:UUID)async {
+        task?.cancel();task=nil
+        let finalSignals=await engine.finish()
         guard generation==token else {return}
         // Preserve the decoder's final verdicts, including an error at the last
         // word. Never move the cursor after the microphone has stopped.
-        for signal in final {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
+        for signal in finalSignals {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
         AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
     }
     func dispose() async { await stop();await engine.dispose() }

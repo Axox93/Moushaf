@@ -1,4 +1,4 @@
-# Tilawa — iPhone natif, version 0.5.0
+# Tilawa — iPhone natif, version 0.6.0
 
 Application Swift / SwiftUI, iOS 17 minimum. Le dépôt contient le code et toutes les ressources embarquées, publiés sur demande explicite de l’utilisateur.
 
@@ -17,6 +17,8 @@ Traduction complète Muhammad Hamidullah/Tanzil, 6 236 versets. Le français mot
 Les traductions françaises des tafsirs proviennent de Kutub et sont assistées par IA, donc susceptibles d’erreurs. Aucun commentaire n’est généré. Les attributions restent dans les notices et ce dépôt.
 
 ## Programme et suivi vocal
+
+L’éditeur du programme suit quatre étapes : acquis, objectif, rythme et jours/cycle. Intensif fonctionne en pages, avec quantité personnalisable. Le micro compact reste visible dans le lecteur immersif. Le suivi guidé par défaut juge les erreurs possibles contre le passage attendu ; le mode libre reste disponible. Les verdicts de fin de prise sont conservés. Un montage du fixture officiel omettant 36:3 a été détecté par le vrai modèle (`skipped_passage@36:3:1`). Le lecteur utilise davantage la largeur disponible et un fondu entre pages. Voir `Docs/Verification-Tilawa-0.6.md` pour les preuves et limites.
 
 Programme persistant local : Sabaq, Sabqi, Manzil, quantités calculées sur les lignes et pages réelles, journées types, calendrier, reprise de séance, masquage, indices, autoévaluation et échéances. Les exercices sur les acquis utilisent le même lecteur. Une suggestion vocale n’ajoute jamais automatiquement une erreur ou une maîtrise.
 

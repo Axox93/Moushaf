@@ -43,6 +43,11 @@ struct LearningConfiguration:Codable {
     var selectedChapters:[Int]?=nil
     var reviewCycleDays:Int?=nil
     var effectiveQuantityMode:String {level=="Intensif" ? "Pages" : quantityMode ?? "Lignes"}
+    var quantityLabel:String {
+        let value=quantity ?? (effectiveQuantityMode=="Lignes" ? Double(dailyLines) : 1)
+        let unit=effectiveQuantityMode=="Fraction de page" ? "page" : effectiveQuantityMode.lowercased()
+        return String(format:"%.2g",value)+" "+(value==1 && unit.hasSuffix("s") ? String(unit.dropLast()) : unit)
+    }
     mutating func setRhythm(_ name:String,unit:String="Lignes") {
         level=name
         quantityMode=name=="Intensif" ? "Pages" : unit
@@ -85,6 +90,8 @@ struct LearningResult:Codable,Identifiable {
     let hints:[String]
     let note:String
     var localizedWords:[String]?=nil
+    var declared:Bool?=nil
+    var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
 }
 struct LearningDraft:Codable {
     let id:UUID
@@ -197,7 +204,7 @@ enum LearningSchedule {
         let known=learned;var group:[LearningWord]=[]
         func commit() {
             guard !group.isEmpty else { return }
-            archive.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:group),block:.sabaq,grade:.correct,completed:clock.now(),due:clock.adding(3,to:clock.now()),interval:3,activeSeconds:0,hints:[],note:"Acquis déclarés dans mon programme"));group=[]
+            archive.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:group),block:.sabaq,grade:.correct,completed:clock.now(),due:clock.adding(3,to:clock.now()),interval:3,activeSeconds:0,hints:[],note:"Acquis déclarés dans mon programme",declared:true));group=[]
         }
         for word in words {
             guard wordIDs.contains(word.id),!known.contains(word.id) else { commit();continue }
@@ -208,13 +215,16 @@ enum LearningSchedule {
     }
     func distributeReviewCycle(days:Int) {
         let count=max(1,min(365,days)),records=latest
+        let today=clock.day(clock.now()),weekdays=archive.configuration?.weekdays ?? Array(1...7)
+        var dates=(1...count).map {clock.adding($0,to:today)}.filter {weekdays.contains(clock.calendar.component(.weekday,from:$0))}
+        if dates.isEmpty,let next=(1...7).map({clock.adding($0,to:today)}).first(where:{weekdays.contains(clock.calendar.component(.weekday,from:$0))}) {dates=[next]}
+        guard !dates.isEmpty else {return}
         for (offset,record) in records.enumerated() {
             guard let index=archive.results.firstIndex(where:{$0.id==record.id}) else { continue }
             // Keep urgent difficulties; distribute successful acquisitions over
             // the requested cycle without changing their history or mastery.
-            if record.grade == .forgotten || record.grade == .difficult { continue }
-            let delay=min(count,1+offset*count/max(1,records.count))
-            archive.results[index].due=clock.adding(delay,to:clock.now())
+            if record.grade == .forgotten || record.grade == .difficult || record.due<today { continue }
+            archive.results[index].due=dates[min(dates.count-1,offset*dates.count/max(1,records.count))]
         }
         persist()
     }
@@ -252,7 +262,7 @@ enum LearningSchedule {
         if let draft=archive.draft,draft.block==block { return draft.passage }
         if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID}) { return draft.passage }
         let date=clock.day(clock.now())
-        if archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && $0.grade != .forgotten && clock.day($0.completed)==date}) { return nil }
+        if block == .sabaq,archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && !$0.wasDeclared && $0.grade != .forgotten && clock.day($0.completed)==date}) { return nil }
         if block == .sabaq {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
             let navigation=try? QuranNavigation.bundled()

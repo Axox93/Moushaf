@@ -3,6 +3,38 @@ import Tilawa
 @testable import Moushaf
 
 @MainActor final class ProgrammeAndFaultTests:XCTestCase {
+    func testKnowledgeAndReviewCyclePreserveHistoryAndSelectedDays()async throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("knowledge-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        var calendar=Calendar(identifier:.gregorian);calendar.timeZone=TimeZone(secondsFromGMT:0)!
+        let monday=try XCTUnwrap(ISO8601DateFormatter().date(from:"2026-12-21T12:00:00Z"))
+        let store=LearningProgramStore(url:url,clock:LearningClock(now:{monday},calendar:calendar));await store.prepare()
+        var configuration=LearningConfiguration();configuration.weekdays=[2];store.configure(configuration)
+        let ids=Set(store.words.filter {$0.chapter==1 && $0.verse<=2}.map(\.id))
+        store.declareAcquired(wordIDs:ids)
+        XCTAssertNotNil(store.today(.sabaq),"Declaring existing knowledge is not today's completed lesson")
+        let history=store.archive.results.map(\.id)
+        store.declareAcquired(wordIDs:ids);store.distributeReviewCycle(days:7)
+        XCTAssertEqual(store.archive.results.map(\.id),history)
+        XCTAssertEqual(store.learned,ids);XCTAssertEqual(store.activeSeconds,0)
+        XCTAssertTrue(store.archive.results.allSatisfy {store.clock.calendar.component(.weekday,from:$0.due)==2})
+        let reopened=LearningProgramStore(url:url)
+        XCTAssertEqual(reopened.learned,ids)
+    }
+    func testFinishingOneReviewDoesNotHideTheOtherReviewsDueToday()async throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("reviews-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        var now=Date()
+        let store=LearningProgramStore(url:url,clock:LearningClock(now:{now}));await store.prepare();store.configure(.init())
+        store.declareAcquired(wordIDs:Set(store.words.filter {$0.page<=2}.map(\.id)))
+        now=store.clock.adding(4,to:now)
+        let first=try XCTUnwrap(store.today(.sabqi))
+        store.begin(.sabqi,passage:first)
+        let draft=try XCTUnwrap(store.archive.draft)
+        store.complete(draft,grade:.correct,note:"Révision",tomorrow:false)
+        let second=try XCTUnwrap(store.today(.sabqi))
+        XCTAssertNotEqual(first.id,second.id)
+    }
     func testIntensiveAlwaysUsesPagesAndReverseStartFollowsChapterOrder() {
         var config=LearningConfiguration();config.setRhythm("Intensif",unit:"Versets")
         XCTAssertEqual(config.effectiveQuantityMode,"Pages");XCTAssertEqual(config.quantity,1)
@@ -32,6 +64,26 @@ import Tilawa
         voice.ignore(alert.id);await voice.stop()
         XCTAssertTrue(voice.alerts.isEmpty)
     }
+    func testStoppingDuringChapterHandoffPreventsLateMicrophoneRestart()async {
+        let engine=DelayedFinishEngine()
+        let voice=RecitationController(engine:engine,requestPermission:{false})
+        voice.state = .listening
+        let handoff=Task {await voice.continuePassage(.init(chapter:49,firstVerse:1,lastVerse:18))}
+        for _ in 0..<100 {if engine.pending != nil {break};await Task.yield()}
+        guard let pending=engine.pending else {handoff.cancel();XCTFail("Handoff did not begin");return}
+        await voice.stop()
+        pending.resume(returning:[]);engine.pending=nil
+        await handoff.value
+        XCTAssertEqual(voice.state,.idle,"An explicit stop must cancel continuation, including background/departure stops")
+    }
+}
+@MainActor private final class DelayedFinishEngine:RecitationEngine {
+    var pending:CheckedContinuation<[RecitationSignal],Never>?
+    var calls=0
+    func prepare(progress:@escaping @Sendable (Double)->Void)async throws {}
+    func start(passage:RecitationPassage?,pronunciation:Bool)async throws->AsyncThrowingStream<RecitationSignal,Error> {AsyncThrowingStream {$0.finish()}}
+    func stop()async {}
+    func finish()async->[RecitationSignal] {calls+=1;if calls==1 {return await withCheckedContinuation {pending=$0}};return []}
 }
 @MainActor private final class FinalVerdictEngine:RecitationEngine {
     let signals:[RecitationSignal]

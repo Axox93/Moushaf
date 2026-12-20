@@ -6,6 +6,7 @@ import SwiftData
     @State private var store=LearningProgramStore.shared
     @State private var section=0
     @State private var setup=false
+    @State private var advancedSetup=false
     @State private var session=false
     @State private var presentedDraft:LearningDraft?
     @State private var date=Date()
@@ -29,10 +30,14 @@ import SwiftData
                     }
                 }.padding(18)
             }.background(Palette.ivory).navigationTitle("Programme")
-            .toolbar { Button { setup=true } label:{ Image(systemName:"slider.horizontal.3") }.accessibilityLabel("Configurer mon programme") }
+            .toolbar { ToolbarItemGroup(placement:.topBarTrailing) {
+                Button {setup=true} label:{Image(systemName:"slider.horizontal.3")}.accessibilityLabel("Configurer mon programme")
+                Menu {Button("Options avancées") {advancedSetup=true}} label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
+            } }
             .task {
                 await store.prepare()
                 #if DEBUG
+                if (1...4).contains(where:{CommandLine.arguments.contains("--uitest-setup-step-\($0)")}) {setup=true}
                 if CommandLine.arguments.contains("--uitest-learning-bilan") {
                     if store.archive.configuration==nil { store.configure(.init()) }
                     let words=store.words.filter {$0.chapter==1 && $0.verse==1}
@@ -45,19 +50,21 @@ import SwiftData
                 #endif
             }
             .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
+            .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
             .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
         }
     }
     private var today:some View {
         VStack(alignment:.leading,spacing:16) {
-            Text(store.todayType.rawValue).font(.title2.bold())
+            Text((store.archive.configuration?.level=="Intensif" ? "Intensif · " : "")+store.todayType.rawValue).font(.title2.bold())
             if store.learned.isEmpty { Text("Commencez par Sabaq. Sabqi et Manzil apparaîtront lorsque vos premiers passages arriveront à échéance.").foregroundStyle(.secondary) }
             ForEach(LearningBlock.allCases) { block in
                 VStack(alignment:.leading,spacing:10) {
                     Text(block.rawValue+" · "+description(block)).font(.headline)
                     if let passage=store.today(block) {
                         Text(passage.label)
-                        Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.todaySettings.reviewMinutes) min").font(.caption).foregroundStyle(.secondary)
+                        if block == .sabaq,let config=store.archive.configuration,config.effectiveQuantityMode=="Pages" {Text("Objectif : \(config.quantityLabel) par séance").font(.subheadline.bold()).foregroundStyle(Palette.burgundy)}
+                        Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) travaillée(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.todaySettings.reviewMinutes) min").font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);presentSession() }.buttonStyle(.borderedProminent)
                             Button("Reporter") { store.postpone(block) }
@@ -82,7 +89,7 @@ import SwiftData
                 let type=store.archive.dayOverrides[store.dayKey(date)] ?? config.dayType
                 let settings=config.days?[type.rawValue]
                 let enabled=config.weekdays.contains(store.clock.calendar.component(.weekday,from:date))
-                Text(enabled ? "Charge prévue : \(settings?.lines ?? type.defaultLines) nouvelles lignes · \(settings?.reviewMinutes ?? type.defaultReview) min de révision" : "Journée sans apprentissage prévu").font(.caption)
+                Text(enabled ? type == .busy ? "Révisions seules · \(settings?.reviewMinutes ?? type.defaultReview) min" : "Charge prévue : \(config.effectiveQuantityMode=="Lignes" ? "\(settings?.lines ?? type.defaultLines) lignes" : config.quantityLabel) · \(settings?.reviewMinutes ?? type.defaultReview) min de révision" : "Journée sans apprentissage prévu").font(.caption)
                 ForEach(LearningBlock.allCases) { block in if store.archive.postponed.contains(store.dayKey(date)+block.rawValue) { Text("\(block.rawValue) · reporté").font(.caption) } }
                 if store.clock.calendar.isDateInToday(date) {
                     ForEach(([store.archive.draft].compactMap {$0})+(store.archive.suspendedDrafts ?? []),id:\.id) { draft in Text("Séance partielle · \(draft.block.rawValue) · \(draft.passage.label)").font(.caption) }
@@ -190,7 +197,7 @@ import SwiftData
     var body:some View {
         NavigationStack { Form {
             Section("Objectif") {
-                Picker("Niveau",selection:Binding(get:{config.level ?? "Débutant"},set:{config.level=$0})) { ForEach(["Débutant","Intermédiaire","Avancé"],id:\.self) { Text($0) } }
+                Picker("Niveau",selection:Binding(get:{config.level ?? "Débutant"},set:{config.level=$0})) { ForEach(["Débutant","Intermédiaire","Intensif","Avancé"],id:\.self) { Text($0) } }
                 Picker("Passage",selection:Binding(get:{config.juz.map {1000+$0} ?? config.chapter ?? 0},set:changeGoal)) { Text("Coran entier / pages").tag(0);ForEach(1...30,id:\.self) { Text("Juz \($0)").tag(1000+$0) };ForEach(1...114,id:\.self) { Text(ChapterNames.name($0)).tag($0) } }
                 Toggle("Sourates dans l’ordre décroissant",isOn:Binding(get:{config.reverseChapters ?? false},set:{config.reverseChapters=$0}))
                 Stepper("Début : page \(config.startPage)",value:$config.startPage,in:1...604).onChange(of:config.startPage) { _,page in config.endPage=max(config.endPage,page) }
@@ -234,7 +241,7 @@ import SwiftData
     }
     private func save() {
         let navigation=try? QuranNavigation.bundled()
-        let candidates=store.words.filter { config.contains($0,navigation:navigation) }
+        let candidates=config.candidateWords(from:store.words,navigation:navigation,applyReferences:false)
         for reference in [config.startReference,config.endReference].compactMap({$0}) {
             guard candidates.contains(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) else { validation="Référence invalide ou située hors de votre objectif : \(reference)";return }
         }

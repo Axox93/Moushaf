@@ -17,33 +17,48 @@ import Charts
     private var quizzes:[ProgressQuizResult] {(store.archive.quizResults ?? []).filter {$0.profileID==store.archive.profileID}}
     var body:some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment:.leading,spacing:20) {
-                    if let error=store.error {Text(error).foregroundStyle(.red)}
-                    VStack(alignment:.leading,spacing:8) {Text("Ma progression").font(.system(size:30,weight:.bold,design:.serif));Text("Suis ton évolution pas à pas.").foregroundStyle(.secondary)}.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(Palette.ivory,in:RoundedRectangle(cornerRadius:22))
-                    overview
-                    Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")
-                    metrics
-                    Button {graph=true} label:{Text("Voir le graphique de la période").font(.headline).frame(maxWidth:.infinity).padding(18).background(.white,in:RoundedRectangle(cornerRadius:18))}.accessibilityIdentifier("progress-show-chart")
-                    HStack {heading("Mes objectifs");Spacer();Button("Voir tout") {goals=true}.accessibilityIdentifier("progress-all-goals")}
-                    ProgressGoals(store:store,compact:true)
-                    quizCard
-                    heading("Statistiques")
-                    LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
-                        metric("Juz complétés",juzCount,"book.closed")
-                        metric("Jours actifs",statistics.activeDates.count,"calendar.badge.checkmark")
-                        metric("Pages lues",statistics.readPages.count,"doc")
-                        metric("Versets mémorisés",statistics.verses.count,"chart.bar")
-                    }
-                    NavigationLink("Mon vocabulaire",systemImage:"character.book.closed") {VocabularyView()}.padding(.vertical,8)
-                }.padding(18)
-            }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
-                .task(id:"\(store.words.count)-\(store.archive.results.count)") {await store.prepare();if let navigation=try? QuranNavigation.bundled() {juzCount=statistics.completedJuzs(navigation:navigation)}}
+            dashboard.navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
+                .task(id:"\(store.words.count)-\(store.archive.results.count)") {await prepareStatistics()}
                 .sheet(isPresented:$graph) {chart}
-                .sheet(isPresented:$goals) {NavigationStack {ScrollView {ProgressGoals(store:store,compact:false).padding()}.background(Palette.ivory).navigationTitle("Mes objectifs").toolbar {Button("Fermer") {goals=false}}}}
+                .sheet(isPresented:$goals) {goalSheet}
                 .sheet(isPresented:$quiz) {ProgressQuizView(store:store,challenge:challenge)}
         }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
     }
+    private var dashboard:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:20) {
+                if let error=store.error {Text(error).foregroundStyle(.red)}
+                introduction
+                overview
+                periodPicker
+                metrics
+                chartButton
+                HStack {heading("Mes objectifs");Spacer();Button("Voir tout") {goals=true}.accessibilityIdentifier("progress-all-goals")}
+                ProgressGoals(store:store,compact:true)
+                quizCard
+                totals
+                NavigationLink {VocabularyView()} label:{Label("Mon vocabulaire",systemImage:"character.book.closed")}.padding(.vertical,8)
+            }.padding(18)
+        }.background(Palette.ivory)
+    }
+    private var introduction:some View {
+        VStack(alignment:.leading,spacing:8) {Text("Ma progression").font(.system(size:30,weight:.bold,design:.serif));Text("Suis ton évolution pas à pas.").foregroundStyle(.secondary)}.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(Palette.ivory,in:RoundedRectangle(cornerRadius:22))
+    }
+    private var periodPicker:some View {Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")}
+    private var chartButton:some View {Button {graph=true} label:{Text("Voir le graphique de la période").font(.headline).frame(maxWidth:.infinity).padding(18).background(Color.white,in:RoundedRectangle(cornerRadius:18))}.accessibilityIdentifier("progress-show-chart")}
+    private var totals:some View {
+        VStack(alignment:.leading,spacing:14) {
+            heading("Statistiques")
+            LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
+                metric("Juz complétés",juzCount,"book.closed")
+                metric("Jours actifs",statistics.activeDates.count,"calendar.badge.checkmark")
+                metric("Pages lues",statistics.readPages.count,"doc")
+                metric("Versets mémorisés",statistics.verses.count,"chart.bar")
+            }
+        }
+    }
+    private var goalSheet:some View {NavigationStack {ScrollView {ProgressGoals(store:store,compact:false).padding()}.background(Palette.ivory).navigationTitle("Mes objectifs").toolbar {Button("Fermer") {goals=false}}}}
+    private func prepareStatistics()async {await store.prepare();if let navigation=try? QuranNavigation.bundled() {juzCount=statistics.completedJuzs(navigation:navigation)}}
     private func heading(_ title:String)->some View {Text(title).font(.system(size:23,weight:.bold,design:.serif))}
     private var overview:some View {
         HStack(spacing:24) {

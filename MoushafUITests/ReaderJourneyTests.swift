@@ -1,6 +1,22 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testProgressQuizRecordsACompletedAttempt() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
+        XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))
+        let quiz=app.buttons["progress-start-quiz"]
+        for _ in 0..<5 {if quiz.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(quiz.isHittable);quiz.tap()
+        for _ in 0..<5 {
+            let option=app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","quiz-option-")).firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout:10));option.tap()
+            let next=app.buttons["quiz-next"]
+            for _ in 0..<3 {if next.isHittable {break};app.swipeUp()}
+            XCTAssertTrue(next.isHittable);next.tap()
+        }
+        XCTAssertTrue(app.staticTexts["progress-quiz-result"].waitForExistence(timeout:5))
+        app.buttons["Terminer"].tap()
+    }
     func testProgressTabPeriodsChartAndGoalsRemainResponsive() {
         let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
         XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))

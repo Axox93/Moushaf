@@ -2,6 +2,17 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ProgressPlanningTests:XCTestCase {
+    func testPreparingAheadDoesNotRequestMicrophoneOrStartCapture()async {
+        let engine=PrewarmProbe()
+        var permissionCalls=0
+        let voice=RecitationController(engine:engine,requestPermission:{permissionCalls+=1;return false})
+        await voice.prepareAhead()
+        XCTAssertEqual(engine.prepares,1);XCTAssertEqual(engine.starts,0);XCTAssertEqual(permissionCalls,0)
+        XCTAssertFalse(voice.active);XCTAssertFalse(voice.warming)
+        await voice.start(passage:.init(chapter:1,firstVerse:1,lastVerse:7))
+        XCTAssertEqual(permissionCalls,1);XCTAssertEqual(engine.starts,0);XCTAssertTrue(voice.denied)
+        await voice.dispose()
+    }
     func testKnownAmmaAndStaleDraftAreSkippedInReversePlanning()async throws {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("planning-\(UUID()).json")
         defer {try? FileManager.default.removeItem(at:url)}
@@ -49,4 +60,11 @@ import XCTest
         let data=try store.exportData();try store.restoreData(data)
         XCTAssertEqual(store.archive.quizResults?.count,1)
     }
+}
+@MainActor private final class PrewarmProbe:RecitationEngine {
+    var prepares=0
+    var starts=0
+    func prepare(progress:@escaping @Sendable (Double)->Void)async throws {prepares+=1;progress(1)}
+    func start(passage:RecitationPassage?,pronunciation:Bool)async throws->AsyncThrowingStream<RecitationSignal,Error> {starts+=1;return AsyncThrowingStream {$0.finish()}}
+    func stop()async {}
 }

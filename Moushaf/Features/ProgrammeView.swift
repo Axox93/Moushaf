@@ -47,6 +47,9 @@ import SwiftData
                         HStack {
                             Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);session=true }.buttonStyle(.borderedProminent)
                             Button("Reporter") { store.postpone(block) }
+                            if passage.lineCount>1 { Button("Réduire") {
+                                if let short=LearningSchedule.passage(from:passage.words,after:[],lines:max(1,passage.lineCount/2)) { store.begin(block,passage:short);session=true }
+                            } }
                         }
                     } else { Text("Aucun passage prévu pour ce bloc aujourd’hui.").foregroundStyle(.secondary) }
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(.background,in:RoundedRectangle(cornerRadius:18))
@@ -60,6 +63,16 @@ import SwiftData
         VStack(alignment:.leading,spacing:16) {
             DatePicker("Journée",selection:$date,displayedComponents:.date).datePickerStyle(.graphical)
             Text(date,style:.date).font(.headline)
+            if let config=store.archive.configuration {
+                let type=store.archive.dayOverrides[store.dayKey(date)] ?? config.dayType
+                let settings=config.days?[type.rawValue]
+                let enabled=config.weekdays.contains(store.clock.calendar.component(.weekday,from:date))
+                Text(enabled ? "Charge prévue : \(settings?.lines ?? type.defaultLines) nouvelles lignes · \(settings?.reviewMinutes ?? type.defaultReview) min de révision" : "Journée sans apprentissage prévu").font(.caption)
+                ForEach(LearningBlock.allCases) { block in if store.archive.postponed.contains(store.dayKey(date)+block.rawValue) { Text("\(block.rawValue) · reporté").font(.caption) } }
+                if store.clock.calendar.isDateInToday(date) {
+                    ForEach(([store.archive.draft].compactMap {$0})+(store.archive.suspendedDrafts ?? []),id:\.id) { draft in Text("Séance partielle · \(draft.block.rawValue) · \(draft.passage.label)").font(.caption) }
+                }
+            }
             Picker("Journée type",selection:Binding(get:{store.archive.dayOverrides[store.dayKey(date)] ?? store.archive.configuration?.dayType ?? .morning},set:{store.setDay(date,type:$0)})) { ForEach(LearningDayType.allCases) { Text($0.rawValue).tag($0) } }
             ForEach(store.archive.results.filter { store.clock.calendar.isDate($0.completed,inSameDayAs:date) }) { result in
                 VStack(alignment:.leading) { Text("✓ \(result.block.rawValue) · \(result.grade.rawValue)");Text(result.passage.label).font(.caption) }
@@ -186,6 +199,13 @@ import SwiftData
                 Picker("Récitateur",selection:$config.reciter) { ForEach(Array(Set(AudioPlayer.shared.tracks.map(\.reciter)+[config.reciter])).sorted(),id:\.self) { Text($0) } }
                 Stepper("\(config.repeats) répétitions",value:$config.repeats,in:1...20)
                 Text("Les enregistrements autorisés déjà importés sont partagés avec le lecteur.").font(.caption)
+            }
+            Section("Règles de révision") {
+                ForEach(LearningGrade.allCases,id:\.self) { grade in
+                    Stepper("\(grade.rawValue) : J+\(config.reviewIntervals?[grade.rawValue] ?? LearningSchedule.interval(grade:grade,previous:nil))",value:Binding(get:{config.reviewIntervals?[grade.rawValue] ?? LearningSchedule.interval(grade:grade,previous:nil)},set:{ value in var rules=config.reviewIntervals ?? [:];rules[grade.rawValue]=value;config.reviewIntervals=rules }),in:0...60)
+                }
+                Text("Sans règle personnalisée : Maîtrisé progresse de J+7 à J+14 puis J+30. Une règle personnalisée et le choix Revoir demain priment.").font(.caption)
+                Button("Rétablir les intervalles par défaut") { config.reviewIntervals=nil }
             }
             Section("Rappel facultatif · \(config.dayType.rawValue)") {
                 DatePicker("Heure",selection:$reminderTime,displayedComponents:.hourAndMinute)

@@ -38,6 +38,7 @@ struct LearningConfiguration:Codable {
     var juz:Int?=nil
     var level:String?=nil
     var reverseChapters:Bool?=nil
+    var reviewIntervals:[String:Int]?=nil
     func contains(_ word:LearningWord,navigation:QuranNavigation?)->Bool {
         guard word.page>=startPage,word.page<=endPage,chapter==nil || chapter==word.chapter else { return false }
         guard let juz,let divisions=navigation?.juzs,let start=divisions.first(where:{$0.number==juz}) else { return self.juz==nil }
@@ -105,8 +106,9 @@ struct LearningClock {
     func adding(_ days:Int,to date:Date)->Date { calendar.date(byAdding:.day,value:days,to:day(date)) ?? day(date) }
 }
 enum LearningSchedule {
-    static func interval(grade:LearningGrade,previous:Int?)->Int {
-        switch grade {
+    static func interval(grade:LearningGrade,previous:Int?,overrides:[String:Int]?=nil)->Int {
+        if let value=overrides?[grade.rawValue] { return min(365,max(0,value)) }
+        return switch grade {
         case .forgotten:0
         case .difficult:1
         case .correct:3
@@ -263,7 +265,7 @@ enum LearningSchedule {
     func complete(_ draft:LearningDraft,grade:LearningGrade,note:String,tomorrow:Bool) {
         guard !archive.results.contains(where:{$0.id==draft.id}),archive.draft?.id==draft.id else { return }
         let prior=latest.first { $0.passage.id==draft.passage.id }
-        let interval=tomorrow ? 1 : LearningSchedule.interval(grade:grade,previous:prior?.interval)
+        let interval=tomorrow ? 1 : LearningSchedule.interval(grade:grade,previous:prior?.interval,overrides:archive.configuration?.reviewIntervals)
         archive.results.append(.init(id:draft.id,profileID:draft.profileID,passage:draft.passage,block:draft.block,grade:grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:draft.seconds,hints:draft.hints,note:note,localizedWords:draft.localizedWords))
         archive.draft=nil;persist()
     }

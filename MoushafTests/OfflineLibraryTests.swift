@@ -62,7 +62,7 @@ final class OfflineLibraryTests:XCTestCase {
     }
     func testTafsirMetadataCountsAndStoredRowsAgree() async throws {
         let books=try await OfflineLibrary.shared.books()
-        XCTAssertEqual(Set(books.map(\.id)),Set([42,20855]))
+        XCTAssertEqual(Set(books.map(\.id)),Set([42,7798,20855]))
         for book in books {
             let count=try await OfflineLibrary.shared.storedTafsirCount(book:book.id)
             XCTAssertEqual(count,book.downloadedPages)

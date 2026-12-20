@@ -47,6 +47,8 @@ import XCTest
         XCTAssertEqual(LearningSchedule.interval(grade:.mastered,previous:14),30)
         XCTAssertEqual(LearningSchedule.interval(grade:.difficult,previous:30),1)
         XCTAssertEqual(LearningSchedule.interval(grade:.forgotten,previous:30),0)
+        XCTAssertEqual(LearningSchedule.interval(grade:.mastered,previous:14,overrides:[LearningGrade.mastered.rawValue:5]),5)
+        XCTAssertEqual(LearningSchedule.interval(grade:.forgotten,previous:nil,overrides:[LearningGrade.forgotten.rawValue:-2]),0)
     }
     func testVoiceProvisionalPositionDoesNotAdvanceAndResolvedAlertDisappears() {
         let voice=RecitationController()

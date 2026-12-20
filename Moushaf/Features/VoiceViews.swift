@@ -42,6 +42,7 @@ import SwiftUI
     var confirm:((RecitationAlert)->Void)?=nil
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @State private var consent=false
+    @State private var playbackError:String?
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             HStack {
@@ -81,6 +82,11 @@ import SwiftUI
                         if let confirm { Button("Confirmer l’erreur") { confirm(alert);voice.ignore(alert.id) } }
                         Button("Ignorer") { voice.ignore(alert.id) }
                     }
+                    HStack {
+                        Button("Réécouter le modèle") { replay(alert) }
+                        Button("Réessayer") { Task { await voice.pause();await voice.resume() } }
+                    }
+                    if let playbackError { Text(playbackError).font(.caption) }
                 }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.1),in:RoundedRectangle(cornerRadius:12))
             }
         }.padding(.horizontal,16).padding(.vertical,4)
@@ -88,5 +94,15 @@ import SwiftUI
             if !manual { Button("Commencer sur cet iPhone") { Task { await voice.start(passage:passage) } } }
             Button("Continuer sans micro",role:.cancel) {}
         } message:{ Text(manual ? "Ce profil utilise le mode manuel, car les voix d’enfants et le débit très rapide ne sont pas validés." : "Hafs · V3 Lite. Le premier démarrage télécharge les modèles. Votre voix reste sur cet iPhone. Les retours de prononciation restent à vérifier.") }
+    }
+    private func replay(_ alert:RecitationAlert) {
+        let audio=AudioPlayer.shared
+        guard let track=audio.tracks.first(where:{$0.chapter==alert.location.chapter && $0.verse==alert.location.verse}) else { playbackError="Importez un enregistrement autorisé de ce verset dans Écoute et téléchargements.";return }
+        playbackError=nil
+        Task {
+            await voice.pause()
+            let key=alert.location.chapter*1000+alert.location.verse
+            audio.allowedReferenceRange=key...key;audio.load(track);audio.play()
+        }
     }
 }

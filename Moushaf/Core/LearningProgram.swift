@@ -59,6 +59,7 @@ struct LearningResult:Codable,Identifiable {
     let activeSeconds:Double
     let hints:[String]
     let note:String
+    var localizedWords:[String]?=nil
 }
 struct LearningDraft:Codable {
     let id:UUID
@@ -73,6 +74,7 @@ struct LearningDraft:Codable {
     var repetitions:Int=0
     var mask:Double?=nil
     var firstWordOnly:Bool?=nil
+    var localizedWords:[String]?=nil
 }
 struct LearningPersonalError:Codable,Identifiable {
     var id:UUID=UUID()
@@ -262,7 +264,7 @@ enum LearningSchedule {
         guard !archive.results.contains(where:{$0.id==draft.id}),archive.draft?.id==draft.id else { return }
         let prior=latest.first { $0.passage.id==draft.passage.id }
         let interval=tomorrow ? 1 : LearningSchedule.interval(grade:grade,previous:prior?.interval)
-        archive.results.append(.init(id:draft.id,profileID:draft.profileID,passage:draft.passage,block:draft.block,grade:grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:draft.seconds,hints:draft.hints,note:note))
+        archive.results.append(.init(id:draft.id,profileID:draft.profileID,passage:draft.passage,block:draft.block,grade:grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:draft.seconds,hints:draft.hints,note:note,localizedWords:draft.localizedWords))
         archive.draft=nil;persist()
     }
     func confirmError(wordID:String,page:Int,category:String,eventID:String?=nil) {

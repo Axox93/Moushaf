@@ -314,7 +314,9 @@ import SwiftData
         .onChange(of:mask) { _,_ in save() }
         .onChange(of:firstWord) { _,_ in save() }
         .onChange(of:voice.location) { _,location in
-            guard voiceTracking,let location,VerifiedVoiceWords.words[location.wordID] != nil,draft.passage.words.contains(where:{$0.id==location.wordID}) else { return }
+            guard let location,VerifiedVoiceWords.words[location.wordID] != nil,draft.passage.words.contains(where:{$0.id==location.wordID}) else { return }
+            if !(draft.localizedWords ?? []).contains(location.wordID) { draft.localizedWords=(draft.localizedWords ?? [])+[location.wordID];save() }
+            guard voiceTracking else { return }
             if !draft.revealed.contains(location.wordID) { draft.revealed.append(location.wordID) }
             if let word=draft.passage.words.first(where:{$0.id==location.wordID}) { draft.page=word.page };save()
         }
@@ -351,6 +353,12 @@ import SwiftData
     private func movePage(_ step:Int) { let pages=draft.passage.pages;if let i=pages.firstIndex(of:draft.page),pages.indices.contains(i+step) { draft.page=pages[i+step];save() } }
     private var evaluation:some View {
         Form {
+            Section("Bilan du passage") {
+                Text(draft.passage.label)
+                Text("\(Int(draft.seconds/60)) min actives · \(draft.hints.count) indices")
+                Text("\(Set(draft.localizedWords ?? []).count) mots localisés sur \(draft.passage.words.count)")
+                Text("Une localisation ne valide pas la prononciation. Les mots sans retour explicite du moteur restent sans verdict. La maîtrise dépend de votre autoévaluation.").font(.caption)
+            }
             Section("Comment as-tu récité ?") { Picker("Autoévaluation",selection:$grade) { ForEach(LearningGrade.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline);TextField("Ma remarque",text:$note,axis:.vertical);Toggle("Revoir demain",isOn:$tomorrow) }
             Section("Retours automatiques à vérifier") {
                 ForEach(voice.alerts.filter { alert in draft.passage.words.contains {$0.id==alert.location.wordID} }) { alert in

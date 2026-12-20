@@ -136,10 +136,14 @@ final class ReaderJourneyTests:XCTestCase {
         let word=app.buttons["quran-word-2:3:1"]
         XCTAssertTrue(word.waitForExistence(timeout:15));word.press(forDuration:0.6)
         let note=app.textViews["Ma note"]
-        XCTAssertTrue(note.waitForExistence(timeout:5));note.tap();note.typeText("Note conservée après suppression")
+        let expectedNote="Note conservée après suppression"
+        XCTAssertTrue(note.waitForExistence(timeout:5));note.tap();note.typeText(expectedNote)
+        XCTAssertEqual(note.value as? String,expectedNote,"Verify the text actually entered before saving")
         app.buttons["Enregistrer"].tap()
         XCTAssertTrue(word.waitForExistence(timeout:5));XCTAssertEqual(word.value as? String,"Surlignage personnel")
         word.press(forDuration:0.6)
+        XCTAssertTrue(note.waitForExistence(timeout:5))
+        XCTAssertEqual(note.value as? String,expectedNote,"The first saved note must reopen intact before erasing the highlight")
         let erase=app.buttons["Retirer le surlignage"]
         for _ in 0..<4 {if erase.isHittable {break};app.swipeUp()}
         XCTAssertTrue(erase.isHittable);erase.tap();app.buttons["Enregistrer"].tap()
@@ -147,7 +151,10 @@ final class ReaderJourneyTests:XCTestCase {
         app.terminate();app.launch()
         XCTAssertTrue(word.waitForExistence(timeout:15));XCTAssertEqual(word.value as? String,"Sans surlignage personnel")
         word.press(forDuration:0.6)
-        XCTAssertTrue(note.waitForExistence(timeout:5));XCTAssertTrue((note.value as? String ?? "").contains("Note conservée"))
+        XCTAssertTrue(note.waitForExistence(timeout:5))
+        let restoredNote=note.value as? String
+        if restoredNote != expectedNote {let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Note-after-relaunch";attachment.lifetime = .keepAlways;add(attachment)}
+        XCTAssertEqual(restoredNote,expectedNote,"The complete saved note must survive highlight removal and relaunch")
         app.buttons["Annuler"].firstMatch.tap()
     }
     func testTranslationIconOpensBottomPanelAndCrossesPageBoundary() {

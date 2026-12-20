@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      test_filter:
+        description: Optional XCTest identifier for a focused rerun; empty runs the full suite
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -16,6 +22,8 @@ concurrency:
 jobs:
   ios:
     if: github.ref_name != 'tilawa-v0.8-preview'
+    env:
+      XCODE_TEST_FILTER: ${{ inputs.test_filter || '' }}
     runs-on: macos-15
     timeout-minutes: 35
     steps:

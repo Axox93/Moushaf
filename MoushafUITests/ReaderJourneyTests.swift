@@ -175,9 +175,13 @@ final class ReaderJourneyTests:XCTestCase {
     private func assertNoteText(_ note:XCUIElement,_ expected:String,stage:String,file:StaticString=#filePath,line:UInt=#line) {
         // SwiftUI can expose the editor before its restored binding reaches AX.
         // Wait for the complete value, not just for the control to exist.
-        let value=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@",expected),object:note)
+        let value=XCTNSPredicateExpectation(predicate:NSPredicate { object,_ in
+            guard let actual=(object as? XCUIElement)?.value as? String else {return false}
+            return actual.precomposedStringWithCanonicalMapping == expected.precomposedStringWithCanonicalMapping
+        },object:note)
         let result=XCTWaiter.wait(for:[value],timeout:5)
         if result != .completed {let attachment=XCTAttachment(screenshot:XCUIApplication().screenshot());attachment.name="Note-\(stage)";attachment.lifetime = .keepAlways;add(attachment)}
-        XCTAssertEqual(result,.completed,"\(stage): expected \(expected), actual \(String(describing:note.value))",file:file,line:line)
+        let scalars=(note.value as? String)?.unicodeScalars.map {String($0.value,radix:16)} ?? []
+        XCTAssertEqual(result,.completed,"\(stage): expected \(expected), actual \(String(describing:note.value)); scalars \(scalars)",file:file,line:line)
     }
 }

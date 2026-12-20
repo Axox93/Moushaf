@@ -9,11 +9,15 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl boot "$simulator_id" || true
   xcrun simctl bootstatus "$simulator_id" -b
   printf '%s' "$simulator_id" > build/simulator-id.txt
+  test_arguments=(test)
+  if [[ -n "${XCODE_TEST_FILTER:-}" ]]; then
+    test_arguments=("-only-testing:$XCODE_TEST_FILTER" test)
+  fi
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
     -destination "platform=iOS Simulator,id=$simulator_id,arch=arm64" \
     -derivedDataPath build/SimulatorDerivedData \
     -resultBundlePath build/TestResults.xcresult \
-    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES test 2>&1 | tee build/simulator-tests.log
+    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES "${test_arguments[@]}" 2>&1 | tee build/simulator-tests.log
   ditto -c -k --sequesterRsrc --keepParent \
     build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app \
     build/Moushaf-Simulator.zip

@@ -53,6 +53,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-dhariyat") { openReference(51,1) }
             if CommandLine.arguments.contains("--uitest-library") { tab=1 }
             if CommandLine.arguments.contains("--uitest-programme") { tab=2 }
+            if CommandLine.arguments.contains("--uitest-programme-progress") {tab=2}
             if CommandLine.arguments.contains("--uitest-progress") {tab=3}
             for page in [2,3,515,516,517,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
             if CommandLine.arguments.contains("--uitest-translation") {openPosition(517,"49:12")}

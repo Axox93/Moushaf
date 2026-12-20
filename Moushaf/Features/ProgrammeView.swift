@@ -33,12 +33,22 @@ import SwiftData
             }.background(Palette.ivory).navigationTitle("Mon programme").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItemGroup(placement:.topBarTrailing) {
                 Button {setup=true} label:{Image(systemName:"slider.horizontal.3")}.accessibilityLabel("Configurer mon programme")
-                Menu {Button("Options avancées") {advancedSetup=true}} label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
+                Menu {
+                    Button("Mes séances") {section=0}
+                    Button("Progression détaillée") {section=2}
+                    Button("Mes erreurs") {section=3}
+                    Button("Options avancées") {advancedSetup=true}
+                } label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
             } }
             .task {
                 await store.prepare()
                 if initialSection>=0 {section=initialSection}
                 #if DEBUG
+                if CommandLine.arguments.contains("--uitest-programme-progress") {
+                    if store.archive.configuration==nil {store.configure(.init())}
+                    store.declareAcquired(wordIDs:Set(store.words.filter {$0.chapter>=78}.map(\.id)))
+                    section=2
+                }
                 if (1...4).contains(where:{CommandLine.arguments.contains("--uitest-setup-step-\($0)")}) {setup=true}
                 if CommandLine.arguments.contains("--uitest-learning-bilan") {
                     if store.archive.configuration==nil { store.configure(.init()) }
@@ -127,7 +137,7 @@ import SwiftData
     private var progress:some View {
         let states=pageStates
         return VStack(alignment:.leading,spacing:14) {
-            Text("\(store.uniqueLineCount) lignes apprises").font(.title2.bold())
+            Text("\(store.uniqueLineCount) lignes apprises").font(.title2.bold()).accessibilityIdentifier("programme-learned-lines")
             Text("\(Int(store.activeSeconds/60)) minutes actives · les répétitions ne multiplient pas les acquis").font(.caption)
             Text("Non commencé ○ · En apprentissage ◐ · Fragile ! · À réviser ↻ · Mémorisé ✓ · Solidement maîtrisé ✓✓").font(.caption)
             Picker("Passage",selection:$progressScope) {

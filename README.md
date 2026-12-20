@@ -1,4 +1,10 @@
-# Tilawa — iPhone natif, version 0.7.0
+# Tilawa — iPhone natif, version 0.8.0
+
+## Changements 0.8.0
+
+Onglet Progrès : périodes, graphique natif, objectifs, quiz et défis personnels persistants. Le vocabulaire reste accessible depuis cet onglet. Programme en trois catégories françaises, avec planning indicatif du jour, de la semaine et du mois, historique et révisions en retard. Les identifiants Codable des catégories restent inchangés pour préserver les sauvegardes.
+
+Les calculs de progression réutilisent les ensembles d’acquis et l’index par page. Le formulaire conserve les choix d’acquis au retour du sélecteur ; les séances devenues obsolètes n’imposent plus de réapprendre un passage connu. L’en-tête du lecteur reste visible. Le micro démarre sur appui sans confirmation applicative, avec permission iOS ; préparation anticipée sans capture et réutilisation d’un moteur chargé. Le chargement à froid et la latence d’analyse ne sont pas supprimés. Les temps sur iPhone restent à mesurer.
 
 ## Changements 0.7.0
 

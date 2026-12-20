@@ -1,6 +1,15 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testProgrammeProgressRemainsResponsiveWithKnownAmma() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-programme-progress"];app.launch()
+        XCTAssertTrue(app.staticTexts["programme-learned-lines"].waitForExistence(timeout:20))
+        app.buttons["Configurer mon programme"].tap()
+        XCTAssertTrue(app.buttons["programme-continue"].waitForExistence(timeout:8))
+        app.buttons["Fermer le programme"].tap()
+        app.buttons["Accueil"].tap()
+        XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:5))
+    }
     func testProgressQuizRecordsACompletedAttempt() {
         let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
         XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))

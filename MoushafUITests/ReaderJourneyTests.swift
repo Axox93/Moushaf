@@ -19,12 +19,14 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","page par séance")).firstMatch.waitForExistence(timeout:5))
         next.tap()
         XCTAssertTrue(configure.waitForExistence(timeout:5))
-        app.terminate();app.launchArguments=["--uitest-page-2","--uitest-reader-immersive"];app.launch()
+        app.terminate();app.launchArguments=["--uitest-page-2"];app.launch()
         let mic=app.buttons["reader-microphone"]
-        XCTAssertTrue(mic.waitForExistence(timeout:10));XCTAssertFalse(app.buttons["Menu de lecture"].exists)
+        XCTAssertTrue(mic.waitForExistence(timeout:10));app.buttons["reader-toggle-controls"].tap();XCTAssertFalse(app.buttons["Menu de lecture"].exists)
         mic.tap()
         XCTAssertTrue(app.buttons["Commencer sur cet iPhone"].waitForExistence(timeout:5))
         app.buttons["Annuler"].tap()
+        app.buttons["reader-toggle-controls"].tap()
+        XCTAssertTrue(app.buttons["Menu de lecture"].exists)
     }
     func testDirectTafsirUsesRequestedVerseForBothAuthors() {
         for flag in ["--uitest-sadi-verse","--uitest-qurtubi-verse"] {

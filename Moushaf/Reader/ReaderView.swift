@@ -40,7 +40,7 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage);_menus=State(initialValue:!CommandLine.arguments.contains("--uitest-reader-immersive")) }
+    init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage) }
     var body:some View {
         VStack(spacing:0) {
             if menus {
@@ -96,7 +96,7 @@ import SwiftData
             VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
                     guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else { return }
                     LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                },allowFreeTracking:true,startEnabled:!model.loading)
+                },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{menus.toggle()},controlsVisible:menus)
             if menus {
                 if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {

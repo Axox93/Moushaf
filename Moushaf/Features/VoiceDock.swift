@@ -8,6 +8,8 @@ import SwiftUI
     var confirm:((RecitationAlert)->Void)?=nil
     var allowFreeTracking=false
     var startEnabled=true
+    var onToggleReadingControls:(()->Void)?=nil
+    var controlsVisible=true
     @State private var consent=false
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
@@ -19,12 +21,15 @@ import SwiftUI
             if let alert {
                 Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
-            HStack(spacing:14) {
+            HStack(spacing:10) {
                 if voice.active {
-                    VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:95)}
+                    VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
                 } else {Text(voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
                 Spacer()
                 if let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
+                if let onToggleReadingControls {
+                    Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les commandes de lecture" : "Afficher les commandes de lecture")
+                }
                 Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")
                 Button {
                     if voice.active {Task {await voice.pause()}} else {consent=true}

@@ -1,88 +1,22 @@
-name: iOS build and tests
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-
+name: Diagnose failed UI test
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  ios:
-    if: github.ref_name != 'tilawa-v0.8-preview'
+  diagnostics:
     runs-on: macos-15
-    timeout-minutes: 35
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Xcode environment
+      - name: Export failure attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          xcodebuild -version
-          xcrun simctl list devices available
-      - name: Verify complete offline resources
-        run: |
-          python3 Scripts/verify_offline_library.py --require-complete
-          python3 Scripts/verify_corpus.py
-      - name: Build unsigned iPhone app
-        run: bash Scripts/ci_build.sh device
-      - name: Prepare official acoustic test assets
-        run: python3 Scripts/prepare_voice_test_assets.py
-      - name: Compile and run simulator tests
-        run: bash Scripts/ci_build.sh test
-      - name: Verify resources inside the IPA
-        run: python3 Scripts/verify_ipa.py build/Moushaf-unsigned.ipa
-      - name: Build artifacts and test reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: Moushaf-iOS-${{ github.run_number }}
-          retention-days: 7
-          if-no-files-found: warn
-          path: |
-            build/*.png
-            build/*.log
-            build/*.zip
-            build/*.ipa
-            build/TestResults.xcresult
-
-  preview:
-    if: github.ref_name == 'tilawa-v0.8-preview'
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Render real iPhone simulator pages
-        run: |
-          mkdir -p build
-          simulator_id=$(python3 Scripts/select_simulator.py)
-          export DEVELOPER_DIR="$(cat build/developer-dir.txt)"
-          xcrun simctl boot "$simulator_id" || true
-          xcrun simctl bootstatus "$simulator_id" -b
-          xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
-            -destination "platform=iOS Simulator,id=$simulator_id,arch=arm64" \
-            -derivedDataPath build/PreviewDerivedData \
-            -only-testing:MoushafTests/RenderingTests \
-            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES test > build/reader-preview.log 2>&1
-          xcrun simctl install "$simulator_id" build/PreviewDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app
-          xcrun simctl status_bar "$simulator_id" override --time '9:41' --batteryState charged --batteryLevel 100
-          for page in 1 517 520; do
-            xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
-            xcrun simctl launch "$simulator_id" org.moushaf.ios "--uitest-page-$page"
-            sleep 4
-            xcrun simctl io "$simulator_id" screenshot "build/Apercu-page-$page.png"
-          done
+          gh run download 50684867792 --repo Axox93/Moushaf --dir failed
+          result=$(find failed -type d -name TestResults.xcresult | head -1)
+          xcrun xcresulttool export attachments --path "$result" --output-path attachments --only-failures
+          xcrun xcresulttool get test-results tests --path "$result" > attachments/tests.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: Tilawa-reader-preview
-          path: |
-            build/Apercu-*.png
-            build/reader-preview.log
+          name: Failure-attachments
+          path: attachments

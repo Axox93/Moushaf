@@ -14,10 +14,14 @@ extension View {
             let center=CGPoint(x:size.width*0.94,y:size.height*0.5)
             for ring in 0..<3 {
                 var path=Path()
+                let outerRadius:CGFloat=108+CGFloat(ring)*25
+                let innerRadius:CGFloat=62+CGFloat(ring)*19
                 for n in 0...24 {
                     let angle=Double(n)*Double.pi/12
-                    let radius=CGFloat(n%2==0 ? 108+ring*25 : 62+ring*19)
-                    let p=CGPoint(x:center.x+cos(angle)*radius,y:center.y+sin(angle)*radius)
+                    let radius:CGFloat=n.isMultiple(of:2) ? outerRadius : innerRadius
+                    let dx=CGFloat(cos(angle))*radius
+                    let dy=CGFloat(sin(angle))*radius
+                    let p=CGPoint(x:center.x+dx,y:center.y+dy)
                     if n==0 {path.move(to:p)} else {path.addLine(to:p)}
                 }
                 context.stroke(path,with:.color(Palette.gold.opacity(0.25)),lineWidth:0.7)

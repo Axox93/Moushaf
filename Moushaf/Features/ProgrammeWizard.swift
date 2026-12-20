@@ -49,7 +49,7 @@ import SwiftUI
     private func card<Content:View>(@ViewBuilder content:()->Content)->some View { content().padding(18).frame(maxWidth:.infinity,alignment:.leading).background(.white,in:RoundedRectangle(cornerRadius:22)).overlay(RoundedRectangle(cornerRadius:22).stroke(.black.opacity(0.045))).shadow(color:.black.opacity(0.025),radius:12,y:4) }
     private var knowledge:some View {
         VStack(alignment:.leading,spacing:18) {
-            HStack { Text("Que connais-tu déjà ?").font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy);Spacer();Text("\(known.count) / 6 236").font(.caption.bold()).foregroundStyle(accent) }
+            HStack { Text("Que connais-tu déjà ?").font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy);Spacer();Text("\(known.count) / 6 236").font(.caption.bold()).foregroundStyle(accent).accessibilityIdentifier("programme-known-verse-count") }
             Text("Coche une sourate entière ou touche son nom pour choisir les versets. Tes acquis et tes anciens bilans sont conservés.").foregroundStyle(.secondary)
             Menu("Acquis par juz",systemImage:"checkmark.circle") {
                 ForEach(1...30,id:\.self) {juz in Button(juz==30 ? "Juz ’Amma" : juz==29 ? "Juz Tabarak" : "Juz \(juz)") {
@@ -204,13 +204,17 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @State private var first=1
     @State private var last=1
+    @State private var selection:Set<String>=[]
+    @State private var initialized=false
     var body:some View {
         NavigationStack { List {
-            Section("Ajouter une plage") {Stepper("Du verset \(first)",value:$first,in:1...chapter.verseCount).onChange(of:first) {_,v in last=max(last,v)};Stepper("Au verset \(last)",value:$last,in:first...chapter.verseCount);Button("Ajouter ces versets") {known.formUnion((first...last).map {"\(chapter.id):\($0)"})}}
+            Section("Ajouter une plage") {Stepper("Du verset \(first)",value:$first,in:1...chapter.verseCount).onChange(of:first) {_,v in last=max(last,v)};Stepper("Au verset \(last)",value:$last,in:first...chapter.verseCount);Button("Ajouter ces versets") {selection.formUnion((first...last).map {"\(chapter.id):\($0)"})}}
             Section("Versets acquis") {ForEach(1...chapter.verseCount,id:\.self) { verse in
-                Toggle(isOn:Binding(get:{known.contains("\(chapter.id):\(verse)")},set:{value in let key="\(chapter.id):\(verse)";if value {known.insert(key)} else {known.remove(key)}})) {VStack(alignment:.leading,spacing:5) {Text("Verset \(verse)").font(.headline);if let text=FrenchTranslation.verse("\(chapter.id):\(verse)") {Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)}}}.disabled(locked.contains("\(chapter.id):\(verse)")).accessibilityIdentifier("known-verse-\(chapter.id):\(verse)")
+                Toggle(isOn:Binding(get:{selection.contains("\(chapter.id):\(verse)")},set:{value in let key="\(chapter.id):\(verse)";if value {selection.insert(key)} else {selection.remove(key)}})) {VStack(alignment:.leading,spacing:5) {Text("Verset \(verse)").font(.headline);if let text=FrenchTranslation.verse("\(chapter.id):\(verse)") {Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)}}}.disabled(locked.contains("\(chapter.id):\(verse)")).accessibilityIdentifier("known-verse-\(chapter.id):\(verse)")
             }
             }
-        }.navigationTitle(chapter.name).toolbar {Button("Terminer") {dismiss()}} }
+        }.navigationTitle(chapter.name).toolbar {Button("Terminer") {known=selection.union(locked);dismiss()}} }
+            .interactiveDismissDisabled()
+            .onAppear {if !initialized {selection=known;initialized=true}}
     }
 }

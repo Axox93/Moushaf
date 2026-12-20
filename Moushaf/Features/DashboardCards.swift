@@ -39,7 +39,7 @@ extension View {
             Text("\(config?.quantityLabel ?? "3 lignes") par séance").font(.body)
             Text(config?.reverseChapters==true ? "Des dernières sourates aux premières" : "Des premières sourates aux dernières").font(.subheadline)
             ProgressView(value:Double(store.acquiredVerseCount),total:6236).tint(Color(red:1,green:0.76,blue:0.44))
-            Text("\(store.acquiredVerseCount) / 6 236 versets acquis").font(.caption.bold())
+            Text("\(store.acquiredVerseCount) / 6 236 versets acquis").font(.caption.bold()).accessibilityIdentifier("programme-acquired-summary")
         }.padding(22).frame(maxWidth:.infinity,alignment:.leading)
             .foregroundStyle(.white)
             .background {ZStack {LinearGradient(colors:[Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}

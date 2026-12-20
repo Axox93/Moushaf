@@ -59,8 +59,12 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout:10))
         app.buttons["knowledge-chapter-1"].tap()
         let verse=app.switches["known-verse-1:1"]
-        XCTAssertTrue(verse.waitForExistence(timeout:5));verse.tap()
+        XCTAssertTrue(verse.waitForExistence(timeout:5))
+        if (verse.value as? String) != "1" {verse.coordinate(withNormalizedOffset:CGVector(dx:0.93,dy:0.5)).tap()}
+        XCTAssertEqual(verse.value as? String,"1")
         app.buttons["Terminer"].tap()
+        let known=app.staticTexts["programme-known-verse-count"]
+        XCTAssertTrue(known.waitForExistence(timeout:5));XCTAssertTrue(known.label.hasPrefix("1 /"),known.label)
         next.tap();next.tap()
         let intensive=app.buttons["rhythm-Intensif"]
         XCTAssertTrue(intensive.waitForExistence(timeout:5));intensive.tap()
@@ -69,7 +73,8 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","page par séance")).firstMatch.waitForExistence(timeout:5))
         next.tap()
         XCTAssertTrue(configure.waitForExistence(timeout:5))
-        XCTAssertTrue(app.staticTexts["1 / 6 236 versets acquis"].waitForExistence(timeout:5),"The declared verse must survive the selection sheet and final save")
+        let acquired=app.staticTexts["programme-acquired-summary"]
+        XCTAssertTrue(acquired.waitForExistence(timeout:5));XCTAssertTrue(acquired.label.hasPrefix("1 /"),acquired.label)
         app.terminate();app.launchArguments=["--uitest-page-2","--uitest-deny-microphone"];app.launch()
         let mic=app.buttons["reader-microphone"]
         XCTAssertTrue(mic.waitForExistence(timeout:10));app.buttons["reader-toggle-controls"].tap();XCTAssertTrue(app.buttons["Menu de lecture"].exists)

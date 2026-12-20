@@ -71,7 +71,7 @@ import SwiftUI
             if let error=voice.error {
                 Text(error).font(.footnote).foregroundStyle(.secondary)
                 if voice.denied,let url=URL(string:UIApplication.openSettingsURLString) { Link("Ouvrir les réglages",destination:url) }
-                else { Button("Réessayer") { Task { await voice.start(passage:passage) } } }
+                else { Button("Réessayer") { Task { await voice.retryModels() } } }
                 Button("Continuer sans micro") { Task { await voice.stop() } }
                 Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.start(passage:passage) } }
             }

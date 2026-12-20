@@ -153,12 +153,14 @@ import SwiftData
     private var pageStates:[Int:String] {
         let learned=store.learned,latest=store.latest
         let grouped=Dictionary(grouping:store.words,by:{$0.page})
+        var resultsByPage:[Int:[LearningResult]]=[:]
+        for result in latest {for page in result.passage.pages {resultsByPage[page,default:[]].append(result)}}
         var states:[Int:String]=[:]
         for (page,all) in grouped {
             let count=all.filter { learned.contains($0.id) }.count
             if count==0 { states[page]="○";continue }
             if count<all.count { states[page]="◐";continue }
-            let results=latest.filter { $0.passage.pages.contains(page) }
+            let results=resultsByPage[page] ?? []
             if results.contains(where:{$0.grade == .forgotten || $0.grade == .difficult}) { states[page]="!" }
             else if results.contains(where:{$0.due<=Date()}) { states[page]="↻" }
             else { states[page]=results.allSatisfy {$0.grade == .mastered && $0.interval>=14} ? "✓✓" : "✓" }

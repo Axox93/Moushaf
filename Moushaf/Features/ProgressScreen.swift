@@ -70,7 +70,7 @@ import Charts
         LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
             metric(period == .day ? "Versets appris aujourd’hui" : period == .week ? "Versets appris cette semaine" : "Versets appris ce mois",statistics.learned(in:period),"chart.bar")
             metric("Jours d’affilée",statistics.streak,"calendar.badge.checkmark")
-            metric("Pages mémorisées",statistics.pages,"book.closed")
+            metric("Pages mémorisées",statistics.pagesLearned(in:period),"book.closed")
             metric("Révisions faites",statistics.reviews(in:period),"arrow.triangle.2.circlepath")
         }
     }

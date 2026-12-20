@@ -49,17 +49,30 @@ struct ProgressStatistics {
     private func contains(_ date:Date,in interval:DateInterval)->Bool {date>=interval.start && date<interval.end && date<=now}
     /// Credit a verse once, on the day its last missing word was acquired.
     /// Declared pre-existing knowledge contributes to the total, not new learning this period.
-    var acquisitionDates:[String:Date] {
-        var acquired:[String:(date:Date,declared:Bool)]=[:],dates:[String:Date]=[:]
+    private var wordAcquisitions:[String:(date:Date,declared:Bool)] {
+        var acquired:[String:(date:Date,declared:Bool)]=[:]
         for result in results.filter({$0.block == .sabaq}).sorted(by:{$0.completed<$1.completed}) {
             for word in result.passage.words where acquired[word.id]==nil {acquired[word.id]=(result.completed,result.wasDeclared)}
         }
+        return acquired
+    }
+    var acquisitionDates:[String:Date] {
+        let acquired=wordAcquisitions
+        var dates:[String:Date]=[:]
         for (reference,words) in groups {
             let entries=words.compactMap {acquired[$0.id]}
             guard entries.count==words.count,let date=entries.map(\.date).max(),entries.contains(where:{$0.date==date && !$0.declared}) else {continue}
             dates[reference]=date
         }
         return dates
+    }
+    func pagesLearned(in period:ProgressPeriod)->Int {
+        let acquired=wordAcquisitions,bounds=interval(period)
+        return Dictionary(grouping:words,by:{$0.page}).values.filter {page in
+            let entries=page.compactMap {acquired[$0.id]}
+            guard !page.isEmpty,entries.count==page.count,let date=entries.map(\.date).max() else {return false}
+            return contains(date,in:bounds) && entries.contains {$0.date==date && !$0.declared}
+        }.count
     }
     func learned(in period:ProgressPeriod)->Int {let bounds=interval(period);return acquisitionDates.values.filter {contains($0,in:bounds)}.count}
     func reviews(in period:ProgressPeriod)->Int {let bounds=interval(period);return results.filter {$0.block != .sabaq && !$0.wasDeclared && contains($0.completed,in:bounds)}.count}

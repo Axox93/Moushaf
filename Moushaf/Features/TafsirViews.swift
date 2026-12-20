@@ -24,7 +24,7 @@ import AVFoundation
                 }
                 Section("À propos des traductions") { Text("Les commentaires français sont des traductions assistées par IA et peuvent contenir des erreurs. Les textes absents ne sont ni traduits ni complétés par l’application.").font(.callout) }
             }
-            .navigationTitle("Tafsirs")
+            .navigationTitle("Tafsir As-Sa’di")
             .task { do { books=try await OfflineLibrary.shared.books() } catch { self.error=error.localizedDescription } }
             .fullScreenCover(isPresented:$reading) { UnifiedTafsirReader(reference:verse ?? "1:1") }
         }
@@ -62,7 +62,7 @@ import AVFoundation
         VStack(spacing:0) {
             if loading || resolving { Spacer();ProgressView("Ouverture du commentaire…");Spacer() }
             else if missingAnchor {
-                ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"text.magnifyingglass",description:Text("Choisissez un autre ouvrage disponible. Aucune référence vérifiée n’est disponible pour ce passage dans cette édition."))
+                ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"text.magnifyingglass",description:Text("Aucune référence vérifiée n’est disponible pour ce passage dans cette édition."))
                 Button("Consulter l’ouvrage manuellement") { manual=true;anchor=nil;arabic=nil;missingAnchor=false;Task { await load() } }.padding()
             }
             else {

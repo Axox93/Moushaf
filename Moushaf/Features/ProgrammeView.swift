@@ -3,8 +3,9 @@ import SwiftData
 
 @MainActor struct ProgrammeView:View {
     let open:(Int)->Void
+    var initialSection:Int = -1
     @State private var store=LearningProgramStore.shared
-    @State private var section=0
+    @State private var section = -1
     @State private var setup=false
     @State private var advancedSetup=false
     @State private var session=false
@@ -20,22 +21,23 @@ import SwiftData
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3) }.pickerStyle(.segmented)
+                    if section>=0 {Button("Mon programme",systemImage:"chevron.left") {section = -1};Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3) }.pickerStyle(.segmented)}
                     if let error=store.error { Text(error).foregroundStyle(.red) }
                     if store.archive.configuration==nil {
                         ContentUnavailableView("Mon programme",systemImage:"calendar.badge.plus",description:Text("Choisissez un passage, votre rythme et vos journées. Vos lectures libres restent indépendantes."))
                         Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent)
                     } else {
-                        switch section { case 0:today;case 1:calendar;case 2:progress;default:errors }
+                        switch section { case -1:overview;case 0:today;case 1:calendar;case 2:progress;default:errors }
                     }
                 }.padding(18)
-            }.background(Palette.ivory).navigationTitle("Programme")
+            }.background(Palette.ivory).navigationTitle("Mon programme").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItemGroup(placement:.topBarTrailing) {
                 Button {setup=true} label:{Image(systemName:"slider.horizontal.3")}.accessibilityLabel("Configurer mon programme")
                 Menu {Button("Options avancées") {advancedSetup=true}} label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
             } }
             .task {
                 await store.prepare()
+                if initialSection>=0 {section=initialSection}
                 #if DEBUG
                 if (1...4).contains(where:{CommandLine.arguments.contains("--uitest-setup-step-\($0)")}) {setup=true}
                 if CommandLine.arguments.contains("--uitest-learning-bilan") {
@@ -53,6 +55,24 @@ import SwiftData
             .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
             .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
         }
+    }
+    private var overview:some View {
+        VStack(alignment:.leading,spacing:22) {
+            ProgrammeSummaryCard(store:store)
+            PlanningCard(store:store,openDay:{section=0},openWeek:{section=1})
+            VStack(alignment:.leading,spacing:16) {
+                Label("Cycle de révision",systemImage:"calendar").font(.headline)
+                Divider()
+                Text("Tous mes acquis en \(store.reviewCycleLabel)")
+                Text("Les versets à risque passent en premier. Une courte reprise peut s’ajouter si un passage risque d’être oublié avant la prochaine séance.").font(.subheadline).foregroundStyle(.secondary)
+                if let config=store.archive.configuration {
+                    Text([2,3,4,5,6,7,1].filter {config.weekdays.contains($0)}.map {Calendar.current.weekdaySymbols[$0-1].capitalized}.joined(separator:" · ")).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let next=store.latest.filter({$0.due>store.clock.now()}).map(\.due).min() {Text("Prochaine révision le \(next.formatted(date:.abbreviated,time:.omitted))").font(.caption)}
+            }.dashboardCard()
+            Button {setup=true} label:{Label("Modifier mon programme",systemImage:"pencil").font(.headline).frame(maxWidth:.infinity).padding(.vertical,18).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)}.accessibilityIdentifier("programme-edit")
+            HStack {Button("Mes séances") {section=0};Spacer();Button("Progression") {section=2};Spacer();Button("Mes erreurs") {section=3}}.font(.subheadline)
+        }.foregroundStyle(Palette.burgundy)
     }
     private var today:some View {
         VStack(alignment:.leading,spacing:16) {
@@ -155,7 +175,7 @@ import SwiftData
             ForEach(filteredErrors) { item in
                 VStack(alignment:.leading,spacing:8) {
                     Text("\(item.wordID) · \(item.category)").font(.headline)
-                    Text("\(item.dates.count) occurrence(s) · \(item.corrected ? "Corrigée" : "À revoir")").font(.caption)
+                    Text("\(item.dates.count) occurrence(s) · \(item.corrected ? "Corrigée" : item.successfulReads==1 ? "Jaune · 1 récitation correcte sur 2" : "Rouge · À revoir")").font(.caption)
                     HStack { Button("Ouvrir") { open(item.page) };Button("Séance ciblée") { review(item.wordID) } }
                     Menu("Bilan de cette difficulté") {
                         Button("Toujours une erreur") { store.confirmError(wordID:item.wordID,page:item.page,category:item.category) }
@@ -325,7 +345,7 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
+                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:store.recoveryHighlights(page:page.id),monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)

@@ -1,4 +1,14 @@
-# Tilawa — iPhone natif, version 0.6.0
+# Tilawa — iPhone natif, version 0.7.0
+
+## Changements 0.7.0
+
+Accueil et résumé du programme remaniés : reprise, raccourcis, statistiques réelles, planning et cycle de révision. Les réglages restent accessibles par la roue de l’accueil ; les signets par le raccourci dédié. Les séances, le calendrier, la progression et les erreurs restent disponibles dans Programme. La barre d’onglets comporte Accueil, Coran, Programme et Vocabulaire.
+
+La traduction s’ouvre par le petit livre ou un appui sur le texte dans un panneau compact tout en bas, avec navigation entre versets et accès direct à As-Sa’di. Le lecteur utilise la hauteur disponible et garde les lignes QPC sans déformation. Enregistrer une note ne réactive plus un surlignage retiré ni des mots précédemment gommés.
+
+Une alerte conservée en fin de récitation guidée crée un repère rouge clair persistant. Une reprise du mot sans alerte le passe en jaune ; une deuxième le retire. Un nouveau défaut le remet en rouge. L’historique reste conservé. Un mot non observé, le silence ou un simple changement de page ne comptent pas comme une reprise correcte. « Ignorer » permet de rejeter un faux positif.
+
+L’analyse approfondie utilise le tracker V3 complet (68 Mo), avec le contrôle de prononciation du SDK ; le modèle léger reste disponible. Le contrôle de prononciation refuse désormais de démarrer si sa ressource complémentaire n’a pas été vérifiée. Cela ne garantit pas la détection de chaque voyelle : les tests d’adaptation d’événements ne mesurent pas la précision acoustique. L’exécution interne V5 n’est pas observable par l’API Swift publique. Les modèles se téléchargent au premier usage et la voix reste locale. Le protocole d’essai sur iPhone reste nécessaire.
 
 Application Swift / SwiftUI, iOS 17 minimum. Le dépôt contient le code et toutes les ressources embarquées, publiés sur demande explicite de l’utilisateur.
 
@@ -8,9 +18,9 @@ Application Swift / SwiftUI, iOS 17 minimum. Le dépôt contient le code et tout
 - Onglet Coran : recherche, vingt dernières positions distinctes persistantes, Sourates, Juz et hizb, Favoris. Les anciennes positions sont reprises quand elles existent.
 - Un appui court montre la traduction ; un appui long ouvre la palette d’annotation. Le Tafsir natif s’ouvre au commentaire vérifié du verset. Les groupes de versets sont indiqués ; un passage non indexé reste explicitement indisponible.
 - 114 sourates, 6 236 versets Tanzil conservés à l’identique pour la recherche et les extraits.
-- As-Sa’di : 2 175 pages françaises. Al-Qurtubi : 7 453 pages traitées, 7 428 françaises, 25 absences explicites. Index : 6 236 versets par ouvrage.
+- As-Sa’di uniquement : 2 175 pages françaises et 6 236 ancres. Les autres ouvrages et leurs index ont été retirés de la base embarquée.
 
-At-Tabari : 16 700 pages source embarquées, dont 10 680 françaises et 6 020 sans traduction. L’index français direct est limité à 741 versets : citation arabe canonique et en-tête français alignés. Aucun début de page arbitraire ne remplace un commentaire manquant.
+Les éventuelles notes personnelles relatives aux anciens ouvrages restent dans les sauvegardes personnelles ; aucun magasin utilisateur n’est supprimé. Les anciens scripts d’import multi-ouvrages sont conservés comme historique technique et ne sont pas exécutés par la compilation. `verify_offline_library.py` exige que la base publiée contienne exactement le livre 42.
 
 Traduction complète Muhammad Hamidullah/Tanzil, 6 236 versets. Le français mot par mot QUL n’est pas embarqué tant que son accès et sa licence ne sont pas confirmés ; aucune traduction par mot n’est inventée.
 

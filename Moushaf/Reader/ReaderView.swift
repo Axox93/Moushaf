@@ -10,6 +10,8 @@ import SwiftData
     @Query private var annotations:[Annotation]
     @Query private var bookmarks:[Bookmark]
     @State private var model=ReaderModel()
+    @State private var translationOpen=false
+    @State private var learning=LearningProgramStore.shared
     @State private var voice=RecitationController()
     @State private var browsing=false
     @State private var autoCenter=true
@@ -45,9 +47,16 @@ import SwiftData
         VStack(spacing:0) {
             if menus {
                 HStack {
-                    Menu { Button("Parcourir") { browsing=true };Button("Fermer la lecture") { dismiss() } } label: { Image(systemName:"line.3.horizontal").frame(width:44,height:44) }.accessibilityLabel("Menu de lecture")
+                    Menu {
+                        Button("Parcourir") {browsing=true}
+                        Button("Choisir une page") {pageInput=String(number);pagePicker=true}
+                        Button("Page précédente") {navigate(-1)}.disabled(number<=1)
+                        Button("Page suivante") {navigate(1)}.disabled(number>=604)
+                        Button("Valider la page",systemImage:"checkmark.circle") {record(validated:true)}
+                        Button("Fermer la lecture") {dismiss()}
+                    } label: { Image(systemName:"line.3.horizontal").frame(width:44,height:44) }.accessibilityLabel("Menu de lecture")
                     Spacer()
-                    Button { browsing=true } label:{ VStack(spacing:4) { HStack(spacing:5) { Text(model.title).font(.headline);Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
+                    Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12)
@@ -63,56 +72,57 @@ import SwiftData
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
-            if let selected=model.selected,!annotate {
-                VStack(alignment:.leading,spacing:10) {
+            if translationOpen,let selected=model.selected,!annotate {
+                VStack(spacing:4) {
                     Divider()
+                    ScrollView {
+                        Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible pour ce passage")
+                            .font(.system(size:17,design:.serif)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16).padding(.top,5)
+                            .accessibilityIdentifier("reader-translation-text")
+                    }.frame(height:52)
                     HStack {
-                        Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible pour ce passage").font(.body).lineLimit(5)
+                        Button {translationOpen=false;model.selected=nil;focusID=nil} label:{Image(systemName:"xmark").frame(width:44,height:44)}.accessibilityLabel("Fermer la traduction")
                         Spacer()
-                        Button { model.selected=nil } label:{ Image(systemName:"xmark").frame(width:44,height:44) }.accessibilityLabel("Fermer la traduction")
-                    }
-                    if let french=selected.french ?? FrenchTranslation.word(selected.id) { Text("Sens du mot : \(french) · mode mot à mot").font(.caption).foregroundStyle(.secondary) }
-                    else { Text("\(FrenchTranslation.edition?.translator ?? "") · alignement mot à mot français indisponible").font(.caption).foregroundStyle(.secondary) }
-                    HStack {
-                        Button { model.selectAdjacentVerse(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
-                        Spacer();Text(selected.verseKey).monospacedDigit();Spacer()
-                        Button { model.selectAdjacentVerse(1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Verset suivant")
-                        Button { tafsirDestination = .init(reference:selected.verseKey) } label:{ Label("Tafsir",systemImage:"book") }
+                        Button {adjacentTranslation(-1)} label:{Image(systemName:"chevron.left").frame(width:44,height:44).background(Palette.ivory,in:RoundedRectangle(cornerRadius:12))}.accessibilityLabel("Verset précédent")
+                        Text(selected.verseKey).font(.subheadline.bold()).monospacedDigit().frame(minWidth:55)
+                        Button {adjacentTranslation(1)} label:{Image(systemName:"chevron.right").frame(width:44,height:44).background(Palette.ivory,in:RoundedRectangle(cornerRadius:12))}.accessibilityLabel("Verset suivant")
+                        Spacer()
+                        Button {tafsirDestination = .init(reference:selected.verseKey)} label:{VStack(spacing:2) {Image(systemName:"book.closed");Text("Tafsir").font(.caption)}}.frame(width:48,height:44)
                         Menu {
-                            Button("Annoter",systemImage:"pencil") { annotate=true }
-                            Button("Signet de verset",systemImage:"bookmark") { context.insert(Bookmark(page:number,wordID:selected.id));save() }
-                            if let text=selected.unicode ?? VerifiedVoiceWords.words[selected.id] { Button("Copier le mot arabe",systemImage:"doc.on.doc") { UIPasteboard.general.string=text } }
-                            if !selected.isMarker,selected.unicode != nil || VerifiedVoiceWords.words[selected.id] != nil { Button("Ajouter au carnet de vocabulaire",systemImage:"character.book.closed") { VocabularyStore.shared.add(selected) } }
-                            Button("Copier le verset arabe",systemImage:"doc.on.doc") { Task { if let verse=try? await OfflineLibrary.shared.verse(chapter:selected.chapter,verse:selected.verse) { UIPasteboard.general.string=verse.text } } }
-                            Button("Écouter le verset",systemImage:"play") { play(selected) }
-                            Menu("Répéter le verset",systemImage:"repeat") { ForEach(1...20,id:\.self) { count in Button("\(count) fois") { AudioPlayer.shared.repeatCount=count;AudioPlayer.shared.loop=false;play(selected) } };Button("En boucle") { AudioPlayer.shared.loop=true;play(selected) } }
-                            Button("Erreur personnelle",systemImage:"flag") { errorCategory=true }
-                            Button("À revoir",systemImage:"arrow.clockwise") { markForReview(selected) }
-                            Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { removeHighlight(selected) }
-                        } label:{ Image(systemName:"ellipsis.circle").frame(width:44,height:44) }
+                            Button("Annoter",systemImage:"pencil") {annotate=true}
+                            Button("Signet de verset",systemImage:"bookmark") {context.insert(Bookmark(page:number,wordID:selected.id));save()}
+                            if !selected.isMarker,VerifiedVoiceWords.words[selected.id] != nil {Button("Ajouter au carnet de vocabulaire",systemImage:"character.book.closed") {VocabularyStore.shared.add(selected)}}
+                            Button("Écouter le verset",systemImage:"play") {play(selected)}
+                            Button("Copier le verset arabe",systemImage:"doc.on.doc") {Task {if let verse=try? await OfflineLibrary.shared.verse(chapter:selected.chapter,verse:selected.verse) {UIPasteboard.general.string=verse.text}}}
+                            Button("Erreur personnelle",systemImage:"flag") {errorCategory=true}
+                            Button("À revoir",systemImage:"arrow.clockwise") {markForReview(selected)}
+                            Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) {removeHighlight(selected)}
+                        } label:{Image(systemName:"ellipsis.circle").frame(width:32,height:44)}.accessibilityLabel("Actions du verset")
+                    }.padding(.horizontal,8)
+                }.background(pageBackground).accessibilityIdentifier("reader-translation-panel")
+            } else {
+                VStack(spacing:0) {
+                    if menus {
+                        HStack(spacing:8) {
+                            Image(systemName:"text.book.closed").foregroundStyle(Palette.burgundy)
+                            Text(readerVerseLabel).font(.caption).foregroundStyle(.secondary)
+                            ProgressView(value:readerVerseProgress).tint(Palette.burgundy)
+                            Text("p. \(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }.padding(.horizontal,18).padding(.top,8).padding(.bottom,5)
                     }
-                }.padding(.horizontal,18).background(.background)
-            }
-            VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
-                    guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else { return }
-                    LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{menus.toggle()},controlsVisible:menus)
-            if menus {
-                if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
-                HStack {
-                    Button { navigate(1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Page suivante") .disabled(number>=604)
-                    Button { pageInput=String(number);pagePicker=true } label:{ Text("\(number) / 604").monospacedDigit() }.accessibilityLabel("Choisir une page")
-                    Spacer()
-                    Button("Valider la page",systemImage:"checkmark.circle") { record(validated:true) }
-                    Button { navigate(-1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Page précédente").disabled(number<=1)
-                }.font(.subheadline).padding(.horizontal,12)
-                if AudioPlayer.shared.current != nil { MiniPlayer() }
+                    VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
+                        guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
+                        LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
+                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{menus.toggle()},controlsVisible:menus,onTranslation:openTranslation)
+                    if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
+                }
             }
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
         }
         .background(pageBackground)
         .preferredColorScheme(isDark ? .dark : .light)
         .task(id:number) { await load() }
+        .onChange(of:annotate) {_,showing in if !showing {model.selected=nil;focusID=nil;translationOpen=false}}
         .onReceive(ticker) { now in
             defer { lastTick=now }
             guard scenePhase == .active,model.page != nil,now.timeIntervalSince(lastInteraction)<60 else { return }
@@ -162,10 +172,10 @@ import SwiftData
         return .init(chapter:word.chapter,firstVerse:word.verse,lastVerse:chapter.verseCount,firstWord:first)
     }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
-        guard showAnnotations else { return [:] }
-        var result:[String:WordHighlight]=[:]
+        var result=learning.recoveryHighlights(page:page.id)
+        guard showAnnotations else {return result}
         for annotation in annotations where annotation.page==page.id {
-            for word in AnnotationService.coveredWords(annotation,page:page) { result[word.id]=WordHighlight(category:annotation.category,opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
+            for word in AnnotationService.coveredWords(annotation,page:page) where result[word.id]==nil { result[word.id]=WordHighlight(category:annotation.category,opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
         }
         return result
     }
@@ -173,6 +183,7 @@ import SwiftData
         guard let page=model.page else { return }
         do {
             highlightUndo=try AnnotationService.remove(words:Set(page.words.filter {$0.verseKey==word.verseKey}.map(\.id)),page:page,context:context)
+            model.selected=nil;focusID=nil;translationOpen=false
             Task { try? await Task.sleep(for:.seconds(6));highlightUndo=nil }
         } catch { self.error=error.localizedDescription }
     }
@@ -201,7 +212,7 @@ import SwiftData
         if autoCenter,autoPage,let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse),page != number { number=page }
         trackingID=VerifiedVoiceWords.words[location.wordID] == nil ? nil : location.wordID
         model.recitationAnchor=model.page?.words.first {$0.id==location.wordID} ?? model.page?.words.first {$0.verseKey==location.reference}
-        if voice.active {model.selected=nil}
+        if voice.active && !translationOpen {model.selected=nil}
         if trackingID==nil { focusID=model.page?.words.first { $0.verseKey==location.reference }?.id }
     }
     private func load() async {
@@ -214,11 +225,38 @@ import SwiftData
             else { focusID=model.page?.words.first { $0.id==resume }?.id }
             opened=true
         }
-        if let reference=pendingReference { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;pendingReference=nil }
+        if let reference=pendingReference { let target=model.page?.words.first { $0.id==reference || $0.verseKey==reference };focusID=target?.id;if translationOpen {model.selected=target};pendingReference=nil }
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
+        #if DEBUG
+        if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}
+        #endif
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } }
+    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker { annotate=true } else {translationOpen=true} }
+    private var readerVerseLabel:String {
+        guard let word=model.activeWord,let chapter=model.navigation?.chapter(word.chapter) else {return "Lecture"}
+        return "Verset \(word.verse) sur \(chapter.verseCount)"
+    }
+    private var readerVerseProgress:Double {
+        guard let word=model.activeWord,let chapter=model.navigation?.chapter(word.chapter) else {return 0}
+        return Double(word.verse)/Double(chapter.verseCount)
+    }
+    private func openTranslation() {
+        guard !model.loading else {return}
+        if model.selected==nil {model.selected=model.page?.words.first(where:{$0.id==trackingID || $0.id==focusID}) ?? model.page?.words.first}
+        translationOpen=model.selected != nil
+    }
+    private func adjacentTranslation(_ step:Int) {
+        guard let current=model.selected,let navigation=model.navigation else {return}
+        var chapter=current.chapter,verse=current.verse+step
+        if verse<1 {chapter-=1;guard let previous=navigation.chapter(chapter) else {return};verse=previous.verseCount}
+        if let value=navigation.chapter(chapter),verse>value.verseCount {chapter+=1;verse=1}
+        guard let target=navigation.chapter(chapter),(1...target.verseCount).contains(verse),let page=navigation.pageForReference(chapter:chapter,verse:verse) else {return}
+        let reference="\(chapter):\(verse)"
+        if page==number {model.selected=model.page?.words.first {$0.verseKey==reference}}
+        else {pendingReference=reference;number=page}
+        lastInteraction=Date()
+    }
     private func rememberPosition() {
         guard let word=model.page?.words.first(where:{$0.id==trackingID}) ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
         lastWord=word.id

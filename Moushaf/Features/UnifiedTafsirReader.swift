@@ -22,7 +22,7 @@ struct TafsirDestination:Identifiable {
                 Spacer();Text("\(ChapterNames.name(parts.first ?? 1)) · \(parts.last ?? 1)").font(.headline);Spacer();Color.clear.frame(width:44,height:44)
             }.padding(.horizontal,16)
             HStack {
-                Menu { ForEach(books) { item in Button(item.author+" · français") { author=item.id } } } label:{ Label((book?.author ?? "Tafsir")+" · français",systemImage:"chevron.down").font(.subheadline.bold()) }
+                Label((book?.author ?? "As-Sa’di")+" · français",systemImage:"book").font(.subheadline.bold())
                 Spacer()
                 Button { adjacent(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
                 Button { adjacent(1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Verset suivant")
@@ -32,7 +32,7 @@ struct TafsirDestination:Identifiable {
             else if let error { ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"book.closed",description:Text(error)) }
             else { Spacer();ProgressView();Spacer() }
         }.tint(Palette.burgundy).task {
-            if let initialAuthor { author=initialAuthor }
+            author=42
             do { books=try await OfflineLibrary.shared.books().sorted { rank($0.id)<rank($1.id) } } catch { self.error=error.localizedDescription }
         }
     }

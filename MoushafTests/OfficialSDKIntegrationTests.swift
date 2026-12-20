@@ -4,6 +4,33 @@ import Tilawa
 @testable import Moushaf
 
 final class OfficialSDKIntegrationTests:XCTestCase {
+    func testFullModelAndPronunciationPolicyOnOfficialAudio()async throws {
+        #if targetEnvironment(simulator)
+        let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/VoiceTestAssets")
+        var options=TilawaOptions(tier:.full,telemetry:false);options.models="v3";options.recordEvidence=false;options.cacheDirectory=root.appendingPathComponent("models")
+        XCTAssertTrue(FileManager.default.fileExists(atPath:root.appendingPathComponent("models/tilawa-v3-full-c16-l256-int8@1/model.onnx").path))
+        let engine=try await Tilawa.create(options)
+        XCTAssertEqual(engine.model.id,"tilawa-v3-full-c16-l256-int8")
+        let session=try await engine.startMemorization(Passage(surah:36,fromAyah:1,toAyah:5),policy:SessionPolicy(confirm:.nextWord,pronunciation:.all))
+        let stream=session.events
+        let collected=Task { ()async throws->[TilawaEvent] in var events:[TilawaEvent]=[];for try await event in stream {events.append(event)};return events}
+        let file=try AVAudioFile(forReading:root.appendingPathComponent("sample.wav"))
+        while file.framePosition<file.length {
+            let buffer=try XCTUnwrap(AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:4410))
+            try file.read(into:buffer,frameCount:4410);session.pushAudio(buffer)
+        }
+        _=try await session.end()
+        let result=try await collected.value
+        let positions=result.filter {if case .position(let p)=$0 {return p.state == .locked};return false}
+        XCTAssertFalse(positions.isEmpty)
+        let mistakes=try await session.mistakes()
+        XCTAssertTrue(mistakes.isEmpty,"A clean clip must not be relabelled as a vowel mistake to suggest greater precision")
+        print("VOICE-FULL stableEvents=\(positions.count) mistakes=\(mistakes.count) wrongVowelAccuracy=notMeasured")
+        await engine.dispose()
+        #else
+        throw XCTSkip("Official audio requires simulator assets")
+        #endif
+    }
     func testGuidedDeliberateOmissionIsDetectedByRealModel()async throws {
         #if targetEnvironment(simulator)
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/VoiceTestAssets")
@@ -42,7 +69,7 @@ final class OfficialSDKIntegrationTests:XCTestCase {
         let directory=root.appendingPathComponent("models")
         try XCTSkipUnless(FileManager.default.fileExists(atPath:root.appendingPathComponent("sample.wav").path),"Prepare the pinned official test assets first; no live microphone is tested here.")
         let verified=try VoiceAssets.verifyCache(root:directory,discardCorrupt:false)
-        XCTAssertEqual(verified.count,3)
+        XCTAssertEqual(verified.count,4)
         var options=TilawaOptions(tier:.lite,telemetry:false);options.models="v3";options.recordEvidence=false;options.cacheDirectory=directory
         let engine=try await Tilawa.create(options)
         XCTAssertEqual(engine.model.id,"tilawa-v3-lite-c16-l256-int8")

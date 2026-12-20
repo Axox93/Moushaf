@@ -123,6 +123,14 @@ struct LearningPersonalError:Codable,Identifiable {
     var dates:[Date]
     var corrections:[Date]=[]
     var corrected=false
+    var successfulReads:Int?=nil
+    var lastPracticeTake:String?=nil
+}
+struct RecitationPractice:Codable,Identifiable {
+    let id:String
+    let profileID:UUID
+    let date:Date
+    let wordIDs:[String]
 }
 struct LearningArchive:Codable {
     var version=1
@@ -135,6 +143,7 @@ struct LearningArchive:Codable {
     var dayOverrides:[String:LearningDayType]=[:]
     var postponed:[String]=[]
     var confirmedVoiceEvents:[String]?=nil
+    var recitationPractices:[RecitationPractice]?=nil
 }
 struct LearningClock {
     var now:()->Date=Date.init
@@ -201,6 +210,8 @@ enum LearningSchedule {
         if archive.configuration==nil && archive.results.isEmpty { archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
         var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
         var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
+        var practiceIDs=Set((archive.recitationPractices ?? []).map(\.id))
+        archive.recitationPractices=(archive.recitationPractices ?? [])+(incoming.recitationPractices ?? []).filter {practiceIDs.insert($0.id).inserted}
         for (day,type) in incoming.dayOverrides where archive.dayOverrides[day]==nil { archive.dayOverrides[day]=type }
         persist()
         if error != nil { throw CocoaError(.fileWriteUnknown) }
@@ -333,9 +344,45 @@ enum LearningSchedule {
     }
     func confirmError(wordID:String,page:Int,category:String,eventID:String?=nil) {
         if let eventID { guard !(archive.confirmedVoiceEvents ?? []).contains(eventID) else { return };var events=archive.confirmedVoiceEvents ?? [];events.append(eventID);archive.confirmedVoiceEvents=events }
-        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false }
+        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false;archive.errors[i].successfulReads=0 }
         else { archive.errors.append(.init(profileID:archive.profileID,wordID:wordID,page:page,category:category,dates:[clock.now()])) }
         persist()
     }
     func correctError(_ id:UUID) { guard let i=archive.errors.firstIndex(where:{$0.id==id}) else { return };archive.errors[i].corrected=true;archive.errors[i].corrections.append(clock.now());persist() }
+    /// Only stable words actually observed in a finished guided take qualify.
+    /// A jump, silence, page turn or repeated event within one take cannot heal an error.
+    func recordRecitation(takeID:String,wordIDs:Set<String>,faults:[RecitationAlert]) {
+        guard !(archive.recitationPractices ?? []).contains(where:{$0.id==takeID}) else {return}
+        let valid=wordIDs.filter {VerifiedVoiceWords.words[$0] != nil}
+        let faultWords=Set(faults.map {$0.location.wordID})
+        for fault in faults {
+            guard VerifiedVoiceWords.words[fault.location.wordID] != nil,
+                  let page=(try? QuranNavigation.bundled())?.pageForReference(chapter:fault.location.chapter,verse:fault.location.verse) else {continue}
+            confirmError(wordID:fault.location.wordID,page:page,category:fault.label,eventID:fault.id)
+        }
+        for i in archive.errors.indices where archive.errors[i].profileID==archive.profileID && !archive.errors[i].corrected {
+            let id=archive.errors[i].wordID
+            guard archive.errors[i].lastPracticeTake != takeID else {continue}
+            if faultWords.contains(id) {archive.errors[i].successfulReads=0;archive.errors[i].lastPracticeTake=takeID}
+            else if valid.contains(id) {
+                archive.errors[i].successfulReads=min(2,(archive.errors[i].successfulReads ?? 0)+1)
+                archive.errors[i].lastPracticeTake=takeID
+                archive.errors[i].corrections.append(clock.now())
+                archive.errors[i].corrected=archive.errors[i].successfulReads==2
+            }
+        }
+        var practices=archive.recitationPractices ?? []
+        practices.append(.init(id:takeID,profileID:archive.profileID,date:clock.now(),wordIDs:valid.sorted()))
+        archive.recitationPractices=practices
+        persist()
+    }
+    func recoveryHighlights(page:Int)->[String:WordHighlight] {
+        var result:[String:WordHighlight]=[:]
+        for error in archive.errors where error.profileID==archive.profileID && error.page==page && !error.corrected {
+            let stage=min(1,error.successfulReads ?? 0)
+            if let existing=result[error.wordID],existing.recoveryStage==0 {continue}
+            result[error.wordID] = .init(category:0,opacity:stage==0 ? 0.18 : 0.26,selectionID:"recovery-\(error.wordID)",recoveryStage:stage)
+        }
+        return result
+    }
 }

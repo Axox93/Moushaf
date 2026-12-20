@@ -62,7 +62,7 @@ final class OfflineLibraryTests:XCTestCase {
     }
     func testTafsirMetadataCountsAndStoredRowsAgree() async throws {
         let books=try await OfflineLibrary.shared.books()
-        XCTAssertEqual(Set(books.map(\.id)),Set([42,7798,20855]))
+        XCTAssertEqual(Set(books.map(\.id)),Set([42]))
         for book in books {
             let count=try await OfflineLibrary.shared.storedTafsirCount(book:book.id)
             XCTAssertEqual(count,book.downloadedPages)
@@ -98,8 +98,8 @@ final class OfflineLibraryTests:XCTestCase {
         XCTAssertTrue(tanzil.text.contains("Tanzil Project"))
         XCTAssertTrue(tanzil.url.contains("tanzil.net"))
     }
-    func testSelectedVerseOpensIndexedPassageInBothBooks()async throws {
-        for book in [42,20855] {
+    func testSelectedVerseOpensIndexedPassageInSadi()async throws {
+        for book in [42] {
             let value=try await OfflineLibrary.shared.tafsirAnchor(book:book,chapter:50,verse:36)
             let anchor=try XCTUnwrap(value)
             XCTAssertGreaterThan(anchor.page,1)

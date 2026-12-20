@@ -33,7 +33,6 @@ jobs:
       - name: Build unsigned iPhone app
         run: bash Scripts/ci_build.sh device
       - name: Prepare official acoustic test assets
-        continue-on-error: true
         run: python3 Scripts/prepare_voice_test_assets.py
       - name: Compile and run simulator tests
         run: bash Scripts/ci_build.sh test

@@ -7,15 +7,9 @@ import SwiftData
         Canvas { context,size in
             let w=size.width,h=size.height
             let background=Path(CGRect(origin:.zero,size:size))
-            context.fill(background,with:.linearGradient(Gradient(colors:[Palette.burgundy,Color(red:0.65,green:0.20,blue:0.28),Palette.gold]),startPoint:.zero,endPoint:CGPoint(x:w,y:h)))
+            context.fill(background,with:.linearGradient(Gradient(colors:[Color(red:1,green:0.96,blue:0.86),Color(red:1,green:0.79,blue:0.67)]),startPoint:.zero,endPoint:CGPoint(x:w,y:h)))
             context.fill(Path(ellipseIn:CGRect(x:w*0.68,y:h*0.35,width:42,height:42)),with:.color(Color(red:1,green:0.85,blue:0.49)))
-            for layer in 0..<3 {
-                var mountain=Path();mountain.move(to:CGPoint(x:0,y:h))
-                for n in 0...8 { mountain.addLine(to:CGPoint(x:CGFloat(n)*w/8,y:h*(0.62+CGFloat(layer)*0.10)-CGFloat((n*17+layer*11)%29))) }
-                mountain.addLine(to:CGPoint(x:w,y:h));mountain.closeSubpath()
-                context.fill(mountain,with:.color(Palette.burgundy.opacity(0.25+Double(layer)*0.15)))
-            }
-            let cream=Color(red:0.97,green:0.76,blue:0.46)
+            let cream=Palette.burgundy.opacity(0.22)
             var mosque=Path();mosque.addRect(CGRect(x:w*0.67,y:h*0.73,width:w*0.25,height:h*0.27))
             mosque.addEllipse(in:CGRect(x:w*0.69,y:h*0.55,width:w*0.21,height:h*0.31))
             mosque.addRect(CGRect(x:w*0.71,y:h*0.71,width:w*0.17,height:h*0.12))
@@ -28,8 +22,7 @@ import SwiftData
                 let door=CGRect(x:w*0.70+CGFloat(index)*w*0.047,y:h*0.82,width:9,height:h*0.18)
                 context.fill(Path(roundedRect:door,cornerRadius:5),with:.color(Palette.burgundy.opacity(0.8)))
             }
-            var arch=Path();arch.move(to:CGPoint(x:w*0.57,y:h));arch.addLine(to:CGPoint(x:w*0.57,y:h*0.35));arch.addQuadCurve(to:CGPoint(x:w*0.81,y:8),control:CGPoint(x:w*0.56,y:h*0.12));arch.addQuadCurve(to:CGPoint(x:w-8,y:h*0.35),control:CGPoint(x:w-8,y:h*0.14));arch.addLine(to:CGPoint(x:w-8,y:h))
-            context.stroke(arch,with:.color(Palette.gold),lineWidth:3)
+
         }.accessibilityHidden(true)
     }
 }
@@ -37,59 +30,103 @@ import SwiftData
 @MainActor struct HomeView:View {
     let open:(Int)->Void
     var openPosition:((Int,String?)->Void)?=nil
+    var openTab:((Int)->Void)?=nil
     @AppStorage("lastPage") private var lastPage=520
     @AppStorage("hasRead") private var hasRead=false
-    @AppStorage("dailyGoal") private var goal=10
-    @Query private var days:[ReadingDay]
-    @Query(sort:\Bookmark.created,order:.reverse) private var bookmarks:[Bookmark]
-    @State private var showProgress=false
-    @State private var learning=LearningProgramStore.shared
     @AppStorage("preferredName.v1") private var preferredName=""
-    private var validated:Int { days.first { Calendar.current.isDateInToday($0.date) }?.validated.count ?? 0 }
+    @Query private var days:[ReadingDay]
+    @State private var learning=LearningProgramStore.shared
+    @State private var history=ReadingHistoryStore.shared
+    @State private var showProgress=false
+    private var today:ReadingDay? {days.first {Calendar.current.isDateInToday($0.date)}}
+    private var spoken:Set<String> {Set((learning.archive.recitationPractices ?? []).filter {$0.profileID==learning.archive.profileID}.flatMap(\.wordIDs))}
+    private var todaySpoken:Set<String> {Set((learning.archive.recitationPractices ?? []).filter {$0.profileID==learning.archive.profileID && Calendar.current.isDateInToday($0.date)}.flatMap(\.wordIDs))}
+    private func verseCount(_ ids:Set<String>)->Int {
+        Dictionary(grouping:learning.words,by:{"\($0.chapter):\($0.verse)"}).values.filter {!$0.isEmpty && $0.allSatisfy {ids.contains($0.id)}}.count
+    }
+    private var activeDates:Set<Date> {Set(days.filter {$0.activeSeconds>0 || !$0.validated.isEmpty}.map {Calendar.current.startOfDay(for:$0.date)})}
+    private var streak:Int {
+        var date=Calendar.current.startOfDay(for:Date()),count=0
+        if !activeDates.contains(date) {date=Calendar.current.date(byAdding:.day,value:-1,to:date) ?? date}
+        while activeDates.contains(date) {count+=1;guard let prior=Calendar.current.date(byAdding:.day,value:-1,to:date) else {break};date=prior}
+        return count
+    }
     var body:some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment:.leading,spacing:18) {
-                    HStack(spacing:10) { Image("BrandMark").resizable().scaledToFit().frame(width:32,height:32).clipShape(RoundedRectangle(cornerRadius:8)).accessibilityHidden(true);Text("Tilawa").font(.title2.bold()) }.foregroundStyle(Palette.burgundy)
-                    Text(preferredName.isEmpty ? "Salam" : "Salam \(preferredName)").font(.largeTitle.bold()).foregroundStyle(Palette.burgundy)
-                    ZStack(alignment:.leading) {
-                        SunsetMosque()
-                        VStack(alignment:.leading,spacing:10) {
-                            Text(hasRead ? "Dernière lecture" : "Bienvenue dans Tilawa").font(.headline)
-                            Text(hasRead ? "Repère \(lastPage)" : "Le Coran, au quotidien").font(.title.bold())
-                            Text(hasRead ? "Retrouvez votre lecture" : "Lire le Coran hors connexion").font(.subheadline)
-                            Button { open(hasRead ? lastPage : 1) } label: { Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"arrow.right").font(.headline).padding(.horizontal,18).padding(.vertical,10).background(Palette.ivory,in:Capsule()).foregroundStyle(Palette.burgundy) }.padding(.top,8)
-                        }.foregroundStyle(Palette.ivory).padding(22).frame(maxWidth:270,alignment:.leading)
-                    }.frame(height:230).clipShape(RoundedRectangle(cornerRadius:22))
-                    Button { showProgress=true } label: {
-                        HStack(spacing:18) {
-                            ZStack { Circle().stroke(Palette.burgundy.opacity(0.1),lineWidth:7);Circle().trim(from:0,to:min(1,Double(validated)/Double(max(goal,1)))).stroke(Palette.burgundy,style:StrokeStyle(lineWidth:7,lineCap:.round)).rotationEffect(.degrees(-90));Text("\(Int(min(1,Double(validated)/Double(max(goal,1)))*100)) %").font(.caption.bold()) }.frame(width:62,height:62)
-                            VStack(alignment:.leading,spacing:4) { Text("Objectif du jour").font(.headline);Text("\(validated) pages validées sur \(goal)").font(.subheadline) }
-                            Spacer();Image(systemName:"chevron.right")
-                        }.foregroundStyle(Palette.burgundy).padding().background(Color.white,in:RoundedRectangle(cornerRadius:20))
+                VStack(alignment:.leading,spacing:20) {
+                    hero
+                    HStack {
+                        shortcut("Recherche","magnifyingglass") {openTab?(1)}
+                        NavigationLink {BookmarksView(open:open,openPosition:openPosition)} label:{shortcutLabel("Signets","bookmark")}
+                        NavigationLink {ProgrammeView(open:open,initialSection:3)} label:{shortcutLabel("Erreurs","pencil.line")}
+                        shortcut("Bilan","chart.bar") {showProgress=true}
+                    }
+                    statistics
+                    PlanningCard(store:learning,openDay:{openTab?(2)},openWeek:{openTab?(2)})
+                    Text("Cette semaine").font(.system(size:23,weight:.bold,design:.serif))
+                    week.dashboardCard()
+                    Text("Lus récemment").font(.system(size:23,weight:.bold,design:.serif))
+                    if history.positions.isEmpty {Text("Tes dernières lectures apparaîtront ici.").foregroundStyle(.secondary)}
+                    ForEach(Array(history.positions.prefix(3))) {position in
+                        Button {if let openPosition {openPosition(position.page,position.wordID ?? position.reference)} else {open(position.page)}} label:{
+                            HStack {VStack(alignment:.leading,spacing:5) {Text(ChapterNames.name(position.chapter)).font(.headline);Text("Verset \(position.verse) · p. \(position.page)").font(.subheadline).foregroundStyle(.secondary)};Spacer();Image(systemName:"arrow.up.right")}.dashboardCard()
+                        }
                     }
                     HStack {
-                        NavigationLink { TafsirLibrary() } label: { tile("Tafsirs","books.vertical",.pink) }
-                        NavigationLink { NotesView(reviewOnly:true,open:open,openPosition:openPosition) } label: { tile("À revoir","arrow.triangle.2.circlepath",.orange) }
-                        NavigationLink { NotesView(reviewOnly:false,open:open,openPosition:openPosition) } label: { tile("Mes notes","pencil",.green) }
-                    }
-                    NavigationLink { ProgrammeView(open:open) } label:{
-                        VStack(alignment:.leading,spacing:9) {
-                            Text("Mon programme").font(.title3.bold())
-                            if let config=learning.archive.configuration { Text("\(config.dayType.rawValue) · \(config.dailyLines) lignes · \(config.reviewMinutes) min de révision").font(.subheadline);Text("Voir ma séance →").font(.headline) }
-                            else { Text("Choisir mon rythme et mon premier passage").font(.subheadline) }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.background,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(Palette.burgundy)
-                    }
-                    Text("Mes signets").font(.title2.bold()).foregroundStyle(Palette.burgundy)
-                    if bookmarks.isEmpty { Text("Vos passages favoris apparaîtront ici.").foregroundStyle(.secondary).padding(.vertical,12) }
-                    ForEach(Array(bookmarks.prefix(3))) { item in Button { open(item.page) } label: { HStack { Image(systemName:"bookmark.fill");Text(item.wordID ?? "Page \(item.page)");Spacer();Image(systemName:"chevron.right") }.padding().background(.background,in:RoundedRectangle(cornerRadius:14)) } }
-                }.padding(20)
+                        NavigationLink("Mes notes") {NotesView(reviewOnly:false,open:open,openPosition:openPosition)}
+                        Spacer();NavigationLink("Tafsir As-Sa’di") {TafsirLibrary()}
+                    }.font(.subheadline).padding(.bottom)
+                }.padding(.horizontal,18).padding(.vertical,12)
             }.background(Palette.ivory)
-            .sheet(isPresented:$showProgress) { ProgressViewScreen() }
+                .navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
+                .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(.white,in:Circle())}.accessibilityLabel("Réglages")}}
+                .sheet(isPresented:$showProgress) {ProgressViewScreen()}
+                .task {await learning.prepare()}
+        }.foregroundStyle(Palette.burgundy)
+    }
+    private var hero:some View {
+        ZStack(alignment:.leading) {
+            SunsetMosque()
+            VStack(alignment:.leading,spacing:12) {
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.caption.bold()).foregroundStyle(.secondary)
+                Text(preferredName.isEmpty ? "Bonjour" : "Bonjour \(preferredName)").font(.system(size:34,weight:.bold,design:.serif)).lineLimit(2)
+                if let p=history.positions.first {Text("\(ChapterNames.name(p.chapter)) · Verset \(p.verse) · p. \(p.page)").font(.subheadline.bold()).lineLimit(2)}
+                else {Text("Le Coran, au quotidien").font(.subheadline)}
+                Button {if let p=history.positions.first,let openPosition {openPosition(p.page,p.wordID ?? p.reference)} else {open(hasRead ? lastPage : 1)}} label:{Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"book.fill").font(.headline).padding(.horizontal,18).padding(.vertical,11).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white)}
+            }.padding(18).frame(maxWidth:.infinity,alignment:.leading)
+        }.frame(minHeight:200).clipShape(RoundedRectangle(cornerRadius:23))
+    }
+    private var statistics:some View {
+        VStack(alignment:.leading,spacing:16) {
+            HStack {Text("Aujourd’hui").font(.system(size:25,weight:.bold,design:.serif));Spacer();Image(systemName:"flame.fill");Text("\(streak) jour\(streak==1 ? "" : "s")").font(.caption)}
+            HStack(alignment:.top) {
+                statistic(String(format:"%02d:%02d",Int(today?.activeSeconds ?? 0)/60,Int(today?.activeSeconds ?? 0)%60),"Temps actif")
+                statistic("\(verseCount(todaySpoken))","Versets récités")
+                statistic("\(todaySpoken.reduce(0) {$0+(VerifiedVoiceWords.words[$1]?.filter {$0.isLetter}.count ?? 0)})","Lettres repérées")
+            }
+            HStack {Text("Coran lu");Spacer();Text("\(verseCount(spoken)) / 6 236 versets")}.font(.caption)
+            ProgressView(value:Double(verseCount(spoken)),total:6236).tint(Color(red:1,green:0.76,blue:0.44))
+        }.padding(20).foregroundStyle(.white)
+            .background {ZStack {LinearGradient(colors:[Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
+            .clipShape(RoundedRectangle(cornerRadius:24))
+    }
+    private func statistic(_ value:String,_ label:String)->some View {VStack(alignment:.leading,spacing:8) {Text(value).font(.system(size:25,weight:.semibold)).foregroundStyle(Color(red:1,green:0.76,blue:0.44));Text(label).font(.caption).lineLimit(2)}.frame(maxWidth:.infinity,alignment:.leading)}
+    private var week:some View {
+        HStack {
+            ForEach(0..<7,id:\.self) {offset in
+                let cal=Calendar.current
+                let start=cal.dateInterval(of:.weekOfYear,for:Date())?.start ?? Date()
+                let date=cal.date(byAdding:.day,value:offset,to:start) ?? start
+                VStack(spacing:14) {Text(date.formatted(.dateTime.weekday(.narrow))).font(.caption.bold());Circle().fill(activeDates.contains(cal.startOfDay(for:date)) ? Palette.burgundy : .gray.opacity(0.18)).frame(width:13,height:13)}.frame(maxWidth:.infinity)
+            }
+            Button {showProgress=true} label:{Image(systemName:"chevron.right").frame(width:32,height:44)}.accessibilityLabel("Bilan de la semaine")
         }
     }
-    private func tile(_ title:String,_ symbol:String,_ color:Color)->some View { VStack(spacing:12) { Image(systemName:symbol).font(.title2);Text(title).font(.caption.bold()) }.frame(maxWidth:.infinity,minHeight:96).foregroundStyle(Palette.burgundy).background(color.opacity(0.08),in:RoundedRectangle(cornerRadius:16)) }
+    private func shortcutLabel(_ title:String,_ symbol:String)->some View {VStack(spacing:8) {Image(systemName:symbol).font(.system(size:21)).frame(width:46,height:46).background(.pink.opacity(0.07),in:Circle());Text(title).font(.caption)}.frame(maxWidth:.infinity)}
+    private func shortcut(_ title:String,_ symbol:String,action:@escaping ()->Void)->some View {Button(action:action) {shortcutLabel(title,symbol)}}
 }
+
 
 @MainActor struct ProgressViewScreen:View {
     @Environment(\.dismiss) private var dismiss

@@ -28,8 +28,8 @@ final class ReaderJourneyTests:XCTestCase {
         app.buttons["reader-toggle-controls"].tap()
         XCTAssertTrue(app.buttons["Menu de lecture"].exists)
     }
-    func testDirectTafsirUsesRequestedVerseForBothAuthors() {
-        for flag in ["--uitest-sadi-verse","--uitest-qurtubi-verse"] {
+    func testDirectSadiTafsirUsesRequestedVerse() {
+        for flag in ["--uitest-sadi-verse"] {
             let app=XCUIApplication();app.launchArguments=[flag];app.launch()
             XCTAssertTrue(app.staticTexts["Qaf · 36"].waitForExistence(timeout:15))
             XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Verset 36 ·")).firstMatch.waitForExistence(timeout:10))
@@ -45,7 +45,7 @@ final class ReaderJourneyTests:XCTestCase {
         let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Bilan-seance";attachment.lifetime = .keepAlways;add(attachment)
         let back=app.buttons["Retour au programme"]
         XCTAssertTrue(back.exists);back.tap()
-        XCTAssertTrue(app.navigationBars["Programme"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.navigationBars["Mon programme"].waitForExistence(timeout:5))
     }
     func testLongPressOpensVerseTafsirAndReturnsToSameZoom() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
@@ -74,5 +74,39 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts["52:1"].waitForExistence(timeout:5))
         XCTAssertFalse(app.buttons["Lire le Tafsir"].exists,"Short tap must not trigger the annotation editor")
         XCTAssertTrue(app.buttons["Tafsir"].exists)
+    }
+    func testRemovingHighlightThenSavingAndRelaunchingKeepsItRemoved() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
+        let word=app.buttons["quran-word-2:3:1"]
+        XCTAssertTrue(word.waitForExistence(timeout:15));word.press(forDuration:0.6)
+        let note=app.textViews["Ma note"]
+        XCTAssertTrue(note.waitForExistence(timeout:5));note.tap();note.typeText("Note conservée après suppression")
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(word.waitForExistence(timeout:5));XCTAssertEqual(word.value as? String,"Surlignage personnel")
+        word.press(forDuration:0.6)
+        let erase=app.buttons["Retirer le surlignage"]
+        for _ in 0..<4 {if erase.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(erase.isHittable);erase.tap();app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(word.waitForExistence(timeout:5));XCTAssertEqual(word.value as? String,"Sans surlignage personnel")
+        app.terminate();app.launch()
+        XCTAssertTrue(word.waitForExistence(timeout:15));XCTAssertEqual(word.value as? String,"Sans surlignage personnel")
+        word.press(forDuration:0.6)
+        XCTAssertTrue(note.waitForExistence(timeout:5));XCTAssertTrue((note.value as? String ?? "").contains("Note conservée"))
+        app.buttons["Annuler"].firstMatch.tap()
+    }
+    func testTranslationIconOpensBottomPanelAndCrossesPageBoundary() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-517"];app.launch()
+        let icon=app.buttons["reader-show-translation"]
+        XCTAssertTrue(icon.waitForExistence(timeout:15));icon.tap()
+        let panel=app.otherElements["reader-translation-panel"]
+        XCTAssertTrue(app.staticTexts["49:12"].waitForExistence(timeout:5))
+        XCTAssertTrue(panel.exists)
+        XCTAssertGreaterThan(panel.frame.minY,app.frame.height*0.70)
+        app.buttons["Verset précédent"].tap()
+        XCTAssertTrue(app.staticTexts["49:11"].waitForExistence(timeout:8))
+        app.buttons["Verset suivant"].tap()
+        XCTAssertTrue(app.staticTexts["49:12"].waitForExistence(timeout:8))
+        app.buttons["Fermer la traduction"].tap()
+        XCTAssertTrue(app.buttons["reader-microphone"].waitForExistence(timeout:5))
     }
 }

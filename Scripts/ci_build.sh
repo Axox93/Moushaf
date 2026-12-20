@@ -49,18 +49,10 @@ if [[ "${1:-test}" == "test" ]]; then
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Tafsir.png
   xcrun simctl terminate "$simulator_id" org.moushaf.ios
-  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi
-  sleep 3
-  xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi.png
-  xcrun simctl terminate "$simulator_id" org.moushaf.ios
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-sadi-verse
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/As-Sadi-50-36.png
-  xcrun simctl terminate "$simulator_id" org.moushaf.ios
-  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-qurtubi-verse
-  sleep 3
-  xcrun simctl io "$simulator_id" screenshot build/Al-Qurtubi-50-36.png
-  for page in 2 3 515 523 604; do
+  for page in 2 3 515 516 517 523 604; do
     xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
     xcrun simctl launch "$simulator_id" org.moushaf.ios "--uitest-page-$page"
     sleep 3
@@ -70,6 +62,10 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Programme.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-translation
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Traduction-49-12.png
   for stage in 1 2 3 4; do
     xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
     xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme "--uitest-setup-step-$stage"

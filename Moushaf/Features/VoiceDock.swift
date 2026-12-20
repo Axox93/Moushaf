@@ -10,10 +10,13 @@ import SwiftUI
     var startEnabled=true
     var onToggleReadingControls:(()->Void)?=nil
     var controlsVisible=true
+    var onTranslation:(()->Void)?=nil
     @State private var consent=false
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
+    @AppStorage("voiceDetailed.v1") private var detailed=true
+    @AppStorage("voicePronunciation.v1") private var pronunciation=true
     private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
     private var alert:RecitationAlert? {voice.alerts.last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
@@ -22,6 +25,7 @@ import SwiftUI
                 Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:10) {
+                if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(.gray.opacity(0.04),in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
                 if voice.active {
                     VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
                 } else {Text(voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
@@ -45,6 +49,9 @@ import SwiftUI
         .sheet(isPresented:$details) {
             NavigationStack {
                 ScrollView {VStack {
+                    Toggle("Voyelles, prononciation et Tajweed",isOn:$pronunciation).padding()
+                    Toggle("Analyse approfondie",isOn:$detailed).padding(.horizontal)
+                    Text("L’analyse approfondie utilise le modèle complet, plus lourd. Le contrôle des voyelles reste une aide automatique : certaines fautes peuvent passer inaperçues.").font(.caption).foregroundStyle(.secondary).padding()
                     if allowFreeTracking {Toggle("Vérifier le passage affiché",isOn:$guided).padding();Text(guided ? "Détecte les erreurs possibles par rapport au verset de départ." : "Localise librement la récitation ; les sauts ne sont pas jugés contre un passage imposé.").font(.caption).foregroundStyle(.secondary).padding(.horizontal)}
                     VoiceControls(voice:voice,passage:selectedPassage,allowedWordIDs:allowedWordIDs,confirm:confirm).padding(.vertical)
                 }}
@@ -52,5 +59,7 @@ import SwiftUI
             }.presentationDetents([.medium,.large])
         }
         .onChange(of:guided) {_,_ in if allowFreeTracking {Task {await voice.pause()}}}
+        .onChange(of:detailed) {_,_ in Task {await voice.pause()}}
+        .onChange(of:pronunciation) {_,_ in Task {await voice.pause()}}
     }
 }

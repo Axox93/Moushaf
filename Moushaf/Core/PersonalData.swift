@@ -160,6 +160,7 @@ struct PersonalArchive: Codable {
 
 enum PersonalPreferenceKeys {
     static func contains(_ key:String)->Bool {
+        if key=="voiceDetailed.v1" {return true}
         ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1","voiceGuidedReader.v1","highlightPalette.v1","highlightOpacity.v1","vocabulary.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")
     }
 }

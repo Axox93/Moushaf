@@ -34,11 +34,10 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
     @State private var openingError:String?
     var body:some View {
         TabView(selection:$tab) {
-            HomeView(open:open,openPosition:openPosition).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
+            HomeView(open:open,openPosition:openPosition,openTab:{tab=$0}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             ProgrammeView(open:open).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
-            BookmarksView(open:open,openPosition:openPosition).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
-            SettingsView().tabItem { Label("Réglages",systemImage:"gearshape") }.tag(4)
+            NavigationStack {VocabularyView()}.tabItem { Label("Vocabulaire",systemImage:"rectangle.stack") }.tag(3)
         }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
@@ -51,11 +50,10 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-dhariyat") { openReference(51,1) }
             if CommandLine.arguments.contains("--uitest-library") { tab=1 }
             if CommandLine.arguments.contains("--uitest-programme") { tab=2 }
-            for page in [2,3,515,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
+            for page in [2,3,515,516,517,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
+            if CommandLine.arguments.contains("--uitest-translation") {openPosition(517,"49:12")}
             if CommandLine.arguments.contains("--uitest-tafsir") { previewTafsir = .init(reference:"1:1",author:42) }
-            if CommandLine.arguments.contains("--uitest-qurtubi") { previewTafsir = .init(reference:"1:1",author:20855) }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
-            if CommandLine.arguments.contains("--uitest-qurtubi-verse") { previewTafsir = .init(reference:"50:36",author:20855) }
         }
         .alert("Ouverture du Coran",isPresented:Binding(get:{openingError != nil},set:{if !$0 { openingError=nil }})) { Button("Fermer") {} } message:{ Text(openingError ?? "") }
     }

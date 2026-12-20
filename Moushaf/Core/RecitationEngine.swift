@@ -62,23 +62,27 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var eventNamespace=""
     private var observedCheckerIDs:Set<String>=[]
     private var activePassage:RecitationPassage?
+    private var detailedModel:Bool?
     private(set) var verifierAssetAvailable=false
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
+        let detailed=UserDefaults.standard.object(forKey:"voiceDetailed.v1") as? Bool ?? true
+        if sdk != nil,detailedModel != detailed {await sdk?.dispose();sdk=nil}
         guard sdk==nil else { return }
         let token=preparation
-        var options=TilawaOptions(tier:.lite,telemetry:false,onProgress:{ progress($0.fraction) })
+        var options=TilawaOptions(tier:detailed ? .full : .lite,telemetry:false,onProgress:{ progress($0.fraction) })
         options.models="v3";options.recordEvidence=false
         let directory=options.cacheDirectory
         _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:true) }.value
         let loaded=try await Tilawa.create(options)
         guard preparation==token else { await loaded.dispose();throw CancellationError() }
-        sdk=loaded
+        sdk=loaded;detailedModel=detailed
         let verified=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
         verifierAssetAvailable=verified.contains("tilawa-v5-word-microscope-int8@1/model.onnx")
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()
         guard let sdk else { throw CorpusError.database("Le moteur vocal n’est pas prêt.") }
+        if pronunciation && !verifierAssetAvailable {throw CorpusError.database("Le contrôle de prononciation n’a pas pu charger sa ressource. Réessayez le téléchargement ou choisissez le suivi seul.")}
         activePassage=passage
         let policy=SessionPolicy(confirm:.nextWord,countSelfCorrections:false,pronunciation:pronunciation ? .all : nil)
         let current:TilawaSession
@@ -155,6 +159,8 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         case "added_word":"Ajout possible"
         case "skipped_passage":"Saut de passage possible"
         case "short_vowel":"Voyelle courte à vérifier"
+        case "long_vowel":"Voyelle longue à vérifier"
+        case "vowel_length":"Longueur de voyelle à vérifier"
         case "missing_shadda":"Chadda à vérifier"
         case "madd_natural":"Durée de prolongation à vérifier"
         case "tafkheem":"Emphase à vérifier"
@@ -189,6 +195,10 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var originalPassage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
     private var handledAlerts:Set<String>=[]
+    private var practiceID:String?
+    private var stableWords:Set<String>=[]
+    private var takeFaults:[String:RecitationAlert]=[:]
+    private var unverifiedWords:Set<String>=[]
     private let owner=UUID()
     private let notifications=VoiceNotificationBag()
     init(engine:(any RecitationEngine)? = nil,requestPermission:@escaping @MainActor ()async->Bool = {await AVAudioApplication.requestRecordPermission()}) {
@@ -228,6 +238,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
             verifierAvailable=engine.verifierAssetAvailable
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
+            practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
             guard generation==token else { await engine.stop();return }
             state = .searching
             task=Task {
@@ -253,9 +264,10 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
                 guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
             }
             relocationCandidate=nil;location=value;state = .listening
+            if passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
-        case .alert(let value):if !handledAlerts.contains(value.id) { if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) } }
-        case .withdrawn(let id):handledAlerts.insert(id);alerts.removeAll { $0.id==id }
+        case .alert(let value):if !handledAlerts.contains(value.id) { takeFaults[value.id]=value;if let index=alerts.firstIndex(where:{$0.id==value.id}) { alerts[index]=value } else { alerts.append(value) } }
+        case .withdrawn(let id):takeFaults.removeValue(forKey:id);handledAlerts.insert(id);alerts.removeAll { $0.id==id }
         }
     }
     func pause() async { await stop();state = .paused }
@@ -288,10 +300,14 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         // Preserve the decoder's final verdicts, including an error at the last
         // word. Never move the cursor after the microphone has stopped.
         for signal in finalSignals {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
+        if let id=practiceID,passage != nil {
+            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:stableWords.subtracting(unverifiedWords),faults:Array(takeFaults.values))
+        }
+        practiceID=nil;stableWords=[];takeFaults=[:]
         AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
     }
     func dispose() async { await stop();await engine.dispose() }
-    func ignore(_ id:String) { handledAlerts.insert(id);alerts.removeAll { $0.id==id } }
+    func ignore(_ id:String) {if let alert=takeFaults.removeValue(forKey:id) {unverifiedWords.insert(alert.location.wordID)};handledAlerts.insert(id);alerts.removeAll { $0.id==id } }
 }
 
 /// A shared owner also lets microphone entry stop French text-to-speech.

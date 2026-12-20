@@ -40,7 +40,7 @@ for book in manifest['tafsirs']:
  assert actual==book['sha256']
  assert book['uniqueSourcePages']==book['downloaded']
  assert metadata[book['book']]==(book['expected'],book['downloaded'],book['french'])
-assert {42,20855}<=set(metadata)=={book['book'] for book in manifest['tafsirs']}
+assert set(metadata)=={42}=={book['book'] for book in manifest['tafsirs']}
 assert 'tafsirIndex' in manifest,'Build the verse index before compiling Moushaf 0.3.0'
 if 'tafsirIndex' in manifest:
  anchors=db.execute('SELECT book,chapter,verse,firstVerse,lastVerse,page,needle,evidence FROM tafsir_anchors ORDER BY book,chapter,verse').fetchall()
@@ -52,6 +52,6 @@ if 'tafsirIndex' in manifest:
   assert evidence
  digest=hashlib.sha256(json.dumps(anchors,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
  assert digest==manifest['tafsirIndex']['sha256']
- for book in [42,20855]:assert db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]==6236
+ for book in [42]:assert db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]==6236
  print('Tafsir navigation:',dict(db.execute('SELECT book,count(*) FROM tafsir_anchors GROUP BY book')),'verified anchors; actual pages, source evidence and French scroll targets verified')
 print('Offline library: 114 chapters, 6236 verbatim verses, sources/hash/SQLite/zlib verified')

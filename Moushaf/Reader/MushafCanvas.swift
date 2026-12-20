@@ -12,11 +12,12 @@ struct WordHighlight:Equatable {
     let category:Int
     let opacity:Double
     var selectionID:String=""
+    var recoveryStage:Int?=nil
 }
 enum MushafPageGeometry {
     static func fittedSize(viewport:CGSize,opening:Bool)->CGSize {
         let width=max(1,viewport.width)
-        return CGSize(width:width,height:min(max(1,viewport.height-4),width*(opening ? 1.10 : 1.78)))
+        return CGSize(width:width,height:opening ? min(max(1,viewport.height-2),width*1.10) : max(1,viewport.height-2))
     }
 }
 
@@ -126,6 +127,8 @@ enum MushafPageGeometry {
             }
             element.accessibilityTraits = .button
             element.accessibilityIdentifier="quran-word-\(region.word.id)"
+            if let stage=annotations[region.word.id]?.recoveryStage {element.accessibilityValue=stage==0 ? "Erreur à revoir, rouge clair" : "Une reprise sans alerte, jaune"}
+            else {element.accessibilityValue=annotations[region.word.id]==nil ? "Sans surlignage personnel" : "Surlignage personnel"}
             element.accessibilityFrameInContainerSpace = region.rect
             element.activate = { [weak self] in self?.onWord?(region.word,false) }
             return element
@@ -176,7 +179,8 @@ enum MushafPageGeometry {
             if touchable {
                 regions.append(WordRegion(word:word,rect:hitRect,inkRect:ink))
                 if let annotation=annotations[word.id] {
-                    UIColor(Palette.categories[min(6,max(0,annotation.category))]).withAlphaComponent(annotation.opacity).setFill()
+                    let color:UIColor=annotation.recoveryStage.map {$0==0 ? .systemRed : .systemYellow} ?? UIColor(Palette.categories[min(6,max(0,annotation.category))])
+                    color.withAlphaComponent(annotation.opacity).setFill()
                     func same(_ neighbor:Int)->Bool {
                         guard words.indices.contains(neighbor),let other=annotations[words[neighbor].id] else { return false }
                         return other.selectionID==annotation.selectionID && other.category==annotation.category && other.opacity==annotation.opacity

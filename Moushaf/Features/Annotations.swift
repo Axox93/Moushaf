@@ -16,6 +16,9 @@ import SwiftData
     @State private var existingID:UUID?
     @State private var tafsir=false
     @State private var undo:AnnotationUndo?
+    @State private var highlightRemoved=false
+    @State private var highlightEnabled=true
+    @State private var highlightChanged=false
     var body:some View {
         NavigationStack { Form {
             Section {
@@ -33,6 +36,7 @@ import SwiftData
                 Text("La plage peut traverser plusieurs lignes de cette page.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Annotation") {
+                Toggle("Surligner la sélection",isOn:Binding(get:{highlightEnabled},set:{highlightEnabled=$0;highlightRemoved = !$0;highlightChanged=true}))
                 Picker("Catégorie",selection:$category) { ForEach(0..<7,id:\.self) { Text(Palette.categoryNames[$0]).tag($0) } }
                 HStack { ForEach(0..<7,id:\.self) { i in Button { category=i } label:{ Circle().fill(Palette.categories[i]).frame(width:30,height:30).overlay { if i==category { Image(systemName:"checkmark").foregroundStyle(.black) } } }.buttonStyle(.plain).accessibilityLabel(Palette.categoryNames[i]) } }
                 TextEditor(text:$note).frame(minHeight:120).accessibilityLabel("Ma note")
@@ -42,9 +46,9 @@ import SwiftData
             Section {
                 Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) {
                     guard let a=page.words.firstIndex(where:{$0.id==start}),let b=page.words.firstIndex(where:{$0.id==end}) else { return }
-                    do { undo=try AnnotationService.remove(words:Set(page.words[min(a,b)...max(a,b)].map(\.id)),page:page,context:context) } catch { self.error=error.localizedDescription }
+                    do { undo=try AnnotationService.remove(words:Set(page.words[min(a,b)...max(a,b)].map(\.id)),page:page,context:context);highlightRemoved=true;highlightEnabled=false } catch { self.error=error.localizedDescription }
                 }
-                if let undo { HStack { Text("Surlignage retiré");Button("Annuler") { do { try AnnotationService.restore(undo,context:context);self.undo=nil } catch { self.error=error.localizedDescription } } } }
+                if let undo { HStack { Text("Surlignage retiré");Button("Annuler") { do { try AnnotationService.restore(undo,context:context);self.undo=nil;highlightRemoved=false;highlightEnabled=undo.values.first?.highlighted ?? false } catch { self.error=error.localizedDescription } } } }
                 Button("Retirer uniquement la note",systemImage:"note.text",role:.destructive) { if let id=existingID,let item=(try? context.fetch(FetchDescriptor<Annotation>()))?.first(where:{$0.id==id}) { item.note="";item.modified=Date();try? context.save();note="" } }
             }
             if let error { Text(error).foregroundStyle(.red) }
@@ -59,14 +63,17 @@ import SwiftData
                         if let a=page.words.firstIndex(where:{$0.id==start}),let b=page.words.firstIndex(where:{$0.id==end}) { _ = try AnnotationService.remove(words:Set(page.words[min(a,b)...max(a,b)].map(\.id)),page:page,context:context) }
                         item=Annotation(startID:start,endID:end,page:page.id,note:note,category:category,review:review);context.insert(item)
                     }
-                    item.note=note;item.category=category;item.review=review;item.opacity=opacity;item.highlighted=true;item.excludedWordIDs=[];item.modified=Date()
+                    item.note=note;item.category=category;item.review=review;item.opacity=opacity
+                    item.highlighted=highlightEnabled && !highlightRemoved
+                    if item.highlighted && highlightChanged {item.excludedWordIDs=[]}
+                    item.modified=Date()
                     try context.save();dismiss()
                 } catch { context.rollback();self.error=error.localizedDescription }
             }.disabled(start.isEmpty || end.isEmpty) }
         }.onAppear {
             if let value=UserDefaults.standard.object(forKey:"highlightOpacity.v1") as? Double { opacity=value }
             let verseWords=page.words.filter {$0.verseKey==word.verseKey};start=verseWords.first?.id ?? word.id;end=verseWords.last?.id ?? word.id
-            if let all=try? context.fetch(FetchDescriptor<Annotation>()),let item=all.first(where:{$0.page==page.id && $0.startID==start && $0.endID==end}) { existingID=item.id;note=item.note;category=item.category;opacity=item.opacity;review=item.review }
+            if let all=try? context.fetch(FetchDescriptor<Annotation>()),let item=all.first(where:{$0.page==page.id && $0.startID==start && $0.endID==end}) { existingID=item.id;note=item.note;category=item.category;opacity=item.opacity;review=item.review;highlightEnabled=item.highlighted }
         }.fullScreenCover(isPresented:$tafsir) { UnifiedTafsirReader(reference:word.verseKey) } }
     }
 }

@@ -29,7 +29,14 @@ enum RecitationSignal:Sendable {
     case alert(RecitationAlert)
     case withdrawn(String)
 }
-struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int;let lastVerse:Int }
+struct RecitationPassage:Equatable,Sendable {
+    let chapter:Int;let firstVerse:Int;let lastVerse:Int
+    var firstWord:Int?=nil
+    var lastWord:Int?=nil
+    func contains(chapter:Int,verse:Int,word:Int)->Bool {
+        chapter==self.chapter && (firstVerse...lastVerse).contains(verse) && (verse != firstVerse || word>=(firstWord ?? 1)) && (verse != lastVerse || word<=(lastWord ?? Int.max))
+    }
+}
 
 /// SDK-independent boundary; deterministic event fixtures belong only in the test target.
 @MainActor protocol RecitationEngine:AnyObject {
@@ -37,9 +44,10 @@ struct RecitationPassage:Equatable,Sendable { let chapter:Int;let firstVerse:Int
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error>
     func stop() async
+    func finish() async -> [RecitationSignal]
     func dispose() async
 }
-extension RecitationEngine { var verifierAssetAvailable:Bool { false };func dispose() async { await stop() } }
+extension RecitationEngine { var verifierAssetAvailable:Bool { false };func finish() async -> [RecitationSignal] { await stop();return [] };func dispose() async { await stop() } }
 
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
@@ -51,6 +59,9 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func disp
     private var savedMode:AVAudioSession.Mode?
     private var savedOptions:AVAudioSession.CategoryOptions=[]
     private var preparation=UUID()
+    private var eventNamespace=""
+    private var observedCheckerIDs:Set<String>=[]
+    private var activePassage:RecitationPassage?
     private(set) var verifierAssetAvailable=false
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
         guard sdk==nil else { return }
@@ -68,6 +79,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func disp
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()
         guard let sdk else { throw CorpusError.database("Le moteur vocal n’est pas prêt.") }
+        activePassage=passage
         let policy=SessionPolicy(confirm:.nextWord,countSelfCorrections:false,pronunciation:pronunciation ? .all : nil)
         let current:TilawaSession
         if let passage { current=try await sdk.startMemorization(Passage(surah:passage.chapter,fromAyah:passage.firstVerse,toAyah:passage.lastVerse),policy:policy) }
@@ -77,24 +89,16 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func disp
         savedCategory=audio.category;savedMode=audio.mode;savedOptions=audio.categoryOptions
         let pair=AsyncThrowingStream<RecitationSignal,Error>.makeStream()
         let namespace=UUID().uuidString+":"
+        eventNamespace=namespace
+        observedCheckerIDs=[]
         // Subscribe before capture; no audio recording or report API is ever enabled.
         let events=current.events
         eventTask=Task {
             do {
                 for try await event in events {
                     guard !Task.isCancelled else { break }
-                    switch event {
-                    case .position(let p):
-                        if p.state == .locked,p.observed.count==1,let first=p.observed.first {
-                            pair.continuation.yield(.position(Self.location(first.word),stable:true))
-                        } else { pair.continuation.yield(.uncertain) }
-                    case .checker(let m):
-                        if m.state == .resolved || m.state == .uncertain { pair.continuation.yield(.withdrawn(namespace+m.id)) }
-                        else if m.state == .confirmed || (m.state == .suspected && m.due == true) {
-                            pair.continuation.yield(.alert(.init(id:namespace+m.id,location:Self.location(m.location),rule:m.errorClass.rawValue,label:Self.ruleLabel(m.errorClass.rawValue))))
-                        }
-                    default:break
-                    }
+                    if case .checker(let checker)=event { observedCheckerIDs.insert(checker.id) }
+                    if let signal=Self.normalized(event,namespace:namespace,passage:passage) { pair.continuation.yield(signal) }
                 }
                 pair.continuation.finish()
             } catch { pair.continuation.finish(throwing:error) }
@@ -105,6 +109,35 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func disp
         }
         catch { await stop();throw error }
         return pair.stream
+    }
+    static func normalized(_ event:TilawaEvent,namespace:String,passage:RecitationPassage?=nil)->RecitationSignal? {
+        switch event {
+        case .position(let p):
+            if p.state == .locked,p.observed.count==1,let first=p.observed.first {return .position(location(first.word),stable:true)}
+            return .uncertain
+        case .checker(let m):
+            if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
+            if let passage,!passage.contains(chapter:m.location.surah,verse:m.location.ayah,word:m.location.word) {return nil}
+            if m.state == .confirmed || (m.state == .suspected && m.due == true) {
+                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:m.errorClass.rawValue,label:ruleLabel(m.errorClass.rawValue)))
+            }
+            return nil
+        default:return nil
+        }
+    }
+    func finish() async -> [RecitationSignal] {
+        microphone?.stop();microphone=nil
+        let current=session,namespace=eventNamespace,bounds=activePassage
+        var finalEvents:[TilawaEvent]=[]
+        if let current { finalEvents=(try? await current.end()) ?? [] }
+        var signals=finalEvents.compactMap {Self.normalized($0,namespace:namespace,passage:bounds)}
+        if let current,let confirmed=try? await current.mistakes() {
+            let ids=Set(confirmed.map(\.id))
+            signals += observedCheckerIDs.subtracting(ids).map { .withdrawn(namespace+$0) }
+            signals += confirmed.compactMap {Self.normalized(.checker($0),namespace:namespace,passage:bounds)}
+        }
+        await stop()
+        return signals
     }
     private static func location(_ word:WordRef)->RecitationLocation { .init(chapter:word.surah,verse:word.ayah,word:word.word) }
     private static func ruleLabel(_ rule:String)->String {
@@ -224,7 +257,15 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func disp
     func pause() async { await stop();state = .paused }
     func resume() async { await start(passage:passage) }
     func retryModels() async { let current=passage;await stop();await engine.dispose();await start(passage:current) }
-    func stop() async { generation=UUID();task?.cancel();task=nil;await engine.stop();AudioSessionCoordinator.shared.release(owner);level=0;state = .idle }
+    func stop() async {
+        let token=UUID();generation=token;task?.cancel();task=nil
+        let final=await engine.finish()
+        guard generation==token else {return}
+        // Preserve the decoder's final verdicts, including an error at the last
+        // word. Never move the cursor after the microphone has stopped.
+        for signal in final {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
+        AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
+    }
     func dispose() async { await stop();await engine.dispose() }
     func ignore(_ id:String) { handledAlerts.insert(id);alerts.removeAll { $0.id==id } }
 }

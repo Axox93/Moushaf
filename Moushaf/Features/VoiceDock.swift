@@ -1,0 +1,43 @@
+import SwiftUI
+
+/// Always visible, including when the page's reading controls are hidden.
+@MainActor struct VoiceDock:View {
+    @Bindable var voice:RecitationController
+    var passage:RecitationPassage?=nil
+    var allowedWordIDs:Set<String>?=nil
+    var confirm:((RecitationAlert)->Void)?=nil
+    @State private var consent=false
+    @State private var details=false
+    @AppStorage("voiceManualProfile.v1") private var manual=false
+    private var alert:RecitationAlert? {voice.alerts.last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
+    var body:some View {
+        VStack(spacing:5) {
+            if let alert {
+                Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
+            }
+            HStack(spacing:14) {
+                if voice.active {
+                    VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:95)}
+                } else {Text(voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
+                Spacer()
+                if let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
+                Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")
+                Button {
+                    if voice.active {Task {await voice.pause()}} else {consent=true}
+                } label:{
+                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.burgundy,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
+                }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone")
+            }.frame(minHeight:54)
+        }.padding(.horizontal,16).padding(.vertical,4)
+        .confirmationDialog("Activer le suivi de récitation",isPresented:$consent,titleVisibility:.visible) {
+            if !manual {Button("Commencer sur cet iPhone") {Task {await voice.start(passage:passage)}}}
+            Button("Annuler",role:.cancel) {}
+        } message:{Text(manual ? "Ce profil utilise le mode manuel." : passage.map {"Commence au verset \($0.chapter):\($0.firstVerse). Le suivi vérifie l’ordre du passage et signale les erreurs possibles. Micro local, sans enregistrement ; Hafs uniquement."} ?? "Suivi libre : le moteur recherche ton passage. Pour contrôler un saut, sélectionne d’abord le verset de départ.")}
+        .sheet(isPresented:$details) {
+            NavigationStack {
+                ScrollView {VoiceControls(voice:voice,passage:passage,allowedWordIDs:allowedWordIDs,confirm:confirm).padding(.vertical)}
+                    .navigationTitle("Suivi de récitation").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {details=false}}
+            }.presentationDetents([.medium,.large])
+        }
+    }
+}

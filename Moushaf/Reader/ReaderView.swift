@@ -39,7 +39,7 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage) }
+    init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage);_menus=State(initialValue:!CommandLine.arguments.contains("--uitest-reader-immersive")) }
     var body:some View {
         VStack(spacing:0) {
             if menus {
@@ -51,9 +51,9 @@ import SwiftData
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12)
             }
-            if model.loading { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
+            if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -92,11 +92,11 @@ import SwiftData
                     }
                 }.padding(.horizontal,18).background(.background)
             }
-            if menus {
-                VoiceControls(voice:voice,confirm:{ alert in
+            VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
                     guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else { return }
                     LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
                 })
+            if menus {
                 if voice.active && !autoCenter { Button("Recentrer") { autoCenter=true;Task { await followVoice() } } }
                 HStack {
                     Button { navigate(1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Page suivante") .disabled(number>=604)
@@ -144,6 +144,13 @@ import SwiftData
     }
     private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
+    private var readerPassage:RecitationPassage? {
+        guard let page=model.page else {return nil}
+        let word=model.selected ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first(where:{$0.verseKey==voice.location?.reference}) ?? page.words.first
+        guard let word,let chapter=model.navigation?.chapter(word.chapter) else {return nil}
+        let first=VerifiedVoiceWords.words[word.id] != nil ? word.position : word.position>1 ? Int.max : 1
+        return .init(chapter:word.chapter,firstVerse:word.verse,lastVerse:chapter.verseCount,firstWord:first)
+    }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
         guard showAnnotations else { return [:] }
         var result:[String:WordHighlight]=[:]

@@ -39,12 +39,36 @@ struct LearningConfiguration:Codable {
     var level:String?=nil
     var reverseChapters:Bool?=nil
     var reviewIntervals:[String:Int]?=nil
+    var selectedJuzs:[Int]?=nil
+    var selectedChapters:[Int]?=nil
+    var reviewCycleDays:Int?=nil
+    var effectiveQuantityMode:String {level=="Intensif" ? "Pages" : quantityMode ?? "Lignes"}
+    mutating func setRhythm(_ name:String,unit:String="Lignes") {
+        level=name
+        quantityMode=name=="Intensif" ? "Pages" : unit
+        quantity=name=="Intensif" ? 1 : name=="Intermédiaire" ? 8 : 3
+        dailyLines=name=="Intensif" ? 15 : Int(quantity ?? 3)
+        finishVerse=true
+    }
     func contains(_ word:LearningWord,navigation:QuranNavigation?)->Bool {
         guard word.page>=startPage,word.page<=endPage,chapter==nil || chapter==word.chapter else { return false }
+        if let chapters=selectedChapters,!chapters.isEmpty,!chapters.contains(word.chapter) { return false }
+        if let juzs=selectedJuzs,!juzs.isEmpty {
+            guard let navigation,juzs.contains(navigation.divisions(chapter:word.chapter,verse:word.verse).juz) else { return false }
+        }
         guard let juz,let divisions=navigation?.juzs,let start=divisions.first(where:{$0.number==juz}) else { return self.juz==nil }
         let value=word.chapter*1000+word.verse,lower=start.chapter*1000+start.verse
         let next=divisions.first {$0.number==juz+1}
         return value>=lower && value<(next.map {$0.chapter*1000+$0.verse} ?? 115_000)
+    }
+    func candidateWords(from words:[LearningWord],navigation:QuranNavigation?,applyReferences:Bool=true)->[LearningWord] {
+        var result=words.filter {contains($0,navigation:navigation)}
+        if reverseChapters==true {result.sort {$0.chapter != $1.chapter ? $0.chapter>$1.chapter : ($0.verse,$0.position)<($1.verse,$1.position)}}
+        if applyReferences {
+            if let ref=startReference,let index=result.firstIndex(where:{$0.id==ref || "\($0.chapter):\($0.verse)"==ref}) {result=Array(result[index...])}
+            if let ref=endReference,let index=result.lastIndex(where:{$0.id==ref || "\($0.chapter):\($0.verse)"==ref}) {result=Array(result[...index])}
+        }
+        return result
     }
 }
 struct LearningDaySettings:Codable { var lines:Int;var reviewMinutes:Int;var reminderHour:Int?=nil;var reminderMinute:Int?=nil }
@@ -169,6 +193,31 @@ enum LearningSchedule {
         if error != nil { throw CocoaError(.fileWriteUnknown) }
     }
     func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist();replanReminders() }
+    func declareAcquired(wordIDs:Set<String>) {
+        let known=learned;var group:[LearningWord]=[]
+        func commit() {
+            guard !group.isEmpty else { return }
+            archive.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:group),block:.sabaq,grade:.correct,completed:clock.now(),due:clock.adding(3,to:clock.now()),interval:3,activeSeconds:0,hints:[],note:"Acquis déclarés dans mon programme"));group=[]
+        }
+        for word in words {
+            guard wordIDs.contains(word.id),!known.contains(word.id) else { commit();continue }
+            if group.last?.page != nil && group.last?.page != word.page { commit() }
+            group.append(word)
+        }
+        commit();persist()
+    }
+    func distributeReviewCycle(days:Int) {
+        let count=max(1,min(365,days)),records=latest
+        for (offset,record) in records.enumerated() {
+            guard let index=archive.results.firstIndex(where:{$0.id==record.id}) else { continue }
+            // Keep urgent difficulties; distribute successful acquisitions over
+            // the requested cycle without changing their history or mastery.
+            if record.grade == .forgotten || record.grade == .difficult { continue }
+            let delay=min(count,1+offset*count/max(1,records.count))
+            archive.results[index].due=clock.adding(delay,to:clock.now())
+        }
+        persist()
+    }
     func declareAcquired(before page:Int) {
         let known=learned;var group:[LearningWord]=[]
         func commit() {
@@ -207,11 +256,8 @@ enum LearningSchedule {
         if block == .sabaq {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
             let navigation=try? QuranNavigation.bundled()
-            var candidates=words.filter { config.contains($0,navigation:navigation) }
-            if let reference=config.startReference,let i=candidates.firstIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[i...]) }
-            if let reference=config.endReference,let i=candidates.lastIndex(where:{$0.id==reference || "\($0.chapter):\($0.verse)"==reference}) { candidates=Array(candidates[...i]) }
+            var candidates=config.candidateWords(from:words,navigation:navigation)
             if config.reverseChapters==true {
-                candidates.sort { $0.chapter != $1.chapter ? $0.chapter>$1.chapter : ($0.verse,$0.position)<($1.verse,$1.position) }
                 let acquired=learned
                 if let chapter=candidates.first(where:{!acquired.contains($0.id)})?.chapter { candidates=candidates.filter {$0.chapter==chapter} }
             }
@@ -220,9 +266,9 @@ enum LearningSchedule {
             guard let start=candidates.firstIndex(where:{!acquired.contains($0.id)}) else { return nil }
             let firstPage=candidates[start].page
             let actualPageLines=Set(candidates.filter {$0.page==firstPage}.map(\.lineKey)).count
-            let lines=max(1,config.quantityMode=="Fraction de page" ? Int(ceil((config.quantity ?? 0.25)*Double(actualPageLines))) : todaySettings.lines)
+            let lines=max(1,config.effectiveQuantityMode=="Fraction de page" ? Int(ceil((config.quantity ?? 0.25)*Double(actualPageLines))) : todaySettings.lines)
             guard var passage=LearningSchedule.passage(from:candidates,after:learned,lines:lines) else { return nil }
-            if config.quantityMode=="Pages" {
+            if config.effectiveQuantityMode=="Pages" {
                 var pages:Set<Int>=[];var selected:[LearningWord]=[]
                 for word in candidates[start...] {
                     if acquired.contains(word.id) { break }
@@ -231,7 +277,7 @@ enum LearningSchedule {
                 }
                 passage = .init(words:selected)
             }
-            if config.quantityMode=="Versets",let start=passage.words.first,let i=candidates.firstIndex(of:start) {
+            if config.effectiveQuantityMode=="Versets",let start=passage.words.first,let i=candidates.firstIndex(of:start) {
                 var seen:Set<String>=[];var selected:[LearningWord]=[]
                 for word in candidates[i...] {
                     if acquired.contains(word.id) { break }

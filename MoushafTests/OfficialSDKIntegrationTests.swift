@@ -4,6 +4,38 @@ import Tilawa
 @testable import Moushaf
 
 final class OfficialSDKIntegrationTests:XCTestCase {
+    func testGuidedDeliberateOmissionIsDetectedByRealModel()async throws {
+        #if targetEnvironment(simulator)
+        let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/VoiceTestAssets")
+        let fixture=root.appendingPathComponent("sample.wav")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath:fixture.path),"Official acoustic assets must be prepared first")
+        var options=TilawaOptions(tier:.lite,telemetry:false);options.models="v3";options.recordEvidence=false;options.cacheDirectory=root.appendingPathComponent("models")
+        let engine=try await Tilawa.create(options)
+        let session=try await engine.startMemorization(Passage(surah:36,fromAyah:1,toAyah:5),policy:SessionPolicy(confirm:.nextWord,pronunciation:.all))
+        let events=session.events
+        let collected=Task { () async throws->[TilawaEvent] in var result:[TilawaEvent]=[];for try await event in events {result.append(event)};return result }
+        let file=try AVAudioFile(forReading:fixture)
+        // Test-only edit of the licensed official clip: remove 9.55–15.60 s,
+        // around ayah 36:3. This is not a recorded human mistake or a live test.
+        let cutStart=AVAudioFramePosition(9.55*file.processingFormat.sampleRate),cutEnd=AVAudioFramePosition(15.60*file.processingFormat.sampleRate)
+        while file.framePosition<file.length {
+            if file.framePosition>=cutStart && file.framePosition<cutEnd {file.framePosition=cutEnd}
+            let limit=file.framePosition<cutStart ? cutStart : file.length
+            let count=AVAudioFrameCount(min(4410,limit-file.framePosition))
+            if count==0 {continue}
+            let buffer=try XCTUnwrap(AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:count))
+            try file.read(into:buffer,frameCount:count);session.pushAudio(buffer)
+        }
+        _=try await session.end()
+        let result=try await collected.value
+        let mistakes=try await session.mistakes()
+        print("VOICE-OMISSION confirmed=\(mistakes.map {"\($0.errorClass.rawValue)@\($0.location.surah):\($0.location.ayah):\($0.location.word)"}) checkerEvents=\(result.filter {if case .checker=$0 {return true};return false}.count)")
+        XCTAssertTrue(mistakes.contains {$0.location.surah==36 && $0.location.ayah==3 && ["skipped_passage","omitted_word","wrong_word"].contains($0.errorClass.rawValue)},"The real model must detect the deliberately omitted passage, not a fabricated timer-based warning")
+        await engine.dispose()
+        #else
+        throw XCTSkip("Real acoustic regression requires the ARM64 simulator assets")
+        #endif
+    }
     func testRealV3FreeAndGuidedPronunciationPoliciesAndSilence()async throws {
         #if targetEnvironment(simulator)
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/VoiceTestAssets")

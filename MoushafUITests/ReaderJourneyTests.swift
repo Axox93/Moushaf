@@ -1,6 +1,26 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testIntensiveWizardUsesPagesAndMicrophoneStaysAvailable() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-programme"];app.launch()
+        let configure=app.buttons["Configurer mon programme"]
+        XCTAssertTrue(configure.waitForExistence(timeout:15));configure.tap()
+        let next=app.buttons["programme-continue"]
+        XCTAssertTrue(next.waitForExistence(timeout:10));next.tap();next.tap()
+        let intensive=app.buttons["rhythm-Intensif"]
+        XCTAssertTrue(intensive.waitForExistence(timeout:5));intensive.tap()
+        XCTAssertTrue(app.staticTexts["Intensif est toujours calculé en pages réelles du moushaf."].exists)
+        next.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","page par séance")).firstMatch.waitForExistence(timeout:5))
+        next.tap()
+        XCTAssertTrue(configure.waitForExistence(timeout:5))
+        app.terminate();app.launchArguments=["--uitest-page-2","--uitest-reader-immersive"];app.launch()
+        let mic=app.buttons["reader-microphone"]
+        XCTAssertTrue(mic.waitForExistence(timeout:10));XCTAssertFalse(app.buttons["Menu de lecture"].exists)
+        mic.tap()
+        XCTAssertTrue(app.buttons["Commencer sur cet iPhone"].waitForExistence(timeout:5))
+        app.buttons["Annuler"].tap()
+    }
     func testDirectTafsirUsesRequestedVerseForBothAuthors() {
         for flag in ["--uitest-sadi-verse","--uitest-qurtubi-verse"] {
             let app=XCUIApplication();app.launchArguments=[flag];app.launch()

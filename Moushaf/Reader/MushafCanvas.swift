@@ -16,7 +16,7 @@ struct WordHighlight:Equatable {
 enum MushafPageGeometry {
     static func fittedSize(viewport:CGSize,opening:Bool)->CGSize {
         let width=max(1,viewport.width)
-        return CGSize(width:width,height:min(max(1,viewport.height-8),width*(opening ? 1.10 : 1.70)))
+        return CGSize(width:width,height:min(max(1,viewport.height-4),width*(opening ? 1.10 : 1.78)))
     }
 }
 
@@ -46,6 +46,7 @@ enum MushafPageGeometry {
     var selectedID: String?
     var trackingID:String?
     var maskedIDs:Set<String>=[]
+    var errorWordIDs:Set<String>=[]
     var annotations: [String:WordHighlight] = [:]
     var monochrome = false
     var dark = false
@@ -89,7 +90,7 @@ enum MushafPageGeometry {
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext(), let page, let vectors else { return }
         regions = []
-        let margin: CGFloat = 8
+        let margin: CGFloat = 4
         let width = bounds.width - margin*2
         let rows = max(page.lines.count,1)
         let height = bounds.height / CGFloat(rows)
@@ -102,10 +103,10 @@ enum MushafPageGeometry {
         let lineMetrics=measuredLines
         let metrics=(top:lineMetrics.values.map {$0.top}.max() ?? vectors.ascent,bottom:lineMetrics.values.map {$0.bottom}.min() ?? vectors.descent)
         let tallestLine=lineMetrics.values.map {$0.top-$0.bottom}.max() ?? (metrics.top-metrics.bottom)
-        let maxAdvance=page.lines.map { line -> CGFloat in let m=measuredWidths[line.number] ?? (0,0,0);return m.total+m.left+m.right+CGFloat(max(0,line.words.count-1))*vectors.unitsPerEm*0.025 }.max() ?? 1
+        let maxAdvance=page.lines.map { line -> CGFloat in let m=measuredWidths[line.number] ?? (0,0,0);return m.total+m.left+m.right+CGFloat(max(0,line.words.count-1))*vectors.unitsPerEm*0.006 }.max() ?? 1
         // QPC advances already include natural side bearings. Reserve only a
         // small font-relative gap, not 3 screen points for every possible gap.
-        let scale = min(width/max(maxAdvance,1),height/max(tallestLine,1)*0.94)
+        let scale = min(width/max(maxAdvance,1),height/max(tallestLine,1)*0.98)
         for line in page.lines {
             let y = CGFloat(line.number-1)*height
             if line.kind == "surah_name" {
@@ -197,6 +198,11 @@ enum MushafPageGeometry {
                     UIColor.systemBlue.withAlphaComponent(0.20).setFill()
                     UIBezierPath(roundedRect:hitRect.insetBy(dx:0,dy:3),cornerRadius:5).fill()
                 }
+                if errorWordIDs.contains(word.id) {
+                    UIColor.systemRed.withAlphaComponent(0.16).setFill()
+                    let outline=UIBezierPath(roundedRect:hitRect.insetBy(dx:0,dy:3),cornerRadius:5)
+                    outline.fill();UIColor.systemRed.withAlphaComponent(0.65).setStroke();outline.lineWidth=1.2;outline.stroke()
+                }
             }
             if maskedIDs.contains(word.id),!word.isMarker {
                 UIColor.secondaryLabel.withAlphaComponent(0.22).setFill()
@@ -279,6 +285,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let selectedID: String?
     var trackingID:String?=nil
     var maskedIDs:Set<String>=[]
+    var errorWordIDs:Set<String>=[]
     let annotations: [String:WordHighlight]
     let monochrome: Bool
     var dark:Bool=false
@@ -302,15 +309,26 @@ struct ZoomableMushaf: UIViewRepresentable {
     }
     func updateUIView(_ scroll:UIScrollView,context:Context) {
         guard let canvas=context.coordinator.canvas else { return }
-        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
+        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
+        let animate=canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
+        let apply = {
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
         canvas.headings=headings
-        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
-        if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout() }
+        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
+        if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }
+        }
+        let coordinator=context.coordinator
+        coordinator.transitionID += 1
+        let token=coordinator.transitionID
+        if animate {
+            canvas.isUserInteractionEnabled=false
+            UIView.transition(with:canvas,duration:0.28,options:[.transitionCrossDissolve,.allowAnimatedContent,.beginFromCurrentState],animations:apply) { _ in if coordinator.transitionID==token {canvas.isUserInteractionEnabled=true} }
+        } else { apply();canvas.isUserInteractionEnabled=true }
     }
     @MainActor final class Coordinator:NSObject,UIScrollViewDelegate {
         weak var canvas:MushafCanvas?
+        var transitionID=0
         func viewForZooming(in scrollView:UIScrollView) -> UIView? { canvas }
         func scrollViewDidZoom(_ scrollView:UIScrollView) {
             guard let canvas else { return }

@@ -44,7 +44,7 @@ import SwiftData
                 }
                 #endif
             }
-            .sheet(isPresented:$setup) { ProgrammeSetup(store:store) }
+            .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
             .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
         }
     }
@@ -318,12 +318,12 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
+                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:[:],monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)
                     HStack { Text("Masquage \(Int(mask)) %");Slider(value:$mask,in:0...100,step:25) }.padding(.horizontal)
-                    VoiceControls(voice:voice,passage:voicePassage,allowedWordIDs:Set(draft.passage.words.map(\.id)))
+                    VoiceDock(voice:voice,passage:voicePassage,allowedWordIDs:Set(draft.passage.words.map(\.id)))
                     if Set(draft.passage.words.map(\.chapter)).count>1 {
                         Picker("Passage vocal guidé",selection:Binding(get:{voiceChapter ?? draft.passage.words.first?.chapter ?? 1},set:{ value in voiceChapter=value;Task { await voice.stop() } })) { ForEach(Array(Set(draft.passage.words.map(\.chapter))).sorted(),id:\.self) { Text(ChapterNames.name($0)).tag($0) } }.padding(.horizontal)
                         Text("Le moteur traite une sourate à la fois. Changez de passage vocal à la transition ; le masquage et le bilan restent communs.").font(.caption).padding(.horizontal)
@@ -364,7 +364,7 @@ import SwiftData
         let chapter=voiceChapter ?? draft.passage.words.first?.chapter
         let segment=draft.passage.words.filter {$0.chapter==chapter}
         guard let first=segment.first,let last=segment.last else { return nil }
-        return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:last.verse)
+        return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:last.verse,firstWord:VerifiedVoiceWords.words[first.id] != nil ? first.position : first.position>1 ? Int.max : 1,lastWord:VerifiedVoiceWords.words[last.id] != nil ? last.position : nil)
     }
     private func reveal(_ word:QuranWord) {
         guard hidden.contains(word.id),draft.passage.words.contains(where:{$0.id==word.id}) else { return }

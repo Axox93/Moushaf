@@ -6,6 +6,7 @@ import SwiftUI
     @State private var question:LearningExercise?
     @State private var cue=""
     @State private var session=false
+    @State private var presentedDraft:LearningDraft?
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:22) {
@@ -18,7 +19,7 @@ import SwiftUI
                     Button("Réciter ma réponse",systemImage:"mic") {
                         store.begin(.sabqi,passage:question.passage)
                         if var draft=store.archive.draft { draft.stage=2;draft.mask=question.mask;store.update(draft) }
-                        session=true
+                        presentedDraft=store.archive.draft;session=presentedDraft != nil
                     }.buttonStyle(.borderedProminent)
                     Button("Autre passage") { choose() }
                 } else {
@@ -28,7 +29,7 @@ import SwiftUI
         }.background(Palette.ivory).navigationTitle("Mes exercices")
         .task { await store.prepare();choose() }
         .onChange(of:kind) { _,_ in choose() }
-        .fullScreenCover(isPresented:$session) { if let draft=store.archive.draft { LearningSessionView(draft:draft) } }
+        .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
     }
     private var instruction:String {
         switch kind { case .next:"Quel verset vient ensuite ?";case .previous:"Quel verset précède celui-ci ?";case .complete:"Complétez les mots masqués";case .random:"Récitez ce passage de mémoire";case .chain:"Enchaînez ces deux versets" }

@@ -1,6 +1,16 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testCompletingLearningSessionKeepsResultVisibleUntilDismissed() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-programme","--uitest-learning-bilan"];app.launch()
+        let complete=app.buttons.containing(NSPredicate(format:"label CONTAINS %@","Terminer la séance")).firstMatch
+        XCTAssertTrue(complete.waitForExistence(timeout:20));complete.tap()
+        XCTAssertTrue(app.staticTexts["Séance terminée"].waitForExistence(timeout:10))
+        let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Bilan-seance";attachment.lifetime = .keepAlways;add(attachment)
+        let back=app.buttons["Retour au programme"]
+        XCTAssertTrue(back.exists);back.tap()
+        XCTAssertTrue(app.navigationBars["Programme"].waitForExistence(timeout:5))
+    }
     func testLongPressOpensVerseTafsirAndReturnsToSameZoom() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
         let word=app.buttons["quran-word-2:3:1"]

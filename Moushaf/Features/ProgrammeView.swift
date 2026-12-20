@@ -7,6 +7,7 @@ import SwiftData
     @State private var section=0
     @State private var setup=false
     @State private var session=false
+    @State private var presentedDraft:LearningDraft?
     @State private var date=Date()
     @State private var progressScope=0
     @State private var errorQuery=""
@@ -29,9 +30,22 @@ import SwiftData
                 }.padding(18)
             }.background(Palette.ivory).navigationTitle("Programme")
             .toolbar { Button { setup=true } label:{ Image(systemName:"slider.horizontal.3") }.accessibilityLabel("Configurer mon programme") }
-            .task { await store.prepare() }
+            .task {
+                await store.prepare()
+                #if DEBUG
+                if CommandLine.arguments.contains("--uitest-learning-bilan") {
+                    if store.archive.configuration==nil { store.configure(.init()) }
+                    let words=store.words.filter {$0.chapter==1 && $0.verse==1}
+                    if !words.isEmpty {
+                        store.begin(.sabqi,passage:.init(words:words))
+                        if var draft=store.archive.draft { draft.stage=3;store.update(draft) }
+                        presentSession()
+                    }
+                }
+                #endif
+            }
             .sheet(isPresented:$setup) { ProgrammeSetup(store:store) }
-            .fullScreenCover(isPresented:$session) { if let draft=store.archive.draft { LearningSessionView(draft:draft) } }
+            .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
         }
     }
     private var today:some View {
@@ -45,10 +59,10 @@ import SwiftData
                         Text(passage.label)
                         Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.todaySettings.reviewMinutes) min").font(.caption).foregroundStyle(.secondary)
                         HStack {
-                            Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);session=true }.buttonStyle(.borderedProminent)
+                            Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);presentSession() }.buttonStyle(.borderedProminent)
                             Button("Reporter") { store.postpone(block) }
                             if passage.lineCount>1 { Button("Réduire") {
-                                if let short=LearningSchedule.passage(from:passage.words,after:[],lines:max(1,passage.lineCount/2)) { store.begin(block,passage:short);session=true }
+                                if let short=LearningSchedule.passage(from:passage.words,after:[],lines:max(1,passage.lineCount/2)) { store.begin(block,passage:short);presentSession() }
                             } }
                         }
                     } else { Text("Aucun passage prévu pour ce bloc aujourd’hui.").foregroundStyle(.secondary) }
@@ -59,6 +73,7 @@ import SwiftData
         }
     }
     private func description(_ block:LearningBlock)->String { switch block { case .sabaq:"Nouveau passage";case .sabqi:"Révision récente";case .manzil:"Anciens acquis" } }
+    private func presentSession() { presentedDraft=store.archive.draft;session=presentedDraft != nil }
     private var calendar:some View {
         VStack(alignment:.leading,spacing:16) {
             DatePicker("Journée",selection:$date,displayedComponents:.date).datePickerStyle(.graphical)
@@ -160,7 +175,7 @@ import SwiftData
         let reference=id.split(separator:":").prefix(2).joined(separator:":")
         let words=store.words.filter { "\($0.chapter):\($0.verse)"==reference }
         guard !words.isEmpty else { return }
-        store.begin(.sabqi,passage:.init(words:words));session=true
+        store.begin(.sabqi,passage:.init(words:words));presentSession()
     }
 }
 

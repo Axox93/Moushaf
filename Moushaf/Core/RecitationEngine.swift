@@ -52,6 +52,9 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
     private var sdk:Tilawa?
+    private static var warmSDK:(sdk:Tilawa,detailed:Bool,verifier:Bool)?
+    private var preparationTask:Task<Void,Error>?
+    private var preparationTaskID=UUID()
     private var session:TilawaSession?
     private var microphone:LiveMicrophoneCapture?
     private var eventTask:Task<Void,Never>?
@@ -65,9 +68,22 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var detailedModel:Bool?
     private(set) var verifierAssetAvailable=false
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
+        if let pending=preparationTask {try await pending.value;return}
+        let id=UUID();preparationTaskID=id
+        let pending=Task {try await self.loadSDK(progress:progress)}
+        preparationTask=pending
+        defer {if preparationTaskID==id {preparationTask=nil}}
+        try await pending.value
+    }
+    private func loadSDK(progress:@escaping @Sendable (Double)->Void)async throws {
         let detailed=UserDefaults.standard.object(forKey:"voiceDetailed.v1") as? Bool ?? true
         if sdk != nil,detailedModel != detailed {await sdk?.dispose();sdk=nil}
         guard sdk==nil else { return }
+        if let warm=Self.warmSDK {
+            Self.warmSDK=nil
+            if warm.detailed==detailed {sdk=warm.sdk;detailedModel=detailed;verifierAssetAvailable=warm.verifier;progress(1);return}
+            await warm.sdk.dispose()
+        }
         let token=preparation
         var options=TilawaOptions(tier:detailed ? .full : .lite,telemetry:false,onProgress:{ progress($0.fraction) })
         options.models="v3";options.recordEvidence=false
@@ -173,7 +189,14 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         preparation=UUID()
         _=await finish()
     }
-    func dispose() async { await stop();await sdk?.dispose();sdk=nil }
+    func dispose() async {
+        await stop();preparationTask?.cancel()
+        guard let loaded=sdk else {return}
+        sdk=nil
+        if let old=Self.warmSDK {await old.sdk.dispose()}
+        Self.warmSDK=(loaded,detailedModel ?? true,verifierAssetAvailable)
+    }
+    static func releaseWarmCache()async {let old=warmSDK;warmSDK=nil;await old?.sdk.dispose()}
 }
 
 @MainActor @Observable final class RecitationController {
@@ -187,6 +210,8 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     var denied=false
     var pronunciationRequested=false
     var verifierAvailable=false
+    var warming=false
+    private var warmTask:Task<Void,Never>?
     private var generation=UUID()
     private let engine:any RecitationEngine
     private let requestPermission:@MainActor ()async->Bool
@@ -201,7 +226,12 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var unverifiedWords:Set<String>=[]
     private let owner=UUID()
     private let notifications=VoiceNotificationBag()
-    init(engine:(any RecitationEngine)? = nil,requestPermission:@escaping @MainActor ()async->Bool = {await AVAudioApplication.requestRecordPermission()}) {
+    init(engine:(any RecitationEngine)? = nil,requestPermission:@escaping @MainActor ()async->Bool = {
+        #if DEBUG
+        if CommandLine.arguments.contains("--uitest-deny-microphone") {return false}
+        #endif
+        return await AVAudioApplication.requestRecordPermission()
+    }) {
         self.engine=engine ?? OfficialRecitationEngine()
         self.requestPermission=requestPermission
         notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
@@ -215,6 +245,18 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         })
     }
     var active:Bool { [.preparing,.searching,.listening,.uncertain].contains(state) }
+    func prepareAhead()async {
+        guard !active,warmTask==nil,!UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else {return}
+        warming=true
+        let pending=Task { [weak self] in
+            guard let self else {return}
+            do {try await engine.prepare { [weak self] value in Task {@MainActor in self?.progress=value}};verifierAvailable=engine.verifierAssetAvailable}
+            catch {if !(error is CancellationError) {self.error=error.localizedDescription}}
+        }
+        warmTask=pending
+        await pending.value
+        warmTask=nil;warming=false
+    }
     func start(passage:RecitationPassage?=nil,resuming:Bool=false) async {
         guard !active else { return }
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
@@ -306,7 +348,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         practiceID=nil;stableWords=[];takeFaults=[:]
         AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
     }
-    func dispose() async { await stop();await engine.dispose() }
+    func dispose() async {warmTask?.cancel();await stop();await engine.dispose()}
     func ignore(_ id:String) {if let alert=takeFaults.removeValue(forKey:id) {unverifiedWords.insert(alert.location.wordID)};handledAlerts.insert(id);alerts.removeAll { $0.id==id } }
 }
 

@@ -43,6 +43,8 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
         }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
         .fullScreenCover(item:$previewTafsir) { target in UnifiedTafsirReader(reference:target.reference,initialAuthor:target.author) }
         .task {
             if CommandLine.arguments.contains("--uitest-reader") { open(520) }

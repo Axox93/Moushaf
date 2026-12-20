@@ -19,6 +19,7 @@ import Charts
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:20) {
+                    if let error=store.error {Text(error).foregroundStyle(.red)}
                     VStack(alignment:.leading,spacing:8) {Text("Ma progression").font(.system(size:30,weight:.bold,design:.serif));Text("Suis ton évolution pas à pas.").foregroundStyle(.secondary)}.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(Palette.ivory,in:RoundedRectangle(cornerRadius:22))
                     overview
                     Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")

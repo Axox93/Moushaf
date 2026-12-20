@@ -45,12 +45,12 @@ final class ReaderJourneyTests:XCTestCase {
         next.tap()
         XCTAssertTrue(configure.waitForExistence(timeout:5))
         XCTAssertTrue(app.staticTexts["1 / 6 236 versets acquis"].waitForExistence(timeout:5),"The declared verse must survive the selection sheet and final save")
-        app.terminate();app.launchArguments=["--uitest-page-2"];app.launch()
+        app.terminate();app.launchArguments=["--uitest-page-2","--uitest-deny-microphone"];app.launch()
         let mic=app.buttons["reader-microphone"]
         XCTAssertTrue(mic.waitForExistence(timeout:10));app.buttons["reader-toggle-controls"].tap();XCTAssertTrue(app.buttons["Menu de lecture"].exists)
         mic.tap()
-        XCTAssertTrue(app.buttons["Commencer sur cet iPhone"].waitForExistence(timeout:5))
-        app.buttons["Annuler"].tap()
+        XCTAssertFalse(app.buttons["Commencer sur cet iPhone"].exists)
+        XCTAssertTrue(app.buttons["Menu de lecture"].exists)
         app.buttons["reader-toggle-controls"].tap()
         XCTAssertTrue(app.buttons["Menu de lecture"].exists)
     }

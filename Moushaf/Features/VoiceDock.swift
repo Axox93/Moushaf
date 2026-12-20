@@ -11,7 +11,6 @@ import SwiftUI
     var onToggleReadingControls:(()->Void)?=nil
     var controlsVisible=true
     var onTranslation:(()->Void)?=nil
-    @State private var consent=false
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
@@ -28,7 +27,7 @@ import SwiftUI
                 if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(.gray.opacity(0.04),in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
                 if voice.active {
                     VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
-                } else {Text(voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
+                } else {Text(voice.warming ? "Préparation en arrière-plan" : voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
                 Spacer()
                 if let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {
@@ -36,16 +35,13 @@ import SwiftUI
                 }
                 Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")
                 Button {
-                    if voice.active {Task {await voice.pause()}} else {consent=true}
+                    if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
                     Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.burgundy,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
                 }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.frame(minHeight:54)
         }.padding(.horizontal,16).padding(.vertical,4)
-        .confirmationDialog("Activer le suivi de récitation",isPresented:$consent,titleVisibility:.visible) {
-            if !manual {Button("Commencer sur cet iPhone") {Task {await voice.startOrResume(passage:selectedPassage)}}}
-            Button("Annuler",role:.cancel) {}
-        } message:{Text(manual ? "Ce profil utilise le mode manuel." : selectedPassage.map {"Commence au verset \($0.chapter):\($0.firstVerse). Le suivi vérifie l’ordre du passage et signale les erreurs possibles. Micro local, sans enregistrement ; Hafs uniquement."} ?? "Suivi libre : le moteur recherche ton passage. Pour contrôler un saut, active la vérification du passage affiché.")}
+
         .sheet(isPresented:$details) {
             NavigationStack {
                 ScrollView {VStack {
@@ -58,6 +54,7 @@ import SwiftUI
                     .navigationTitle("Suivi de récitation").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {details=false}}
             }.presentationDetents([.medium,.large])
         }
+        .task {await voice.prepareAhead()}
         .onChange(of:guided) {_,_ in if allowFreeTracking {Task {await voice.pause()}}}
         .onChange(of:detailed) {_,_ in Task {await voice.pause()}}
         .onChange(of:pronunciation) {_,_ in Task {await voice.pause()}}

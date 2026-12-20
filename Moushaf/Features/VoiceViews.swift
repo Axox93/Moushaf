@@ -43,7 +43,6 @@ import SwiftUI
     var allowedWordIDs:Set<String>?=nil
     var confirm:((RecitationAlert)->Void)?=nil
     @AppStorage("voiceManualProfile.v1") private var manual=false
-    @State private var consent=false
     @State private var playbackError:String?
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
@@ -56,13 +55,13 @@ import SwiftUI
                     Button { Task { await voice.pause() } } label:{ Image(systemName:"pause.fill").frame(width:44,height:44) }.accessibilityLabel("Mettre le micro en pause")
                     Button { Task { await voice.stop() } } label:{ Image(systemName:"stop.fill").frame(width:44,height:44) }.accessibilityLabel("Arrêter le micro")
                 } else {
-                    Button { consent=true } label:{ Label(voice.state == .paused ? "Reprendre" : "Micro",systemImage:"mic.fill").padding(10).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white) }
+                    Button {Task {await voice.startOrResume(passage:passage)}} label:{ Label(voice.state == .paused ? "Reprendre" : "Micro",systemImage:"mic.fill").padding(10).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white) }
                 }
             }
             if voice.state == .preparing { ProgressView(value:voice.progress) }
             if voice.active {
                 ProgressView(value:voice.level).accessibilityLabel("Volume réel du microphone")
-                Text("Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary)
+                Text(voice.state == .preparing ? "Préparation du moteur · micro pas encore actif" : "Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary)
                 if voice.pronunciationRequested {
                     Text(voice.verifierAvailable ? "Prononciation demandée · ressource V5 vérifiée, exécution non observable" : "Suivi disponible · ressource V5 indisponible").font(.caption).foregroundStyle(.secondary)
                     if !voice.verifierAvailable { Button("Réessayer le modèle complémentaire") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.pause();await voice.resume() } } }
@@ -92,10 +91,7 @@ import SwiftUI
                 }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.1),in:RoundedRectangle(cornerRadius:12))
             }
         }.padding(.horizontal,16).padding(.vertical,4)
-        .confirmationDialog("Activer le suivi vocal",isPresented:$consent,titleVisibility:.visible) {
-            if !manual { Button("Commencer sur cet iPhone") { Task { await voice.startOrResume(passage:passage) } } }
-            Button("Continuer sans micro",role:.cancel) {}
-        } message:{ Text(manual ? "Ce profil utilise le mode manuel, car les voix d’enfants et le débit très rapide ne sont pas validés." : "Hafs. Le premier démarrage télécharge les modèles. Votre voix reste sur cet iPhone. Les retours de prononciation restent à vérifier.") }
+
     }
     private func replay(_ alert:RecitationAlert) {
         let audio=AudioPlayer.shared

@@ -88,6 +88,7 @@ struct ProgressStatistics {
         do {try restoreSnapshot(JSONEncoder().encode(next))} catch {self.error=error.localizedDescription}
     }
     func toggleProgressGoal(_ id:String) {
+        guard error==nil else {return}
         var next=archive,ids=Set(archive.progressGoalIDs ?? ["juz-30"])
         if ids.contains(id) {ids.remove(id)} else {ids.insert(id)}
         next.progressGoalIDs=ids.sorted()

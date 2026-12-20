@@ -196,8 +196,9 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         await stop();preparationTask?.cancel()
         guard let loaded=sdk else {return}
         sdk=nil
-        if let old=Self.warmSDK {await old.sdk.dispose()}
+        let old=Self.warmSDK
         Self.warmSDK=(loaded,detailedModel ?? true,verifierAssetAvailable)
+        await old?.sdk.dispose()
     }
     static func releaseWarmCache()async {let old=warmSDK;warmSDK=nil;await old?.sdk.dispose()}
 }

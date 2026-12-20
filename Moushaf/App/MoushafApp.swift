@@ -35,10 +35,10 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
     @State private var previewVerse:String?
     var body:some View {
         TabView(selection:$tab) {
-            HomeView(open:open).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
+            HomeView(open:open,openPosition:openPosition).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             ProgrammeView(open:open).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
-            BookmarksView(open:open).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
+            BookmarksView(open:open,openPosition:openPosition).tabItem { Label("Signets",systemImage:"bookmark") }.tag(3)
             SettingsView().tabItem { Label("Réglages",systemImage:"gearshape") }.tag(4)
         }
         .fullScreenCover(item:$destination) { destination in

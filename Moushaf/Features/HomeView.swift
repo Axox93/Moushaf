@@ -36,6 +36,7 @@ import SwiftData
 
 @MainActor struct HomeView:View {
     let open:(Int)->Void
+    var openPosition:((Int,String?)->Void)?=nil
     @AppStorage("lastPage") private var lastPage=520
     @AppStorage("hasRead") private var hasRead=false
     @AppStorage("dailyGoal") private var goal=10
@@ -69,8 +70,8 @@ import SwiftData
                     }
                     HStack {
                         NavigationLink { TafsirLibrary() } label: { tile("Tafsirs","books.vertical",.pink) }
-                        NavigationLink { NotesView(reviewOnly:true,open:open) } label: { tile("À revoir","arrow.triangle.2.circlepath",.orange) }
-                        NavigationLink { NotesView(reviewOnly:false,open:open) } label: { tile("Mes notes","pencil",.green) }
+                        NavigationLink { NotesView(reviewOnly:true,open:open,openPosition:openPosition) } label: { tile("À revoir","arrow.triangle.2.circlepath",.orange) }
+                        NavigationLink { NotesView(reviewOnly:false,open:open,openPosition:openPosition) } label: { tile("Mes notes","pencil",.green) }
                     }
                     NavigationLink { ProgrammeView(open:open) } label:{
                         VStack(alignment:.leading,spacing:9) {

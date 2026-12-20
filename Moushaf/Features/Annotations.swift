@@ -74,6 +74,7 @@ import SwiftData
 @MainActor struct NotesView:View {
     let reviewOnly:Bool
     let open:(Int)->Void
+    var openPosition:((Int,String?)->Void)?=nil
     @Environment(\.modelContext) private var context
     @Query(sort:\Annotation.modified,order:.reverse) private var notes:[Annotation]
     @State private var search=""
@@ -86,7 +87,7 @@ import SwiftData
             if filtered.isEmpty { ContentUnavailableView(reviewOnly ? "Aucun passage à revoir" : "Aucune note",systemImage:"pencil",description:Text("Un appui long sur un mot ouvre les annotations.")) }
             ForEach(filtered) { item in
                 VStack(alignment:.leading,spacing:8) {
-                    Button("\(item.startID) → \(item.endID) · page \(item.page)") { open(item.page) }.font(.headline)
+                    Button("\(item.startID) → \(item.endID) · page \(item.page)") { if let openPosition { openPosition(item.page,item.startID) } else { open(item.page) } }.font(.headline)
                     Text(item.note.isEmpty ? Palette.categoryNames[item.category] : item.note)
                     Toggle("Corrigé",isOn:Binding(get:{item.corrected},set:{item.corrected=$0;item.modified=Date();save()}))
                     if item.highlighted { Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { highlightUndo = .init(values:[.init(id:item.id,highlighted:item.highlighted,excluded:item.excludedWordIDs,modified:item.modified)]);item.highlighted=false;item.modified=Date();save() } }
@@ -101,6 +102,7 @@ import SwiftData
 
 @MainActor struct BookmarksView:View {
     let open:(Int)->Void
+    var openPosition:((Int,String?)->Void)?=nil
     @Environment(\.modelContext) private var context
     @Query(sort:\Bookmark.created,order:.reverse) private var marks:[Bookmark]
     @Query private var collections:[BookmarkCollection]
@@ -119,10 +121,10 @@ import SwiftData
             Section("Mes signets") {
                 if filtered.isEmpty { Text("Aucun signet. Utilisez le marque-page ou le menu d’un verset dans le lecteur.").foregroundStyle(.secondary) }
                 ForEach(filtered) { mark in
-                    HStack { Button { open(mark.page) } label:{ Label(mark.wordID ?? "Page \(mark.page)",systemImage:mark.wordID==nil ? "bookmark.fill" : "bookmark").font(.headline) };Spacer();Menu { Button("Sans collection") { mark.collectionID=nil;save() };ForEach(collections) { collection in Button(collection.name) { mark.collectionID=collection.id;save() } } } label:{ Image(systemName:"folder") } }
+                    HStack { Button { if let openPosition { openPosition(mark.page,mark.wordID) } else { open(mark.page) } } label:{ Label(mark.wordID ?? "Page \(mark.page)",systemImage:mark.wordID==nil ? "bookmark.fill" : "bookmark").font(.headline) };Spacer();Menu { Button("Sans collection") { mark.collectionID=nil;save() };ForEach(collections) { collection in Button(collection.name) { mark.collectionID=collection.id;save() } } } label:{ Image(systemName:"folder") } }
                 }.onDelete { indexes in let values=filtered;for index in indexes { context.delete(values[index]) };save() }
             }
-            NavigationLink("Notes et surlignages") { NotesView(reviewOnly:false,open:open) }
+            NavigationLink("Notes et surlignages") { NotesView(reviewOnly:false,open:open,openPosition:openPosition) }
         }.navigationTitle("Mes signets").searchable(text:$search)
             .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 {error=nil}})) { Button("Fermer") {} } message:{Text(error ?? "")}
         }

@@ -138,12 +138,12 @@ final class ReaderJourneyTests:XCTestCase {
         let note=app.textViews["Ma note"]
         let expectedNote="Note conservée après suppression"
         XCTAssertTrue(note.waitForExistence(timeout:5));note.tap();note.typeText(expectedNote)
-        XCTAssertEqual(note.value as? String,expectedNote,"Verify the text actually entered before saving")
+        assertNoteText(note,expectedNote,stage:"Before saving")
         app.buttons["Enregistrer"].tap()
         XCTAssertTrue(word.waitForExistence(timeout:5));XCTAssertEqual(word.value as? String,"Surlignage personnel")
         word.press(forDuration:0.6)
         XCTAssertTrue(note.waitForExistence(timeout:5))
-        XCTAssertEqual(note.value as? String,expectedNote,"The first saved note must reopen intact before erasing the highlight")
+        assertNoteText(note,expectedNote,stage:"After the first save, before erasing")
         let erase=app.buttons["Retirer le surlignage"]
         for _ in 0..<4 {if erase.isHittable {break};app.swipeUp()}
         XCTAssertTrue(erase.isHittable);erase.tap();app.buttons["Enregistrer"].tap()
@@ -152,9 +152,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(word.waitForExistence(timeout:15));XCTAssertEqual(word.value as? String,"Sans surlignage personnel")
         word.press(forDuration:0.6)
         XCTAssertTrue(note.waitForExistence(timeout:5))
-        let restoredNote=note.value as? String
-        if restoredNote != expectedNote {let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Note-after-relaunch";attachment.lifetime = .keepAlways;add(attachment)}
-        XCTAssertEqual(restoredNote,expectedNote,"The complete saved note must survive highlight removal and relaunch")
+        assertNoteText(note,expectedNote,stage:"After highlight removal and relaunch")
         app.buttons["Annuler"].firstMatch.tap()
     }
     func testTranslationIconOpensBottomPanelAndCrossesPageBoundary() {
@@ -173,5 +171,13 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts["49:12"].waitForExistence(timeout:8))
         app.buttons["Fermer la traduction"].tap()
         XCTAssertTrue(app.buttons["reader-microphone"].waitForExistence(timeout:5))
+    }
+    private func assertNoteText(_ note:XCUIElement,_ expected:String,stage:String,file:StaticString=#filePath,line:UInt=#line) {
+        // SwiftUI can expose the editor before its restored binding reaches AX.
+        // Wait for the complete value, not just for the control to exist.
+        let value=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@",expected),object:note)
+        let result=XCTWaiter.wait(for:[value],timeout:5)
+        if result != .completed {let attachment=XCTAttachment(screenshot:XCUIApplication().screenshot());attachment.name="Note-\(stage)";attachment.lifetime = .keepAlways;add(attachment)}
+        XCTAssertEqual(result,.completed,"\(stage): expected \(expected), actual \(String(describing:note.value))",file:file,line:line)
     }
 }

@@ -1,0 +1,52 @@
+import XCTest
+@testable import Moushaf
+
+@MainActor final class ProgressPlanningTests:XCTestCase {
+    func testKnownAmmaAndStaleDraftAreSkippedInReversePlanning()async throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("planning-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let store=LearningProgramStore(url:url);await store.prepare()
+        var config=LearningConfiguration();config.reverseChapters=true;config.quantityMode="Versets";config.quantity=3;store.configure(config)
+        let old=LearningPassage(words:store.words.filter {$0.chapter==114})
+        store.begin(.sabaq,passage:old)
+        store.declareAcquired(wordIDs:Set(store.words.filter {$0.chapter>=78}.map(\.id)))
+        let next=try XCTUnwrap(store.today(.sabaq))
+        XCTAssertEqual(next.words.first?.chapter,77)
+        XCTAssertTrue(next.words.allSatisfy {$0.chapter<78})
+        let before=try store.exportData()
+        let forecast=store.forecast(days:7)
+        XCTAssertFalse(forecast.isEmpty)
+        XCTAssertTrue(forecast.filter {$0.block == .sabaq}.allSatisfy {$0.passage.words.allSatisfy {$0.chapter<78}})
+        XCTAssertEqual(try store.exportData(),before,"Preview must not acquire future lessons or reschedule real reviews")
+        let start=Date();_ = store.uniqueLineCount
+        XCTAssertLessThan(Date().timeIntervalSince(start),5,"The progress counter must build the known-word set once, not once per Quran word")
+        XCTAssertEqual(LearningBlock.sabaq.rawValue,"Sabaq")
+        XCTAssertEqual(LearningBlock.sabaq.title,"Nouvel apprentissage")
+    }
+    func testStatisticsDeduplicatePartialVersesAndExcludeDeclaredKnowledgeFromPeriod()throws {
+        var cal=Calendar(identifier:.gregorian);cal.timeZone=TimeZone(secondsFromGMT:0)!
+        let now=Date(timeIntervalSince1970:1_800_000_000)
+        let a=LearningWord(id:"1:1:1",page:1,line:1,chapter:1,verse:1,position:1)
+        let b=LearningWord(id:"1:1:2",page:1,line:1,chapter:1,verse:1,position:2)
+        var archive=LearningArchive()
+        func result(_ words:[LearningWord],_ block:LearningBlock,_ declared:Bool=false)->LearningResult {
+            .init(id:UUID(),profileID:archive.profileID,passage:.init(words:words),block:block,grade:.correct,completed:now,due:now,interval:3,activeSeconds:declared ? 0 : 20,hints:[],note:"",declared:declared)
+        }
+        archive.results=[result([a],.sabaq,true),result([b],.sabaq),result([a,b],.sabqi),result([a,b],.sabaq)]
+        let stats=ProgressStatistics(words:[a,b],archive:archive,readingDates:[now,now],readPages:[1],now:now,calendar:cal)
+        XCTAssertEqual(stats.verses.count,1);XCTAssertEqual(stats.pages,1)
+        XCTAssertEqual(stats.learned(in:.day),1);XCTAssertEqual(stats.reviews(in:.day),1)
+        XCTAssertEqual(stats.activeDates.count,1)
+        XCTAssertEqual(stats.buckets(.day).reduce(0) {$0+$1.learned},1)
+    }
+    func testQuizResultsSurviveIdempotentRestoreWithoutAddingAcquisitions()throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("quiz-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let store=LearningProgramStore(url:url),id=UUID()
+        store.saveQuiz(correct:3,total:5,challenge:true,id:id);store.saveQuiz(correct:3,total:5,challenge:true,id:id)
+        XCTAssertEqual(store.archive.quizResults?.count,1);XCTAssertTrue(store.learned.isEmpty)
+        XCTAssertEqual(LearningProgramStore(url:url).archive.quizResults?.first?.correct,3)
+        let data=try store.exportData();try store.restoreData(data)
+        XCTAssertEqual(store.archive.quizResults?.count,1)
+    }
+}

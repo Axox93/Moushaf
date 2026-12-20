@@ -45,7 +45,7 @@ import SwiftData
     init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage) }
     var body:some View {
         VStack(spacing:0) {
-            if menus {
+            Group {
                 HStack {
                     Menu {
                         Button("Parcourir") {browsing=true}

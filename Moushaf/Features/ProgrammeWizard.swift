@@ -16,6 +16,7 @@ import SwiftUI
     @State private var cycleUnit="Semaines"
     @State private var cycle=1
     @State private var message:String?
+    @State private var loaded=false
     private let accent=Color(red:0.68,green:0.12,blue:0.32)
     var body:some View {
         NavigationStack {
@@ -50,6 +51,13 @@ import SwiftUI
         VStack(alignment:.leading,spacing:18) {
             HStack { Text("Que connais-tu déjà ?").font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy);Spacer();Text("\(known.count) / 6 236").font(.caption.bold()).foregroundStyle(accent) }
             Text("Coche une sourate entière ou touche son nom pour choisir les versets. Tes acquis et tes anciens bilans sont conservés.").foregroundStyle(.secondary)
+            Menu("Acquis par juz",systemImage:"checkmark.circle") {
+                ForEach(1...30,id:\.self) {juz in Button(juz==30 ? "Juz ’Amma" : juz==29 ? "Juz Tabarak" : "Juz \(juz)") {
+                    guard let nav=try? QuranNavigation.bundled() else {return}
+                    let keys=Set(store.words.filter {nav.divisions(chapter:$0.chapter,verse:$0.verse).juz==juz}.map {"\($0.chapter):\($0.verse)"})
+                    if keys.isSubset(of:known) {known.subtract(keys);known.formUnion(lockedKnown)} else {known.formUnion(keys)}
+                }}
+            }
             HStack { Image(systemName:"magnifyingglass");TextField("Rechercher une sourate",text:$search) }.padding(14).background(.gray.opacity(0.08),in:RoundedRectangle(cornerRadius:15))
             LazyVStack(spacing:0) {
                 ForEach(chapters.filter { search.isEmpty || ($0.name+" "+$0.frenchName+" "+$0.arabicName).localizedStandardContains(search) }) { chapter in
@@ -170,6 +178,7 @@ import SwiftUI
         if let error=store.error {message=error;return};dismiss()
     }
     private func load() async {
+        guard !loaded else {return};loaded=true
         await store.prepare();config=store.archive.configuration ?? .init();chapters=(try? QuranNavigation.bundled().chapters) ?? []
         let acquired=store.learned,grouped=Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"})
         known=Set(grouped.filter {$0.value.allSatisfy {acquired.contains($0.id)}}.map(\.key))

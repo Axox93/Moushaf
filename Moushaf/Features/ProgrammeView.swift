@@ -60,7 +60,7 @@ import SwiftData
     private var overview:some View {
         VStack(alignment:.leading,spacing:22) {
             ProgrammeSummaryCard(store:store)
-            PlanningCard(store:store,openDay:{section=0},openWeek:{section=1})
+            ProgrammeAgendaView(store:store,start:{block,passage in store.begin(block,passage:passage);presentSession()},preview:open,calendar:{section=1})
             VStack(alignment:.leading,spacing:16) {
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
                 Divider()
@@ -78,10 +78,10 @@ import SwiftData
     private var today:some View {
         VStack(alignment:.leading,spacing:16) {
             Text((store.archive.configuration?.level=="Intensif" ? "Intensif · " : "")+store.todayType.rawValue).font(.title2.bold())
-            if store.learned.isEmpty { Text("Commencez par Sabaq. Sabqi et Manzil apparaîtront lorsque vos premiers passages arriveront à échéance.").foregroundStyle(.secondary) }
+            if store.learned.isEmpty { Text("Commence par le nouvel apprentissage. Les révisions apparaîtront lorsque tes premiers passages arriveront à échéance.").foregroundStyle(.secondary) }
             ForEach(LearningBlock.allCases) { block in
                 VStack(alignment:.leading,spacing:10) {
-                    Text(block.rawValue+" · "+description(block)).font(.headline)
+                    Text(block.title+" · "+description(block)).font(.headline)
                     if let passage=store.today(block) {
                         Text(passage.label)
                         if block == .sabaq,let config=store.archive.configuration,config.effectiveQuantityMode=="Pages" {Text("Objectif : \(config.quantityLabel) par séance").font(.subheadline.bold()).foregroundStyle(Palette.burgundy)}
@@ -111,14 +111,14 @@ import SwiftData
                 let settings=config.days?[type.rawValue]
                 let enabled=config.weekdays.contains(store.clock.calendar.component(.weekday,from:date))
                 Text(enabled ? type == .busy ? "Révisions seules · \(settings?.reviewMinutes ?? type.defaultReview) min" : "Charge prévue : \(config.effectiveQuantityMode=="Lignes" ? "\(settings?.lines ?? type.defaultLines) lignes" : config.quantityLabel) · \(settings?.reviewMinutes ?? type.defaultReview) min de révision" : "Journée sans apprentissage prévu").font(.caption)
-                ForEach(LearningBlock.allCases) { block in if store.archive.postponed.contains(store.dayKey(date)+block.rawValue) { Text("\(block.rawValue) · reporté").font(.caption) } }
+                ForEach(LearningBlock.allCases) { block in if store.archive.postponed.contains(store.dayKey(date)+block.rawValue) { Text("\(block.title) · reporté").font(.caption) } }
                 if store.clock.calendar.isDateInToday(date) {
-                    ForEach(([store.archive.draft].compactMap {$0})+(store.archive.suspendedDrafts ?? []),id:\.id) { draft in Text("Séance partielle · \(draft.block.rawValue) · \(draft.passage.label)").font(.caption) }
+                    ForEach(([store.archive.draft].compactMap {$0})+(store.archive.suspendedDrafts ?? []),id:\.id) { draft in Text("Séance partielle · \(draft.block.title) · \(draft.passage.label)").font(.caption) }
                 }
             }
             Picker("Journée type",selection:Binding(get:{store.archive.dayOverrides[store.dayKey(date)] ?? store.archive.configuration?.dayType ?? .morning},set:{store.setDay(date,type:$0)})) { ForEach(LearningDayType.allCases) { Text($0.rawValue).tag($0) } }
             ForEach(store.archive.results.filter { store.clock.calendar.isDate($0.completed,inSameDayAs:date) }) { result in
-                VStack(alignment:.leading) { Text("✓ \(result.block.rawValue) · \(result.grade.rawValue)");Text(result.passage.label).font(.caption) }
+                VStack(alignment:.leading) { Text("✓ \(result.block.title) · \(result.grade.rawValue)");Text(result.passage.label).font(.caption) }
             }
             Text("Échéances").font(.headline)
             ForEach(store.latest.filter { store.clock.calendar.isDate($0.due,inSameDayAs:date) }) { result in Text(result.passage.label).font(.subheadline) }

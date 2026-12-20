@@ -38,7 +38,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             HomeView(open:open,openPosition:openPosition,openTab:{tab=$0},openProgramme:{programmeSection=$0;tab=2}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             ProgrammeView(open:open,initialSection:programmeSection).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
-            NavigationStack {VocabularyView()}.tabItem { Label("Vocabulaire",systemImage:"rectangle.stack") }.tag(3)
+            ProgressScreen().tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
         }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
@@ -51,6 +51,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-dhariyat") { openReference(51,1) }
             if CommandLine.arguments.contains("--uitest-library") { tab=1 }
             if CommandLine.arguments.contains("--uitest-programme") { tab=2 }
+            if CommandLine.arguments.contains("--uitest-progress") {tab=3}
             for page in [2,3,515,516,517,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
             if CommandLine.arguments.contains("--uitest-translation") {openPosition(517,"49:12")}
             if CommandLine.arguments.contains("--uitest-tafsir") { previewTafsir = .init(reference:"1:1",author:42) }

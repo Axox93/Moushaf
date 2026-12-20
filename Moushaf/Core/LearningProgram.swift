@@ -13,7 +13,12 @@ struct LearningPassage:Codable,Hashable,Identifiable,Sendable {
     var label:String { guard let first=words.first,let last=words.last else { return "Passage" };return "\(ChapterNames.name(first.chapter)) · \(first.chapter):\(first.verse) à \(last.chapter):\(last.verse)" }
 }
 enum LearningGrade:String,Codable,CaseIterable { case forgotten="Oublié",difficult="Difficile",correct="Correct",mastered="Maîtrisé" }
-enum LearningBlock:String,Codable,CaseIterable,Identifiable { case sabaq="Sabaq",sabqi="Sabqi",manzil="Manzil";var id:String { rawValue } }
+enum LearningBlock:String,Codable,CaseIterable,Identifiable {
+    case sabaq="Sabaq",sabqi="Sabqi",manzil="Manzil"
+    var id:String {rawValue}
+    var title:String {switch self {case .sabaq:"Nouvel apprentissage";case .sabqi:"Révision récente";case .manzil:"Révision des acquis"}}
+    var explanation:String {switch self {case .sabaq:"Les passages que tu ne connais pas encore.";case .sabqi:"Les passages acquis au cours des sept derniers jours.";case .manzil:"Les passages acquis depuis plus de sept jours."}}
+}
 enum LearningDayType:String,Codable,CaseIterable,Identifiable {
     case morning="Matin",mixed="Mixte",night="Nuit",rest="Repos",busy="Journée chargée"
     var id:String { rawValue }
@@ -144,6 +149,8 @@ struct LearningArchive:Codable {
     var postponed:[String]=[]
     var confirmedVoiceEvents:[String]?=nil
     var recitationPractices:[RecitationPractice]?=nil
+    var quizResults:[ProgressQuizResult]?=nil
+    var progressGoalIDs:[String]?=nil
 }
 struct LearningClock {
     var now:()->Date=Date.init
@@ -211,6 +218,9 @@ enum LearningSchedule {
         var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
         var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
         var practiceIDs=Set((archive.recitationPractices ?? []).map(\.id))
+        var quizIDs=Set((archive.quizResults ?? []).map(\.id))
+        archive.quizResults=(archive.quizResults ?? [])+(incoming.quizResults ?? []).filter {quizIDs.insert($0.id).inserted}
+        if archive.progressGoalIDs==nil {archive.progressGoalIDs=incoming.progressGoalIDs}
         archive.recitationPractices=(archive.recitationPractices ?? [])+(incoming.recitationPractices ?? []).filter {practiceIDs.insert($0.id).inserted}
         for (day,type) in incoming.dayOverrides where archive.dayOverrides[day]==nil { archive.dayOverrides[day]=type }
         persist()
@@ -264,7 +274,7 @@ enum LearningSchedule {
         return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
     }
     var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq }.flatMap { $0.passage.words.map(\.id) }) }
-    var uniqueLineCount:Int { Set(words.filter { learned.contains($0.id) }.map(\.lineKey)).count }
+    var uniqueLineCount:Int { let known=learned;return Set(words.filter { known.contains($0.id) }.map(\.lineKey)).count }
     var activeSeconds:Double { archive.results.filter {$0.profileID==archive.profileID}.reduce(0) {$0+$1.activeSeconds} }
     var todayType:LearningDayType { archive.dayOverrides[dayKey(clock.now())] ?? archive.configuration?.dayType ?? .morning }
     var todaySettings:LearningDaySettings {
@@ -276,45 +286,14 @@ enum LearningSchedule {
     private func replanReminders() { guard let configuration=archive.configuration else { return };let overrides=archive.dayOverrides;Task { await LearningReminders.replan(configuration:configuration,overrides:overrides,clock:clock) } }
     func today(_ block:LearningBlock)->LearningPassage? {
         guard let config=archive.configuration,!archive.postponed.contains(dayKey(clock.now())+block.rawValue) else { return nil }
-        if let draft=archive.draft,draft.block==block { return draft.passage }
-        if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID}) { return draft.passage }
+        let known=learned
+        if let draft=archive.draft,draft.block==block,draft.profileID==archive.profileID,block != .sabaq || !draft.passage.words.contains(where:{known.contains($0.id)}) { return draft.passage }
+        if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID && (block != .sabaq || !$0.passage.words.contains(where:{known.contains($0.id)}))}) { return draft.passage }
         let date=clock.day(clock.now())
         if block == .sabaq,archive.results.contains(where:{$0.profileID==archive.profileID && $0.block==block && !$0.wasDeclared && $0.grade != .forgotten && clock.day($0.completed)==date}) { return nil }
         if block == .sabaq {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
-            let navigation=try? QuranNavigation.bundled()
-            var candidates=config.candidateWords(from:words,navigation:navigation)
-            if config.reverseChapters==true {
-                let acquired=learned
-                if let chapter=candidates.first(where:{!acquired.contains($0.id)})?.chapter { candidates=candidates.filter {$0.chapter==chapter} }
-            }
-            guard todaySettings.lines>0 else { return nil }
-            let acquired=learned
-            guard let start=candidates.firstIndex(where:{!acquired.contains($0.id)}) else { return nil }
-            let firstPage=candidates[start].page
-            let actualPageLines=Set(candidates.filter {$0.page==firstPage}.map(\.lineKey)).count
-            let lines=max(1,config.effectiveQuantityMode=="Fraction de page" ? Int(ceil((config.quantity ?? 0.25)*Double(actualPageLines))) : todaySettings.lines)
-            guard var passage=LearningSchedule.passage(from:candidates,after:learned,lines:lines) else { return nil }
-            if config.effectiveQuantityMode=="Pages" {
-                var pages:Set<Int>=[];var selected:[LearningWord]=[]
-                for word in candidates[start...] {
-                    if acquired.contains(word.id) { break }
-                    if !pages.contains(word.page),pages.count>=max(1,Int(config.quantity ?? 1)) { break }
-                    pages.insert(word.page);selected.append(word)
-                }
-                passage = .init(words:selected)
-            }
-            if config.effectiveQuantityMode=="Versets",let start=passage.words.first,let i=candidates.firstIndex(of:start) {
-                var seen:Set<String>=[];var selected:[LearningWord]=[]
-                for word in candidates[i...] {
-                    if acquired.contains(word.id) { break }
-                    let key="\(word.chapter):\(word.verse)"
-                    if !seen.contains(key),seen.count>=Int(config.quantity ?? 1) { break }
-                    seen.insert(key);selected.append(word)
-                }
-                passage = .init(words:selected)
-            }
-            return config.finishVerse == true ? LearningSchedule.completeLastVerse(passage,within:candidates) : passage
+            return LearningSchedule.nextPassage(config:config,words:words,acquired:known,navigation:try? QuranNavigation.bundled(),settings:todaySettings)
         }
         let recent=clock.adding(-7,to:date)
         return latest.filter { item in

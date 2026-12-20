@@ -66,6 +66,10 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-translation
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Traduction-49-12.png
+  xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+  xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-progress
+  sleep 3
+  xcrun simctl io "$simulator_id" screenshot build/Progres.png
   for stage in 1 2 3 4; do
     xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
     xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme "--uitest-setup-step-$stage"

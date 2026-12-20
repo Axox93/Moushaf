@@ -1,6 +1,21 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testProgressTabPeriodsChartAndGoalsRemainResponsive() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
+        XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))
+        app.segmentedControls["progress-period"].buttons["Mois"].tap()
+        app.buttons["progress-show-chart"].tap()
+        XCTAssertTrue(app.navigationBars["Graphique"].waitForExistence(timeout:8))
+        app.buttons["Fermer"].tap()
+        let all=app.buttons["progress-all-goals"]
+        for _ in 0..<3 {if all.isHittable {break};app.swipeUp()}
+        all.tap()
+        XCTAssertTrue(app.navigationBars["Mes objectifs"].waitForExistence(timeout:8))
+        app.buttons["Fermer"].tap()
+        app.buttons["Accueil"].tap()
+        XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:5))
+    }
     func testHomeShortcutsAndProgrammeSummaryKeepExistingToolsAccessible() {
         let app=XCUIApplication();app.launch()
         XCTAssertTrue(app.staticTexts["Aujourd’hui"].waitForExistence(timeout:15))
@@ -29,9 +44,10 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","page par séance")).firstMatch.waitForExistence(timeout:5))
         next.tap()
         XCTAssertTrue(configure.waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["1 / 6 236 versets acquis"].waitForExistence(timeout:5),"The declared verse must survive the selection sheet and final save")
         app.terminate();app.launchArguments=["--uitest-page-2"];app.launch()
         let mic=app.buttons["reader-microphone"]
-        XCTAssertTrue(mic.waitForExistence(timeout:10));app.buttons["reader-toggle-controls"].tap();XCTAssertFalse(app.buttons["Menu de lecture"].exists)
+        XCTAssertTrue(mic.waitForExistence(timeout:10));app.buttons["reader-toggle-controls"].tap();XCTAssertTrue(app.buttons["Menu de lecture"].exists)
         mic.tap()
         XCTAssertTrue(app.buttons["Commencer sur cet iPhone"].waitForExistence(timeout:5))
         app.buttons["Annuler"].tap()

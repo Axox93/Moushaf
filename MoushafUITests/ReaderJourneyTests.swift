@@ -1,6 +1,15 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testDirectTafsirUsesRequestedVerseForBothAuthors() {
+        for flag in ["--uitest-sadi-verse","--uitest-qurtubi-verse"] {
+            let app=XCUIApplication();app.launchArguments=[flag];app.launch()
+            XCTAssertTrue(app.staticTexts["Qaf · 36"].waitForExistence(timeout:15))
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Verset 36 ·")).firstMatch.waitForExistence(timeout:10))
+            XCTAssertFalse(app.staticTexts["Al-Fatihah · 1"].exists)
+            app.terminate()
+        }
+    }
     func testCompletingLearningSessionKeepsResultVisibleUntilDismissed() {
         let app=XCUIApplication();app.launchArguments=["--uitest-programme","--uitest-learning-bilan"];app.launch()
         let complete=app.buttons.containing(NSPredicate(format:"label CONTAINS %@","Terminer la séance")).firstMatch

@@ -22,7 +22,7 @@ import SwiftData
     @State private var number=520
     @State private var menus=true
     @State private var annotate=false
-    @State private var showTafsir=false
+    @State private var tafsirDestination:TafsirDestination?
     @State private var error:String?
     @State private var lastInteraction=Date()
     @State private var lastTick=Date()
@@ -76,7 +76,7 @@ import SwiftData
                         Button { model.selectAdjacentVerse(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
                         Spacer();Text(selected.verseKey).monospacedDigit();Spacer()
                         Button { model.selectAdjacentVerse(1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Verset suivant")
-                        Button { showTafsir=true } label:{ Label("Tafsir",systemImage:"book") }
+                        Button { tafsirDestination = .init(reference:selected.verseKey) } label:{ Label("Tafsir",systemImage:"book") }
                         Menu {
                             Button("Annoter",systemImage:"pencil") { annotate=true }
                             Button("Signet de verset",systemImage:"bookmark") { context.insert(Bookmark(page:number,wordID:selected.id));save() }
@@ -122,7 +122,7 @@ import SwiftData
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }
-        .fullScreenCover(isPresented:$showTafsir) { UnifiedTafsirReader(reference:model.selected?.verseKey ?? "1:1") }
+        .fullScreenCover(item:$tafsirDestination) { target in UnifiedTafsirReader(reference:target.reference) }
         .sheet(isPresented:$pagePicker) {
             NavigationStack { Form { TextField("Page de 1 à 604",text:$pageInput).keyboardType(.numberPad);Button("Ouvrir cette page") { if let value=Int(pageInput),(1...604).contains(value) { number=value;pagePicker=false } } }.navigationTitle("Aller à une page").navigationBarTitleDisplayMode(.inline).toolbar { Button("Fermer") { pagePicker=false } } }.presentationDetents([.height(240)])
         }

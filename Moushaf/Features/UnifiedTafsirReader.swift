@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct TafsirDestination:Identifiable {
+    let reference:String
+    var author:Int?=nil
+    var id:String { "\(author ?? 0)-\(reference)" }
+}
+
 @MainActor struct UnifiedTafsirReader:View {
     @Environment(\.dismiss) private var dismiss
     @State var reference:String

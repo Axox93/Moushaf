@@ -30,9 +30,8 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
 @MainActor struct RootView:View {
     @State private var tab=0
     @State private var destination:PageDestination?
-    @State private var previewBook:OfflineBook?
+    @State private var previewTafsir:TafsirDestination?
     @State private var openingError:String?
-    @State private var previewVerse:String?
     var body:some View {
         TabView(selection:$tab) {
             HomeView(open:open,openPosition:openPosition).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
@@ -44,7 +43,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
         }
-        .fullScreenCover(item:$previewBook) { book in UnifiedTafsirReader(reference:previewVerse ?? "1:1",initialAuthor:book.id) }
+        .fullScreenCover(item:$previewTafsir) { target in UnifiedTafsirReader(reference:target.reference,initialAuthor:target.author) }
         .task {
             if CommandLine.arguments.contains("--uitest-reader") { open(520) }
             if CommandLine.arguments.contains("--uitest-fatiha") { open(1) }
@@ -53,10 +52,10 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-library") { tab=1 }
             if CommandLine.arguments.contains("--uitest-programme") { tab=2 }
             for page in [2,3,523,604] where CommandLine.arguments.contains("--uitest-page-\(page)") { open(page) }
-            if CommandLine.arguments.contains("--uitest-tafsir") { previewBook=try? await OfflineLibrary.shared.books().first }
-            if CommandLine.arguments.contains("--uitest-qurtubi") { previewBook=try? await OfflineLibrary.shared.books().first { $0.id==20855 } }
-            if CommandLine.arguments.contains("--uitest-sadi-verse") { previewVerse="50:36";previewBook=try? await OfflineLibrary.shared.books().first { $0.id==42 } }
-            if CommandLine.arguments.contains("--uitest-qurtubi-verse") { previewVerse="50:36";previewBook=try? await OfflineLibrary.shared.books().first { $0.id==20855 } }
+            if CommandLine.arguments.contains("--uitest-tafsir") { previewTafsir = .init(reference:"1:1",author:42) }
+            if CommandLine.arguments.contains("--uitest-qurtubi") { previewTafsir = .init(reference:"1:1",author:20855) }
+            if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
+            if CommandLine.arguments.contains("--uitest-qurtubi-verse") { previewTafsir = .init(reference:"50:36",author:20855) }
         }
         .alert("Ouverture du Coran",isPresented:Binding(get:{openingError != nil},set:{if !$0 { openingError=nil }})) { Button("Fermer") {} } message:{ Text(openingError ?? "") }
     }

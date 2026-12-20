@@ -226,6 +226,7 @@ actor OfflineLibrary {
             try rows(db,"SELECT page,body,bodySize,footnote,footnoteSize FROM tafsir_pages WHERE book=? AND page>=? AND page<=? ORDER BY page",integers:[book,anchor.page,end]) { s in
                 let page=integer(s,0)
                 var text=try inflate(s,1,sizeColumn:2)
+                let originallyEmpty=text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
                 if page==anchor.page,!anchor.needle.isEmpty,let found=text.range(of:anchor.needle) {
                     let beginning=text.range(of:"\n\n",options:.backwards,range:text.startIndex..<found.lowerBound)?.upperBound ?? text.startIndex
                     text=String(text[beginning...])
@@ -236,7 +237,12 @@ actor OfflineLibrary {
                         text=String(text[..<ending])
                     } else if page>anchor.page { return }
                 }
-                if text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { missing=true }
+                if text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+                    // A next section beginning at the top of its page contributes
+                    // no text. It is an intentional boundary, not a missing page.
+                    if page==nextPage && !originallyEmpty { return }
+                    missing=true
+                }
                 else { paragraphs.append(text);lastIncluded=page }
                 let notes=try inflate(s,3,sizeColumn:4)
                 if !notes.isEmpty { footnotes.append(notes) }

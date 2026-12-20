@@ -4,6 +4,14 @@ import zlib
 @testable import Moushaf
 
 final class TafsirSectionTests:XCTestCase {
+    func testCompleteFrenchBookDoesNotReportTrimmedBoundaryAsMissingPage()async throws {
+        let resolved=try await OfflineLibrary.shared.tafsirAnchor(book:42,chapter:1,verse:1)
+        let anchor=try XCTUnwrap(resolved)
+        let content=try await OfflineLibrary.shared.tafsirSection(book:42,anchor:anchor)
+        let section=try XCTUnwrap(content)
+        XCTAssertFalse(section.containsMissingPages,"As-Sa’di has French on all pages; trimming the next section must not create a missing-page warning")
+        XCTAssertFalse(section.text.isEmpty)
+    }
     func testCompleteSectionIncludesContinuationAndStopsBeforeNextHeading()async throws {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("section-\(UUID()).sqlite")
         defer { try? FileManager.default.removeItem(at:url) }

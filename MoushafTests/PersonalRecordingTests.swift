@@ -16,13 +16,17 @@ import AVFoundation
         let data=try Data(contentsOf:url)
         try FileManager.default.removeItem(at:url)
         let archive=PersonalArchive(annotations:[],bookmarks:[],collections:[],days:[],recordings:[.init(filename:take.filename,data:data)])
-        let context=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)]).mainContext
+        let container=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
+        let context=container.mainContext
+        defer {withExtendedLifetime(container) {}}
         let encoded=try JSONEncoder().encode(archive)
         try PersonalArchive.restore(encoded,into:context);try PersonalArchive.restore(encoded,into:context)
         XCTAssertEqual(try Data(contentsOf:url),data)
     }
     func testInvalidAudioPathIsRejectedBeforePersonalDataMutation()throws {
-        let context=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)]).mainContext
+        let container=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
+        let context=container.mainContext
+        defer {withExtendedLifetime(container) {}}
         let marker=Bookmark(page:520);context.insert(marker);try context.save()
         let archive=PersonalArchive(annotations:[],bookmarks:[],collections:[],days:[],recordings:[.init(filename:"../other.m4a",data:Data(repeating:0,count:20))])
         XCTAssertThrowsError(try PersonalArchive.restore(JSONEncoder().encode(archive),into:context))

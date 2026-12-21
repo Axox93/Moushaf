@@ -79,12 +79,30 @@ enum PersonalStoreSnapshot {
         var db:OpaquePointer?
         guard sqlite3_open_v2(url.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let db {sqlite3_close(db)};throw StoreRecoveryError.sqlite("base illisible")}
         defer {sqlite3_close(db)}
-        return try ["ZANNOTATION","ZBOOKMARK","ZREADINGDAY","ZBOOKMARKCOLLECTION"].map {table in
+        // Core Data can suffix physical table names. Resolve entity IDs from metadata,
+        // then count their rows instead of assuming ZANNOTATION / ZBOOKMARK names.
+        var metadata:OpaquePointer?,entities:[String:Int]=[:]
+        defer {sqlite3_finalize(metadata)}
+        guard sqlite3_prepare_v2(db,"SELECT Z_ENT,Z_NAME FROM Z_PRIMARYKEY",-1,&metadata,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("métadonnées personnelles absentes")}
+        while sqlite3_step(metadata)==SQLITE_ROW {
+            if let raw=sqlite3_column_text(metadata,1) {entities[String(cString:raw).components(separatedBy:".").last ?? ""]=Int(sqlite3_column_int64(metadata,0))}
+        }
+        let names=["Annotation","Bookmark","ReadingDay","BookmarkCollection"]
+        guard names.allSatisfy({entities[$0] != nil}) else {throw StoreRecoveryError.sqlite("entités non reconnues : \(entities.keys.sorted().joined(separator:", "))")}
+        var tables:OpaquePointer?,physical:[String]=[],totals:[Int:Int]=[:]
+        defer {sqlite3_finalize(tables)}
+        guard sqlite3_prepare_v2(db,"SELECT name FROM sqlite_master WHERE type='table'",-1,&tables,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("structure illisible")}
+        while sqlite3_step(tables)==SQLITE_ROW {if let raw=sqlite3_column_text(tables,0) {physical.append(String(cString:raw))}}
+        for table in physical {
             var statement:OpaquePointer?
             defer {sqlite3_finalize(statement)}
-            guard sqlite3_prepare_v2(db,"SELECT COUNT(*) FROM \(table)",-1,&statement,nil)==SQLITE_OK,sqlite3_step(statement)==SQLITE_ROW else {throw StoreRecoveryError.sqlite("format personnel non reconnu")}
-            return Int(sqlite3_column_int64(statement,0))
+            let quoted=table.replacingOccurrences(of:"\"",with:"\"\"")
+            guard sqlite3_prepare_v2(db,"SELECT Z_ENT,COUNT(*) FROM \"\(quoted)\" GROUP BY Z_ENT",-1,&statement,nil)==SQLITE_OK else {continue}
+            var step=sqlite3_step(statement)
+            while step==SQLITE_ROW {totals[Int(sqlite3_column_int64(statement,0)),default:0]+=Int(sqlite3_column_int64(statement,1));step=sqlite3_step(statement)}
+            guard step==SQLITE_DONE else {throw StoreRecoveryError.sqlite("lecture incomplète des éléments")}
         }
+        return names.map {totals[entities[$0]!,default:0]}
     }
 }
 

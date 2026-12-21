@@ -179,11 +179,13 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.buttons["quran-word-51:52:1"].waitForExistence(timeout:15))
         XCTAssertTrue(menu.isHittable);menu.tap()
         XCTAssertFalse(app.buttons["Valider la page"].exists)
+        let menuImage=XCTAttachment(screenshot:app.screenshot());menuImage.name="Menu-lecture";menuImage.lifetime = .keepAlways;add(menuImage)
         app.buttons["Valider mon apprentissage"].tap()
-        XCTAssertTrue(app.segmentedControls["Passage"].waitForExistence(timeout:8))
-        app.segmentedControls["Passage"].buttons["Versets"].tap()
+        XCTAssertTrue(app.segmentedControls["manual-scope"].waitForExistence(timeout:8))
+        app.segmentedControls["manual-scope"].buttons["Versets"].tap()
         XCTAssertTrue(app.buttons["manual-verse-51:1"].waitForExistence(timeout:5))
-        app.segmentedControls["Passage"].buttons["Une page"].tap()
+        let scopeImage=XCTAttachment(screenshot:app.screenshot());scopeImage.name="Validation-versets";scopeImage.lifetime = .keepAlways;add(scopeImage)
+        app.segmentedControls["manual-scope"].buttons["Une page"].tap()
         let save=app.buttons["manual-validation-save"]
         for _ in 0..<8 {if save.isHittable {break};app.swipeUp()}
         XCTAssertTrue(save.isHittable);save.tap()

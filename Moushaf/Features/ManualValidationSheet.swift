@@ -29,7 +29,7 @@ enum ManualValidationKind:String,Identifiable {
         NavigationStack {
             Form {
                 Section("Sélection") {
-                    Picker("Passage",selection:$mode) {Text("Une page").tag("Une page");Text("Plusieurs pages").tag("Plusieurs pages");Text("Versets").tag("Versets")}.pickerStyle(.segmented)
+                    Picker("Passage",selection:$mode) {Text("Une page").tag("Une page");Text("Plusieurs pages").tag("Plusieurs pages");Text("Versets").tag("Versets")}.pickerStyle(.segmented).accessibilityIdentifier("manual-scope")
                     if mode != "Versets" {
                         Stepper("\(mode=="Une page" ? "Page" : "De la page") \(first)",value:$first,in:1...604)
                         if mode=="Plusieurs pages" {Stepper("À la page \(last)",value:$last,in:first...604)}

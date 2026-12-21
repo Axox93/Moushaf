@@ -22,6 +22,7 @@ import SwiftUI
             if filtered.isEmpty {ContentUnavailableView("Aucun signalement",systemImage:"checkmark.seal",description:Text("Les mots signalés pendant ta récitation apparaîtront ici."))}
             ForEach(filtered) {signal in NavigationLink {SignalDetailView(signalID:signal.id,open:open)} label:{SignalRow(signal:signal)}.buttonStyle(.plain)}
             if !signals.filter({$0.status == .unchecked}).isEmpty {Button("Retravailler les versets",systemImage:"play") {practice=true}.buttonStyle(StudyPrimaryButton())}
+            NavigationLink {NotesView(reviewOnly:false,open:{open($0,nil)},openPosition:open,errorsOnly:true)} label:{Label("Mes annotations à revoir",systemImage:"pencil.line").frame(maxWidth:.infinity,alignment:.leading).studyCard()}
         }.padding(18)}.background(Palette.ivory).navigationTitle("Mots à retravailler").navigationBarTitleDisplayMode(.inline)
         .task {await store.prepare()}
         .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:practiceWords,title:"Retravailler les versets")}
@@ -51,6 +52,8 @@ import SwiftUI
             Button("Réciter le verset",systemImage:"mic.fill") {practice=true}.buttonStyle(StudyPrimaryButton())
             Button("Relire dans le Moushaf",systemImage:"book") {open(signal.page,signal.wordID)}.frame(maxWidth:.infinity).padding(14).overlay(RoundedRectangle(cornerRadius:15).stroke(Palette.burgundy))
             Button("Signaler une fausse alerte") {store.markFalseAlarm(signalID)}.frame(maxWidth:.infinity).padding(8)
+            let related=store.archive.errors.filter {$0.profileID==signal.profileID && $0.wordID==signal.wordID && $0.id != signal.id}
+            if !related.isEmpty {VStack(alignment:.leading,spacing:12) {Text("Autres signalements de ce mot").font(.headline);ForEach(related) {item in NavigationLink {SignalDetailView(signalID:item.id,open:open)} label:{VStack(alignment:.leading,spacing:4) {Text(item.category).font(.subheadline);Text(item.status.rawValue).font(.caption).foregroundStyle(.secondary)}}}}.studyCard()}
             if !signal.corrections.isEmpty {VStack(alignment:.leading,spacing:8) {Text("Historique des corrections").font(.headline);ForEach(Array(signal.corrections.enumerated()),id:\.offset) {_,date in Text(date.formatted(date:.abbreviated,time:.shortened)).font(.caption)};if signal.manualCorrection==true {Text("Auto-évaluation enregistrée").font(.caption).foregroundStyle(.secondary)}}.studyCard()}
         }.padding(18)}}.background(Palette.ivory).navigationTitle("Détail du signalement").navigationBarTitleDisplayMode(.inline)
         .onDisappear {playback.stop()}

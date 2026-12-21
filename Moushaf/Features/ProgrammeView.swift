@@ -25,13 +25,13 @@ import SwiftData
                 if (section==0 || section==1),store.archive.configuration != nil {WeeklyPlanningView(store:store,open:open)}
                 else {ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    if section>=0 {Button("Mon programme",systemImage:"chevron.left") {section = -1};Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3);if section==4 {Text("Séances").tag(4)} }.pickerStyle(.segmented)}
+                    if section>=0 {Button("Mon programme",systemImage:"chevron.left") {section = -1};Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3);if section==4 {Text("Séances").tag(4)};if section==5 {Text("Journée").tag(5)} }.pickerStyle(.segmented)}
                     if let error=store.error { Text(error).foregroundStyle(.red) }
                     if store.archive.configuration==nil {
                         ContentUnavailableView("Mon programme",systemImage:"calendar.badge.plus",description:Text("Choisissez un passage, votre rythme et vos journées. Vos lectures libres restent indépendantes."))
                         Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent)
                     } else {
-                        switch section { case -1:overview;case 4:today;case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,ref in if let openPosition {openPosition(page,ref)} else {open(page)}})} }
+                        switch section { case -1:overview;case 4:today;case 5:calendar;case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,ref in if let openPosition {openPosition(page,ref)} else {open(page)}})} }
                     }
                 }.padding(18)
                 }}
@@ -45,6 +45,7 @@ import SwiftData
                     Button("Progression détaillée") {section=2}
                     Button("Mes erreurs") {section=3}
                     Button("Adapter mes séances") {section=4}
+                    Button("Adapter une journée") {section=5}
                     Button("Options avancées") {advancedSetup=true}
                 } label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
             } }

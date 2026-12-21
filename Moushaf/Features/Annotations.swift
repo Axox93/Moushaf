@@ -137,12 +137,13 @@ import SwiftData
     let reviewOnly:Bool
     let open:(Int)->Void
     var openPosition:((Int,String?)->Void)?=nil
+    var errorsOnly=false
     @Environment(\.modelContext) private var context
     @Query(sort:\Annotation.modified,order:.reverse) private var notes:[Annotation]
     @State private var search=""
     @State private var error:String?
     @State private var highlightUndo:AnnotationUndo?
-    private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search)) } }
+    private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (!errorsOnly || $0.review || $0.category==0) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search)) } }
     var body:some View {
         List {
             if let undo=highlightUndo { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }

@@ -37,6 +37,7 @@ import SwiftData
     @State private var session=UUID()
     @State private var opened=false
     @State private var pagePicker=false
+    @State private var readerMenu=false
     @State private var pageInput=""
     @State private var focusID:String?
     @AppStorage("lastPage") private var lastPage=520
@@ -52,21 +53,16 @@ import SwiftData
         VStack(spacing:0) {
             Group {
                 HStack {
-                    Menu {
-                        Section("Valider mon travail · page \(number)") {
-                            Button("Valider mon apprentissage",systemImage:"graduationcap") {validation = .learning}
-                            Button("Valider ma révision",systemImage:"arrow.triangle.2.circlepath") {validation = .review}
+                    Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
+                        .popover(isPresented:$readerMenu,attachmentAnchor:.rect(.bounds),arrowEdge:.top) {
+                            ReaderMenuPanel(page:number,learning:{menuAction {validation = .learning}},review:{menuAction {validation = .review}},browse:{menuAction {browsing=true}},choose:{menuAction {pageInput=String(number);pagePicker=true}},home:{menuAction {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}})
+                                .presentationCompactAdaptation(.popover)
                         }
-                        Button("Parcourir",systemImage:"safari") {browsing=true}
-                        Button("Choisir une page",systemImage:"book") {pageInput=String(number);pagePicker=true}
-                        Divider()
-                        Button("Revenir à l’accueil",systemImage:"house.fill") {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}
-                    } label: { Image(systemName:"line.3.horizontal").frame(width:44,height:44) }.accessibilityLabel("Menu de lecture")
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
-                }.padding(.horizontal,12)
+                }.padding(.horizontal,12).background(pageBackground).zIndex(1)
             }
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
@@ -154,6 +150,10 @@ import SwiftData
         .confirmationDialog("Catégorie de l’erreur personnelle",isPresented:$errorCategory,titleVisibility:.visible) {
             ForEach(["Tajweed","Prononciation","Oubli","Inversion","Confusion","Enchaînement","Hésitation"],id:\.self) { category in Button(category) { if let word=model.selected { LearningProgramStore.shared.confirmError(wordID:word.id,page:number,category:category) } } }
         }
+    }
+    private func menuAction(_ action:@escaping @MainActor ()->Void) {
+        readerMenu=false
+        Task {try? await Task.sleep(for:.milliseconds(250));action()}
     }
     private var pageBackground:Color {
         switch theme {

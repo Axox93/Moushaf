@@ -176,7 +176,8 @@ final class ReaderJourneyTests:XCTestCase {
     func testManualValidationWorksWithoutMicrophoneAndReturnsHome() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-523","--uitest-deny-microphone"];app.launch()
         let menu=app.buttons["Menu de lecture"]
-        XCTAssertTrue(menu.waitForExistence(timeout:15));menu.tap()
+        XCTAssertTrue(app.buttons["quran-word-51:52:1"].waitForExistence(timeout:15))
+        XCTAssertTrue(menu.isHittable);menu.tap()
         XCTAssertFalse(app.buttons["Valider la page"].exists)
         app.buttons["Valider mon apprentissage"].tap()
         XCTAssertTrue(app.segmentedControls["Passage"].waitForExistence(timeout:8))

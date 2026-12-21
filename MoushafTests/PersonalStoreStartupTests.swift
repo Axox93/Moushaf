@@ -41,6 +41,7 @@ import SwiftData
         let id=UUID()
         try autoreleasepool {
             let old=try PersonalStoreBootstrap.makeContainer(url,true),context=old.mainContext
+            defer {withExtendedLifetime(old) {}}
             let note=Annotation(startID:"2:3:1",endID:"2:3:2",page:2,note:"Ma note personnelle",category:6,review:true)
             note.id=id;note.highlighted=false;note.excludedWordIDs=["2:3:1"];note.opacity=0.45
             context.insert(note)
@@ -56,6 +57,7 @@ import SwiftData
                 XCTAssertNotEqual(candidate,url)
                 return try PersonalStoreBootstrap.makeContainer(candidate,staged)
             }
+            defer {withExtendedLifetime(recovered) {}}
             let context=recovered.mainContext,note=try XCTUnwrap(context.fetch(FetchDescriptor<Annotation>()).first)
             XCTAssertEqual(note.id,id);XCTAssertEqual(note.note,"Ma note personnelle");XCTAssertFalse(note.highlighted)
             XCTAssertEqual(note.excludedWordIDs,["2:3:1"]);XCTAssertEqual(note.opacity,0.45)

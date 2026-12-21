@@ -35,6 +35,7 @@ import SwiftData
     @State private var lastInteraction=Date()
     @State private var lastTick=Date()
     @State private var session=UUID()
+    @State private var readingSession=UUID()
     @State private var opened=false
     @State private var pagePicker=false
     @State private var readerMenu=false
@@ -208,7 +209,7 @@ import SwiftData
     }
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
     private func jump(_ page:Int,_ reference:String?) {
-        rememberPosition();browsing=false;autoCenter=false
+        rememberPosition();session=UUID();browsing=false;autoCenter=false
         if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;rememberPosition() }
         else { pendingReference=reference;number=page }
     }
@@ -276,7 +277,8 @@ import SwiftData
         lastInteraction=Date()
     }
     private func rememberPosition() {
-        guard let word=model.page?.words.first(where:{$0.id==trackingID}) ?? model.page?.words.first(where:{$0.id==focusID}) ?? model.page?.words.first else { return }
+        guard let page=model.page,page.id==number,
+              let word=model.selected ?? page.words.first(where:{$0.id==trackingID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first else { return }
         lastWord=word.id
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }
@@ -289,7 +291,7 @@ import SwiftData
         guard model.page != nil,now.timeIntervalSince(lastInteraction)<60 else {return}
         let delta=min(15,max(0,now.timeIntervalSince(lastTick)))
         guard delta>0.1 else {return}
-        do {let day=try today();day.activeSeconds+=delta;try context.save();learning.recordReading(id:session,started:sessionStarted,page:number,seconds:delta)} catch {self.error=error.localizedDescription}
+        do {let day=try today();day.activeSeconds+=delta;try context.save();learning.recordReading(id:readingSession,started:sessionStarted,page:number,seconds:delta)} catch {self.error=error.localizedDescription}
     }
     private func today() throws -> ReadingDay {
         let days=try context.fetch(FetchDescriptor<ReadingDay>())

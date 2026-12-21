@@ -177,6 +177,8 @@ final class ReaderJourneyTests:XCTestCase {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-523","--uitest-deny-microphone"];app.launch()
         let menu=app.buttons["Menu de lecture"]
         XCTAssertTrue(app.buttons["quran-word-51:52:1"].waitForExistence(timeout:15))
+        app.buttons["quran-word-51:55:1"].tap()
+        XCTAssertTrue(app.staticTexts["51:55"].waitForExistence(timeout:5))
         XCTAssertTrue(menu.isHittable);menu.tap()
         XCTAssertFalse(app.buttons["Valider la page"].exists)
         let menuImage=XCTAttachment(screenshot:app.screenshot());menuImage.name="Menu-lecture";menuImage.lifetime = .keepAlways;add(menuImage)
@@ -191,6 +193,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(save.isHittable);save.tap()
         XCTAssertTrue(menu.waitForExistence(timeout:8));menu.tap();app.buttons["Revenir à l’accueil"].tap()
         XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","Verset 55 · p. 523")).firstMatch.waitForExistence(timeout:5))
     }
     func testEyeHidesWordsButKeepsMarkersAndHeader() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()

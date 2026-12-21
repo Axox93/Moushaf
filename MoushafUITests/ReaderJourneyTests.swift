@@ -179,6 +179,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.buttons["quran-word-51:52:1"].waitForExistence(timeout:15))
         app.buttons["quran-word-51:55:1"].tap()
         XCTAssertTrue(app.staticTexts["51:55"].waitForExistence(timeout:5))
+        let translationImage=XCTAttachment(screenshot:app.screenshot());translationImage.name="Traduction-mot";translationImage.lifetime = .keepAlways;add(translationImage)
         XCTAssertTrue(menu.isHittable);menu.tap()
         XCTAssertFalse(app.buttons["Valider la page"].exists)
         let menuImage=XCTAttachment(screenshot:app.screenshot());menuImage.name="Menu-lecture";menuImage.lifetime = .keepAlways;add(menuImage)

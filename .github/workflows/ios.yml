@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       test_filter:
-        description: Optional XCTest identifier for a focused rerun; empty runs the full suite
+        description: Optional comma-separated XCTest identifiers; empty runs the full suite
         required: false
         type: string
         default: ''

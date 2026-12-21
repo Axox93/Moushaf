@@ -11,7 +11,12 @@ if [[ "${1:-test}" == "test" ]]; then
   printf '%s' "$simulator_id" > build/simulator-id.txt
   test_arguments=(test)
   if [[ -n "${XCODE_TEST_FILTER:-}" ]]; then
-    test_arguments=("-only-testing:$XCODE_TEST_FILTER" test)
+    test_arguments=()
+    IFS=',' read -r -a selected_tests <<< "$XCODE_TEST_FILTER"
+    for test_identifier in "${selected_tests[@]}"; do
+      test_arguments+=("-only-testing:$test_identifier")
+    done
+    test_arguments+=(test)
   fi
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
     -destination "platform=iOS Simulator,id=$simulator_id,arch=arm64" \

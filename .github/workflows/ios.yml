@@ -16,6 +16,14 @@ on:
         required: false
         type: string
         default: ''
+      hosted_image:
+        description: Standard macOS pool; alternative when hosted capacity is exhausted
+        required: false
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+        default: macos-15
 
 permissions:
   contents: read
@@ -30,7 +38,7 @@ jobs:
     env:
       XCODE_TEST_FILTER: ${{ inputs.test_filter || '' }}
       TILAWA_IOS_RUNTIME: ${{ inputs.ios_runtime || '' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.hosted_image || 'macos-15' }}
     timeout-minutes: 35
     steps:
       - name: Checkout

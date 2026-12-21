@@ -11,6 +11,11 @@ on:
         required: false
         type: string
         default: ''
+      ios_runtime:
+        description: Optional exact iOS simulator version, for example 26.1
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +29,7 @@ jobs:
     if: github.ref_name != 'tilawa-v0.8-preview'
     env:
       XCODE_TEST_FILTER: ${{ inputs.test_filter || '' }}
+      TILAWA_IOS_RUNTIME: ${{ inputs.ios_runtime || '' }}
     runs-on: macos-15
     timeout-minutes: 35
     steps:

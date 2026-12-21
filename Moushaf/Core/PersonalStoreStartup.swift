@@ -1,0 +1,132 @@
+import Foundation
+import SwiftData
+import SQLite3
+import Observation
+import UIKit
+import OSLog
+
+/// A failed staged migration must never lead to deleting or replacing the user's store.
+@MainActor enum PersonalStoreBootstrap {
+    typealias Opener = (URL, Bool) throws -> ModelContainer
+    static let recoveryKey = "personalStore.activeRecovery.v1"
+    static var defaultURL:URL { ModelConfiguration(cloudKitDatabase:.none).url }
+    static func makeContainer(_ url:URL,_ staged:Bool)throws->ModelContainer {
+        try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),
+            migrationPlan:staged ? PersonalMigrationPlan.self : nil,
+            configurations:[ModelConfiguration(url:url,cloudKitDatabase:.none)])
+    }
+    static func open(original:URL?=nil,defaults:UserDefaults = .standard,opener:Opener?=nil)throws->ModelContainer {
+        let original=original ?? defaultURL,opener=opener ?? makeContainer
+        let parent=original.deletingLastPathComponent().appendingPathComponent("TilawaRecovery",isDirectory:true)
+        let active=defaults.string(forKey:recoveryKey).flatMap(UUID.init(uuidString:))
+        let selected=active.map {parent.appendingPathComponent($0.uuidString).appendingPathComponent("personal.store")} ?? original
+        // A missing active store is an error, never permission to create an empty replacement.
+        if active != nil && !FileManager.default.fileExists(atPath:selected.path) {throw StoreRecoveryError.missingActiveStore}
+        do {return try opener(selected,true)} catch {
+            let first=error
+            guard FileManager.default.fileExists(atPath:selected.path) else {throw first}
+            let id=UUID(),folder=parent.appendingPathComponent(id.uuidString,isDirectory:true)
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            let pristine=folder.appendingPathComponent("before-recovery.store")
+            // SQLite backup includes committed WAL records; copying only default.store would lose them.
+            try PersonalStoreSnapshot.copy(from:selected,to:pristine)
+            let expected=try PersonalStoreSnapshot.counts(at:pristine)
+            let candidate=folder.appendingPathComponent("personal.store")
+            try PersonalStoreSnapshot.copy(from:pristine,to:candidate)
+            do {
+                // Automatic lightweight migration can open compatible stores whose staged-version
+                // metadata isn't recognized. It is attempted exclusively on the disposable copy.
+                let recovered=try opener(candidate,false)
+                let context=recovered.mainContext
+                let actual=[try context.fetchCount(FetchDescriptor<Annotation>()),try context.fetchCount(FetchDescriptor<Bookmark>()),try context.fetchCount(FetchDescriptor<ReadingDay>()),try context.fetchCount(FetchDescriptor<BookmarkCollection>())]
+                guard actual==expected else {throw StoreRecoveryError.recordCountMismatch}
+                try context.save()
+                defaults.set(id.uuidString,forKey:recoveryKey)
+                return recovered
+            } catch {
+                // Keep both the original and the pristine snapshot, including on failure.
+                throw StoreRecoveryError.failed(primary:String(reflecting:first),recovery:String(reflecting:error))
+            }
+        }
+    }
+}
+
+enum StoreRecoveryError:LocalizedError {
+    case missingActiveStore,recordCountMismatch,sqlite(String),failed(primary:String,recovery:String)
+    var errorDescription:String? {
+        switch self {
+        case .missingActiveStore:return "La base personnelle utilisée précédemment est introuvable. Aucune base vide n’a été créée."
+        case .recordCountMismatch:return "La copie ne contient pas tous les éléments attendus. La récupération a été interrompue."
+        case .sqlite(let message):return "La copie de sécurité n’a pas pu être vérifiée : \(message)"
+        case .failed:return "La base personnelle n’a pas pu être ouverte. Les fichiers d’origine et leur copie de sécurité sont conservés."
+        }
+    }
+}
+
+enum PersonalStoreSnapshot {
+    static func copy(from source:URL,to target:URL)throws {
+        var input:OpaquePointer?,output:OpaquePointer?
+        guard sqlite3_open_v2(source.path,&input,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let input {sqlite3_close(input)};throw StoreRecoveryError.sqlite("lecture impossible")}
+        defer {sqlite3_close(input)}
+        guard !FileManager.default.fileExists(atPath:target.path) else {throw CocoaError(.fileWriteFileExists)}
+        guard sqlite3_open_v2(target.path,&output,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE,nil)==SQLITE_OK else {if let output {sqlite3_close(output)};throw StoreRecoveryError.sqlite("écriture impossible")}
+        defer {sqlite3_close(output)}
+        guard let backup=sqlite3_backup_init(output,"main",input,"main") else {throw StoreRecoveryError.sqlite("initialisation impossible")}
+        let result=sqlite3_backup_step(backup,-1),finished=sqlite3_backup_finish(backup)
+        guard result==SQLITE_DONE && finished==SQLITE_OK else {throw StoreRecoveryError.sqlite("copie incomplète (\(result))")}
+    }
+    static func counts(at url:URL)throws->[Int] {
+        var db:OpaquePointer?
+        guard sqlite3_open_v2(url.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let db {sqlite3_close(db)};throw StoreRecoveryError.sqlite("base illisible")}
+        defer {sqlite3_close(db)}
+        return try ["ZANNOTATION","ZBOOKMARK","ZREADINGDAY","ZBOOKMARKCOLLECTION"].map {table in
+            var statement:OpaquePointer?
+            defer {sqlite3_finalize(statement)}
+            guard sqlite3_prepare_v2(db,"SELECT COUNT(*) FROM \(table)",-1,&statement,nil)==SQLITE_OK,sqlite3_step(statement)==SQLITE_ROW else {throw StoreRecoveryError.sqlite("format personnel non reconnu")}
+            return Int(sqlite3_column_int64(statement,0))
+        }
+    }
+}
+
+@MainActor @Observable final class PersonalStoreStartup {
+    var container:ModelContainer?
+    var message=""
+    var diagnostic=""
+    init() {retry()}
+    func retry() {
+        guard container==nil else {return}
+        do {container=try PersonalStoreBootstrap.open();message=""} catch {
+            message="Vos données n’ont pas été effacées. Réessayez après avoir déverrouillé l’iPhone et vérifié son espace libre."
+            let available=(try? FileManager.default.attributesOfFileSystem(forPath:NSHomeDirectory())[.systemFreeSize]) ?? "inconnu"
+            diagnostic="Tilawa \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "")\niOS \(UIDevice.current.systemVersion)\nEspace libre : \(available)\n\(String(reflecting:error))\n\((error as NSError).userInfo)"
+            if let logs=try? OSLogStore(scope:.currentProcessIdentifier),
+               let entries=try? logs.getEntries(at:logs.position(date:Date().addingTimeInterval(-90))) {
+                let messages=entries.compactMap {$0 as? OSLogEntryLog}.filter {
+                    ($0.subsystem.lowercased().contains("coredata") || $0.subsystem.lowercased().contains("swiftdata")) && ($0.level == .error || $0.level == .fault)
+                }.suffix(12).map(\.composedMessage)
+                diagnostic += "\n"+messages.joined(separator:"\n")
+            }
+        }
+    }
+    /// Explicit local export only. Never sent to a server, and never shared automatically.
+    func rescueArchive()throws->Data {
+        let original=PersonalStoreBootstrap.defaultURL,parent=original.deletingLastPathComponent()
+        var files:[String:Data]=[:]
+        for suffix in ["","-wal","-shm"] {
+            let url=URL(fileURLWithPath:original.path+suffix)
+            if FileManager.default.fileExists(atPath:url.path) {files["original/"+url.lastPathComponent]=try Data(contentsOf:url)}
+        }
+        let recovery=parent.appendingPathComponent("TilawaRecovery")
+        if let iterator=FileManager.default.enumerator(at:recovery,includingPropertiesForKeys:[.isRegularFileKey]) {
+            for case let url as URL in iterator where (try? url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true {
+                files["recovery/"+url.path.replacingOccurrences(of:recovery.path+"/",with:"")]=try Data(contentsOf:url)
+            }
+        }
+        let programme=URL.applicationSupportDirectory.appending(path:"Tilawa/learning-v1.json")
+        if FileManager.default.fileExists(atPath:programme.path) {files["learning-v1.json"]=try Data(contentsOf:programme)}
+        let preferences=UserDefaults.standard.dictionaryRepresentation().filter {PersonalPreferenceKeys.contains($0.key) || $0.key==PersonalStoreBootstrap.recoveryKey}
+        files["preferences.plist"]=try PropertyListSerialization.data(fromPropertyList:preferences,format:.binary,options:0)
+        struct Rescue:Encodable {let format:String;let diagnostic:String;let files:[String:Data]}
+        return try JSONEncoder().encode(Rescue(format:"Tilawa-rescue-1",diagnostic:diagnostic,files:files))
+    }
+}

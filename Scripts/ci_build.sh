@@ -3,9 +3,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 
+# Build the device app and simulator tests with the same Xcode/SwiftData SDK.
+if [[ ! -f build/developer-dir.txt ]]; then
+  python3 Scripts/select_simulator.py > build/preselected-simulator-id.txt
+fi
+export DEVELOPER_DIR="$(cat build/developer-dir.txt)"
+
 if [[ "${1:-test}" == "test" ]]; then
-  simulator_id=$(python3 Scripts/select_simulator.py)
-  export DEVELOPER_DIR="$(cat build/developer-dir.txt)"
+  simulator_id=$(cat build/preselected-simulator-id.txt)
   xcrun simctl boot "$simulator_id" || true
   xcrun simctl bootstatus "$simulator_id" -b
   printf '%s' "$simulator_id" > build/simulator-id.txt

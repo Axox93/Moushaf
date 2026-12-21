@@ -1,20 +1,41 @@
 import SwiftUI
 import SwiftData
 
-@main struct MoushafApp: App {
-    private let container:ModelContainer?
-    private let startupError:String?
-    init() {
-        do {
-            container=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),migrationPlan:PersonalMigrationPlan.self,configurations:[ModelConfiguration(cloudKitDatabase:.none)])
-            startupError=nil
-        } catch { container=nil;startupError=error.localizedDescription }
-    }
+@main @MainActor struct MoushafApp: App {
+    @State private var startup=PersonalStoreStartup()
     var body:some Scene {
         WindowGroup {
-            if let container { RootView().modelContainer(container).tint(Palette.burgundy) }
-            else { ContentUnavailableView("Données personnelles indisponibles",systemImage:"externaldrive.badge.exclamationmark",description:Text(startupError ?? "Réessayez après avoir libéré de l’espace.")) }
+            Group {
+                if let container=startup.container { RootView().modelContainer(container).tint(Palette.burgundy) }
+                else {PersonalStoreRecoveryView(startup:startup)}
+            }
+            .onReceive(NotificationCenter.default.publisher(for:UIApplication.protectedDataDidBecomeAvailableNotification)) {_ in startup.retry()}
         }
+    }
+}
+
+@MainActor private struct PersonalStoreRecoveryView:View {
+    let startup:PersonalStoreStartup
+    @State private var document:ArchiveDocument?
+    @State private var exporting=false
+    @State private var exportError:String?
+    var body:some View {
+        ScrollView {
+            VStack(spacing:24) {
+                Image(systemName:"externaldrive.badge.exclamationmark").font(.system(size:44)).foregroundStyle(Palette.burgundy)
+                Text("Retrouvons vos données").font(.title2.bold())
+                Text(startup.message).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Button("Réessayer l’ouverture") {startup.retry()}.buttonStyle(.borderedProminent)
+                Button("Sauvegarder mes données") {
+                    do {document=ArchiveDocument(data:try startup.rescueArchive());exporting=true}
+                    catch {exportError=error.localizedDescription}
+                }.buttonStyle(.bordered)
+                Text("Cette sauvegarde de secours contient vos fichiers personnels. Conservez-la dans Fichiers. Ne désinstallez pas l’application.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                ShareLink("Partager le diagnostic",item:startup.diagnostic)
+            }.padding(28).frame(maxWidth:520).frame(maxWidth:.infinity).padding(.top,100)
+        }.background(Palette.ivory).tint(Palette.burgundy)
+        .fileExporter(isPresented:$exporting,document:document,contentType:.json,defaultFilename:"Tilawa-secours") {result in if case .failure(let error)=result {exportError=error.localizedDescription}}
+        .alert("Sauvegarde",isPresented:Binding(get:{exportError != nil},set:{if !$0 {exportError=nil}})) {Button("Fermer") {}} message:{Text(exportError ?? "")}
     }
 }
 

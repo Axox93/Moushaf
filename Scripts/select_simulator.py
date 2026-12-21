@@ -16,6 +16,8 @@ def choose():
             sdk=tuple(map(int,run('xcrun','--sdk','iphonesimulator','--show-sdk-version',env=env).strip().split('.')[:2]))
             runtimes=[r for r in data['runtimes'] if r.get('isAvailable') and r.get('platform')=='iOS' or r.get('isAvailable') and '.iOS-' in r.get('identifier','')]
             runtimes.sort(key=lambda r:tuple(map(int,r['version'].split('.'))),reverse=True)
+            requested=os.environ.get('TILAWA_IOS_RUNTIME','').strip()
+            if requested:runtimes=[r for r in runtimes if r['version']==requested]
             types=[t for t in data['devicetypes'] if t['name'].startswith('iPhone')]
             types.sort(key=lambda t:("16 Pro" not in t['name'],"17 Pro" not in t['name'],t['name']))
             for runtime in runtimes:

@@ -1,0 +1,86 @@
+import XCTest
+import SwiftData
+@testable import Moushaf
+
+@MainActor final class PersonalStoreStartupTests:XCTestCase {
+    private func fixture()throws->(URL,UserDefaults,String) {
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent("startup-\(UUID())")
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        let suite="startup-\(UUID())"
+        return (directory.appendingPathComponent("default.store"),try XCTUnwrap(UserDefaults(suiteName:suite)),suite)
+    }
+    func testFreshAndExistingStoresKeepTheSameDataWithoutRecovery()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        try autoreleasepool {
+            let container=try PersonalStoreBootstrap.open(original:url,defaults:defaults)
+            container.mainContext.insert(Bookmark(page:520,wordID:"50:36:1"))
+            try container.mainContext.save()
+        }
+        let reopened=try PersonalStoreBootstrap.open(original:url,defaults:defaults)
+        XCTAssertEqual(try reopened.mainContext.fetch(FetchDescriptor<Bookmark>()).first?.wordID,"50:36:1")
+        XCTAssertNil(defaults.string(forKey:PersonalStoreBootstrap.recoveryKey))
+    }
+    func testFailedStagedOpenRecoversOnlyOnCopyPreservesAllEntitiesAndReopens()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        let id=UUID()
+        try autoreleasepool {
+            let old=try PersonalStoreBootstrap.makeContainer(url,true),context=old.mainContext
+            let note=Annotation(startID:"2:3:1",endID:"2:3:2",page:2,note:"Ma note personnelle",category:6,review:true)
+            note.id=id;note.highlighted=false;note.excludedWordIDs=["2:3:1"];note.opacity=0.45
+            context.insert(note)
+            let group=BookmarkCollection(name:"Mes révisions",color:4);context.insert(group)
+            context.insert(Bookmark(page:520,wordID:"50:36:1",collectionID:group.id))
+            let day=ReadingDay(date:Date(timeIntervalSince1970:1700000000));day.consulted=[2,520];day.validated=[2];day.activeSeconds=127;context.insert(day)
+            try context.save()
+        }
+        let before=try Data(contentsOf:url)
+        try autoreleasepool {
+            let recovered=try PersonalStoreBootstrap.open(original:url,defaults:defaults) {candidate,staged in
+                if candidate==url && staged {throw NSError(domain:NSCocoaErrorDomain,code:134504)}
+                XCTAssertNotEqual(candidate,url)
+                return try PersonalStoreBootstrap.makeContainer(candidate,staged)
+            }
+            let context=recovered.mainContext,note=try XCTUnwrap(context.fetch(FetchDescriptor<Annotation>()).first)
+            XCTAssertEqual(note.id,id);XCTAssertEqual(note.note,"Ma note personnelle");XCTAssertFalse(note.highlighted)
+            XCTAssertEqual(note.excludedWordIDs,["2:3:1"]);XCTAssertEqual(note.opacity,0.45)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<BookmarkCollection>()).first?.name,"Mes révisions")
+            XCTAssertEqual(try context.fetch(FetchDescriptor<Bookmark>()).first?.wordID,"50:36:1")
+            XCTAssertEqual(try context.fetch(FetchDescriptor<ReadingDay>()).first?.activeSeconds,127)
+            context.insert(Bookmark(page:523));try context.save()
+        }
+        XCTAssertEqual(try Data(contentsOf:url),before,"The original must not be overwritten by recovery")
+        XCTAssertNotNil(defaults.string(forKey:PersonalStoreBootstrap.recoveryKey))
+        let reopened=try PersonalStoreBootstrap.open(original:url,defaults:defaults)
+        XCTAssertEqual(try reopened.mainContext.fetchCount(FetchDescriptor<Bookmark>()),2)
+        XCTAssertEqual(try PersonalStoreSnapshot.counts(at:url),[1,1,1,1])
+    }
+    func testCorruptStoreIsNotDeletedOrReplacedAndNeverBecomesEmptySuccess()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        let bytes=Data("unreadable original data".utf8);try bytes.write(to:url)
+        XCTAssertThrowsError(try PersonalStoreBootstrap.open(original:url,defaults:defaults) {_,_ in throw CocoaError(.fileReadCorruptFile)})
+        XCTAssertEqual(try Data(contentsOf:url),bytes)
+        XCTAssertNil(defaults.string(forKey:PersonalStoreBootstrap.recoveryKey))
+    }
+    func testMissingActiveRecoveryNeverCreatesAnEmptyDatabase()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        defaults.set(UUID().uuidString,forKey:PersonalStoreBootstrap.recoveryKey)
+        var attempted=false
+        XCTAssertThrowsError(try PersonalStoreBootstrap.open(original:url,defaults:defaults) {_,_ in attempted=true;throw CocoaError(.fileNoSuchFile)})
+        XCTAssertFalse(attempted);XCTAssertFalse(FileManager.default.fileExists(atPath:url.path))
+    }
+    func testEmptyCandidateIsRejectedAndOriginalIsPreserved()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        try autoreleasepool {let old=try PersonalStoreBootstrap.makeContainer(url,true);old.mainContext.insert(Bookmark(page:50));try old.mainContext.save()}
+        XCTAssertThrowsError(try PersonalStoreBootstrap.open(original:url,defaults:defaults) {_,staged in
+            if staged {throw CocoaError(.fileReadCorruptFile)}
+            return try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
+        })
+        XCTAssertNil(defaults.string(forKey:PersonalStoreBootstrap.recoveryKey))
+        XCTAssertEqual(try PersonalStoreSnapshot.counts(at:url),[0,1,0,0])
+    }
+}

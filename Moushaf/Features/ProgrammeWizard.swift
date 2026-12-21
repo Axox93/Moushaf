@@ -174,6 +174,7 @@ import SwiftUI
         config.reviewCycleDays=min(365,cycle*(cycleUnit=="Jours" ? 1 : cycleUnit=="Semaines" ? 7 : 30))
         store.configure(config)
         store.declareAcquired(wordIDs:Set(store.words.filter {known.contains("\($0.chapter):\($0.verse)")}.map(\.id)))
+        store.ensureCurrentDayPlan()
         store.distributeReviewCycle(days:config.reviewCycleDays ?? 7)
         if let error=store.error {message=error;return};dismiss()
     }

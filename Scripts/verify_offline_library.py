@@ -55,3 +55,17 @@ if 'tafsirIndex' in manifest:
  for book in [42]:assert db.execute('SELECT count(*) FROM tafsir_anchors WHERE book=?',(book,)).fetchone()[0]==6236
  print('Tafsir navigation:',dict(db.execute('SELECT book,count(*) FROM tafsir_anchors GROUP BY book')),'verified anchors; actual pages, source evidence and French scroll targets verified')
 print('Offline library: 114 chapters, 6236 verbatim verses, sources/hash/SQLite/zlib verified')
+
+# Full author-aligned French word edition, including the three shared phrases.
+wbw=json.loads((root/'french-wbw.json').read_text(encoding='utf-8'))
+assert len(wbw['words'])==77432 and len(wbw['verses'])==6236
+seen=[]
+for reference,units in wbw['verses'].items():
+ assert units and all(unit['text'].strip() for unit in units)
+ for unit in units:
+  assert all(word.startswith(reference+':') and wbw['words'][word] for word in unit['wordIDs'])
+  seen.extend(unit['wordIDs'])
+assert len(seen)==len(set(seen))==77432 and set(seen)==set(wbw['words'])
+assert len(wbw['combinedUnits'])==3
+assert (root/'FRENCH-WBW-NOTICE.md').is_file()
+print('French author word edition: all 77432 word IDs and 6236 verses verified')

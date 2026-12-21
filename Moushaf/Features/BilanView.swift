@@ -7,7 +7,8 @@ import Charts
     @State private var store=LearningProgramStore.shared
     @Query(sort:\ReadingDay.date,order:.reverse) private var days:[ReadingDay]
     @State private var section="Lecture"
-    @State private var period="7 j"
+    var initialSection:String="Lecture"
+    @State private var period="Aujourd’hui"
     @State private var summary=StudySummary()
     @State private var history=false
     @State private var practice=false
@@ -24,6 +25,7 @@ import Charts
             Picker("Bilan",selection:$section) {ForEach(["Lecture","Mémorisation","Révisions"],id:\.self) {Text($0)}}.pickerStyle(.segmented)
             if section=="Lecture" {lecture} else if section=="Mémorisation" {memorization} else {reviews}
         }.padding(16)}.background(Palette.ivory).navigationTitle("Mon bilan").navigationBarTitleDisplayMode(.inline)
+        .onAppear {section=initialSection}
         .task(id:"\(store.revision)-\(store.words.count)") {await store.prepare();if let nav=try? QuranNavigation.bundled() {summary=StudySummary.build(words:store.words,archive:store.archive,now:Date(),navigation:nav)}}
         .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:retryWords,title:"Retravailler les versets")}
     }

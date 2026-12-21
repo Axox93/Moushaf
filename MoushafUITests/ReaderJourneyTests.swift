@@ -26,20 +26,20 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts["progress-quiz-result"].waitForExistence(timeout:5))
         app.buttons["Terminer"].tap()
     }
-    func testProgressTabPeriodsChartAndGoalsRemainResponsive() {
+    func testProgressPeriodsAndJuzDetailsRemainResponsive() {
         let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
         XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))
-        app.segmentedControls["progress-period"].buttons["Mois"].tap()
-        app.buttons["progress-show-chart"].tap()
-        XCTAssertTrue(app.navigationBars["Graphique"].waitForExistence(timeout:8))
-        app.buttons["Fermer"].tap()
-        let all=app.buttons["progress-all-goals"]
-        for _ in 0..<3 {if all.isHittable {break};app.swipeUp()}
-        all.tap()
-        XCTAssertTrue(app.navigationBars["Mes objectifs"].waitForExistence(timeout:8))
-        app.buttons["Fermer"].tap()
-        app.buttons["Accueil"].tap()
-        XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:5))
+        app.segmentedControls["progress-period"].buttons["Total"].tap()
+        let grid=app.buttons["progress-juz-grid"]
+        for _ in 0..<4 {if grid.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(grid.isHittable);grid.tap()
+        let cell=app.buttons["juz-cell-30"]
+        for _ in 0..<4 {if cell.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(cell.isHittable);cell.tap()
+        let open=app.buttons["juz-open-mushaf"]
+        for _ in 0..<5 {if open.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(open.isHittable);open.tap()
+        XCTAssertTrue(app.buttons["Menu de lecture"].waitForExistence(timeout:15))
     }
     func testHomeShortcutsAndProgrammeSummaryKeepExistingToolsAccessible() {
         let app=XCUIApplication();app.launch()
@@ -137,6 +137,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(word.waitForExistence(timeout:15));word.press(forDuration:0.6)
         let note=app.textViews["Ma note"]
         let expectedNote="Note conservée après suppression"
+        for _ in 0..<4 {if note.isHittable {break};app.swipeUp()}
         XCTAssertTrue(note.waitForExistence(timeout:5));note.tap();note.typeText(expectedNote)
         assertNoteText(note,expectedNote,stage:"Before saving")
         app.buttons["Enregistrer"].tap()
@@ -171,6 +172,31 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts["49:12"].waitForExistence(timeout:8))
         app.buttons["Fermer la traduction"].tap()
         XCTAssertTrue(app.buttons["reader-microphone"].waitForExistence(timeout:5))
+    }
+    func testManualValidationWorksWithoutMicrophoneAndReturnsHome() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-523","--uitest-deny-microphone"];app.launch()
+        let menu=app.buttons["Menu de lecture"]
+        XCTAssertTrue(menu.waitForExistence(timeout:15));menu.tap()
+        XCTAssertFalse(app.buttons["Valider la page"].exists)
+        app.buttons["Valider mon apprentissage"].tap()
+        XCTAssertTrue(app.segmentedControls["Passage"].waitForExistence(timeout:8))
+        app.segmentedControls["Passage"].buttons["Versets"].tap()
+        XCTAssertTrue(app.buttons["manual-verse-52:1"].waitForExistence(timeout:5))
+        app.segmentedControls["Passage"].buttons["Une page"].tap()
+        let save=app.buttons["manual-validation-save"]
+        for _ in 0..<8 {if save.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(save.isHittable);save.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout:8));menu.tap();app.buttons["Revenir à l’accueil"].tap()
+        XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:8))
+    }
+    func testEyeHidesWordsButKeepsMarkersAndHeader() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
+        let word=app.buttons["quran-word-2:3:1"]
+        XCTAssertTrue(word.waitForExistence(timeout:15));app.buttons["reader-toggle-controls"].tap()
+        XCTAssertTrue(word.label.hasPrefix("Mot masqué"))
+        XCTAssertTrue(app.buttons["Menu de lecture"].exists)
+        app.buttons["reader-toggle-controls"].tap()
+        XCTAssertFalse(word.label.hasPrefix("Mot masqué"))
     }
     private func assertNoteText(_ note:XCUIElement,_ expected:String,stage:String,file:StaticString=#filePath,line:UInt=#line) {
         // SwiftUI can expose the editor before its restored binding reaches AX.

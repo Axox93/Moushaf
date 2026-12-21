@@ -74,6 +74,18 @@ if [[ "${1:-test}" == "test" ]]; then
   xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-progress
   sleep 3
   xcrun simctl io "$simulator_id" screenshot build/Progres.png
+  for screen in Settings Appearance Colors Voice Bilan Bilan-Memorisation Bilan-Revisions Errors Signal Planning; do
+    xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+    xcrun simctl launch "$simulator_id" org.moushaf.ios "--uitest-screen-$screen" --uitest-demo-data
+    sleep 4
+    xcrun simctl io "$simulator_id" screenshot "build/$screen.png"
+  done
+  for screen in masked annotation validation; do
+    xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
+    xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-page-2 "--uitest-$screen"
+    sleep 4
+    xcrun simctl io "$simulator_id" screenshot "build/Reader-$screen.png"
+  done
   for stage in 1 2 3 4; do
     xcrun simctl terminate "$simulator_id" org.moushaf.ios || true
     xcrun simctl launch "$simulator_id" org.moushaf.ios --uitest-programme "--uitest-setup-step-$stage"

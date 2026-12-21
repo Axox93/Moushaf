@@ -83,7 +83,7 @@ import SwiftData
                 .navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
                 .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(.white,in:Circle())}.accessibilityLabel("Réglages")}}
                 .sheet(isPresented:$showProgress) {ProgressViewScreen(open:{page,ref in showProgress=false;if let openPosition {openPosition(page,ref)} else {open(page)}})}
-                .task {await learning.prepare()}
+                .task {await learning.prepare();learning.ensureCurrentDayPlan()}
         }.foregroundStyle(Palette.burgundy)
     }
     private var hero:some View {

@@ -62,8 +62,20 @@ extension View {
             Divider()
             if store.archive.configuration==nil {Button("Créer mon programme",action:openDay)}
             else if !planned {Text("Jour de repos").font(.body)}
-            else {Button(action:openDay) {HStack {Text(store.today(.sabaq)?.label ?? "Mes révisions du jour").multilineTextAlignment(.leading);Spacer();Image(systemName:"chevron.right")}}}
+            else {
+                let plan=store.currentDayPlan
+                let learning=plan?.learning ?? [],reviews=(plan?.recent ?? [])+(plan?.acquired ?? [])
+                dailyRow("Apprendre",symbol:"book",ids:learning,remaining:store.today(.sabaq)?.words.map(\.id) ?? [])
+                Divider()
+                dailyRow("Réviser",symbol:"arrow.triangle.2.circlepath",ids:reviews,remaining:(store.today(.sabqi)?.words.map(\.id) ?? [])+(store.today(.manzil)?.words.map(\.id) ?? []))
+            }
+
         }.dashboardCard()
+    }
+    private func dailyRow(_ title:String,symbol:String,ids:[String],remaining:[String])->some View {
+        let groups=Dictionary(grouping:ids,by:{$0.split(separator:":").prefix(2).joined(separator:":")})
+        let pending=Set(remaining),total=groups.count,done=groups.values.filter {$0.allSatisfy {!pending.contains($0)}}.count
+        return Button(action:openDay) {HStack {Label(title,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}
     }
 }
 

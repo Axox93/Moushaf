@@ -25,6 +25,7 @@ import SwiftData
     @State private var number=520
     @State private var menus=true
     @State private var textMasked=false
+    @State private var revealed:Set<String>=[]
     @State private var validation:ManualValidationKind?
     @State private var wordByWord=true
     @State private var sessionStarted=Date()
@@ -52,12 +53,14 @@ import SwiftData
             Group {
                 HStack {
                     Menu {
-                        Button("Parcourir") {browsing=true}
-                        Button("Choisir une page") {pageInput=String(number);pagePicker=true}
-                        Button("Page précédente") {navigate(-1)}.disabled(number<=1)
-                        Button("Page suivante") {navigate(1)}.disabled(number>=604)
-                        Button("Valider la page",systemImage:"checkmark.circle") {record(validated:true)}
-                        Button("Fermer la lecture") {dismiss()}
+                        Section("Valider mon travail · page \(number)") {
+                            Button("Valider mon apprentissage",systemImage:"graduationcap") {validation = .learning}
+                            Button("Valider ma révision",systemImage:"arrow.triangle.2.circlepath") {validation = .review}
+                        }
+                        Button("Parcourir",systemImage:"safari") {browsing=true}
+                        Button("Choisir une page",systemImage:"book") {pageInput=String(number);pagePicker=true}
+                        Divider()
+                        Button("Revenir à l’accueil",systemImage:"house.fill") {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}
                     } label: { Image(systemName:"line.3.horizontal").frame(width:44,height:44) }.accessibilityLabel("Menu de lecture")
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
@@ -67,7 +70,7 @@ import SwiftData
             }
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(voice.verifiedWordIDs) : [],errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.verifiedWordIDs)) : [],errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -120,7 +123,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle()},controlsVisible:!textMasked,onTranslation:openTranslation)
+                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -133,10 +136,11 @@ import SwiftData
         .onReceive(ticker) { now in
             defer { lastTick=now }
             guard scenePhase == .active,model.page != nil,now.timeIntervalSince(lastInteraction)<60 else { return }
-            do { let day=try today();let delta=min(15,max(0,now.timeIntervalSince(lastTick)));day.activeSeconds+=delta;try context.save();learning.recordReading(id:session,started:sessionStarted,page:number,seconds:delta) } catch { self.error=error.localizedDescription }
+            flushReading(now)
         }
-        .onChange(of:scenePhase) { _,phase in lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
-        .onDisappear { rememberPosition();Task { await voice.dispose() } }
+        .onChange(of:scenePhase) { old,phase in if old == .active {flushReading(Date())};lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
+        .onDisappear {flushReading(Date());rememberPosition();Task { await voice.dispose() } }
+        .onChange(of:voice.verifiedWordIDs) {_,ids in if textMasked {revealed.formUnion(ids);revealed.subtract(voice.alerts.map {$0.location.wordID})}}
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
@@ -238,6 +242,9 @@ import SwiftData
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}
+        if CommandLine.arguments.contains("--uitest-masked") {textMasked=true}
+        if CommandLine.arguments.contains("--uitest-annotation"),let word=model.page?.words.first {model.selected=word;annotate=true}
+        if CommandLine.arguments.contains("--uitest-validation") {validation = .learning}
         #endif
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
@@ -274,6 +281,13 @@ import SwiftData
     private func toggleBookmark() {
         if let mark=bookmarks.first(where:{$0.page==number && $0.wordID==nil}) { context.delete(mark) }
         else { context.insert(Bookmark(page:number)) };save()
+    }
+    private func flushReading(_ now:Date) {
+        defer {lastTick=now}
+        guard model.page != nil,now.timeIntervalSince(lastInteraction)<60 else {return}
+        let delta=min(15,max(0,now.timeIntervalSince(lastTick)))
+        guard delta>0.1 else {return}
+        do {let day=try today();day.activeSeconds+=delta;try context.save();learning.recordReading(id:session,started:sessionStarted,page:number,seconds:delta)} catch {self.error=error.localizedDescription}
     }
     private func today() throws -> ReadingDay {
         let days=try context.fetch(FetchDescriptor<ReadingDay>())

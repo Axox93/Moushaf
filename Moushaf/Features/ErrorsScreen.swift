@@ -8,7 +8,11 @@ import SwiftUI
     @State private var practice=false
     private var signals:[LearningPersonalError] {store.archive.errors.filter {$0.profileID==store.archive.profileID}}
     private var filtered:[LearningPersonalError] {
-        let values=signals.filter {filter=="Tous" || (filter=="À vérifier" ? $0.status == .unchecked : $0.status != .unchecked)}
+        let rows=Dictionary(grouping:signals,by:\.wordID).values.compactMap {group->LearningPersonalError? in
+            guard var row=group.first(where:{$0.status == .unchecked}) ?? group.first else {return nil}
+            row.dates=group.flatMap(\.dates).sorted();row.corrections=group.flatMap(\.corrections).sorted();return row
+        }
+        let values=rows.filter {filter=="Tous" || (filter=="À vérifier" ? $0.status == .unchecked : $0.status != .unchecked)}
         return values.sorted {a,b in switch sort {case "Fréquence":return a.dates.count != b.dates.count ? a.dates.count>b.dates.count : a.wordID<b.wordID;case "Sourate":return (a.chapter,a.verse,a.wordID)<(b.chapter,b.verse,b.wordID);default:return (a.dates.max() ?? .distantPast)>(b.dates.max() ?? .distantPast)}}
     }
     var body:some View {

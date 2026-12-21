@@ -242,7 +242,7 @@ enum LearningSchedule {
         persist()
         if error != nil { throw CocoaError(.fileWriteUnknown) }
     }
-    func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;persist();replanReminders() }
+    func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;archive.dailyPlans=(archive.dailyPlans ?? []).filter {!clock.calendar.isDate($0.date,inSameDayAs:clock.now()) || $0.profileID != archive.profileID};persist();replanReminders() }
     func declareAcquired(wordIDs:Set<String>) {
         let known=learned;var group:[LearningWord]=[]
         func commit() {

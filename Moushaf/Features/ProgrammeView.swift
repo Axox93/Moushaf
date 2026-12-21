@@ -4,6 +4,7 @@ import SwiftData
 @MainActor struct ProgrammeView:View {
     let open:(Int)->Void
     var initialSection:Int = -1
+    var openPosition:((Int,String?)->Void)?=nil
     @State private var store=LearningProgramStore.shared
     @State private var section = -1
     @State private var setup=false
@@ -28,7 +29,7 @@ import SwiftData
                         ContentUnavailableView("Mon programme",systemImage:"calendar.badge.plus",description:Text("Choisissez un passage, votre rythme et vos journées. Vos lectures libres restent indépendantes."))
                         Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent)
                     } else {
-                        switch section { case -1:overview;case 0:today;case 1:WeeklyPlanningView(store:store,open:open);case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,_ in open(page)})} }
+                        switch section { case -1:overview;case 0:today;case 1:WeeklyPlanningView(store:store,open:open);case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,ref in if let openPosition {openPosition(page,ref)} else {open(page)}})} }
                     }
                 }.padding(18)
             }.background(Palette.ivory).navigationTitle("Mon programme").navigationBarTitleDisplayMode(.inline)

@@ -33,11 +33,14 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
     @State private var destination:PageDestination?
     @State private var previewTafsir:TafsirDestination?
     @State private var openingError:String?
+    #if DEBUG
+    @State private var studyPreview:String?
+    #endif
     var body:some View {
         TabView(selection:$tab) {
             HomeView(open:open,openPosition:openPosition,openTab:{tab=$0},openProgramme:{programmeSection=$0;tab=2}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
-            ProgrammeView(open:open,initialSection:programmeSection).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
+            ProgrammeView(open:open,initialSection:programmeSection,openPosition:openPosition).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             ProgressScreen(open:openPosition).tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
         }
         .fullScreenCover(item:$destination) { destination in
@@ -61,6 +64,10 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-tafsir") { previewTafsir = .init(reference:"1:1",author:42) }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
         }
+        #if DEBUG
+        .sheet(isPresented:Binding(get:{studyPreview != nil},set:{if !$0 {studyPreview=nil}})) {if let studyPreview {StudyPreview(screen:studyPreview)}}
+        .task {if let argument=CommandLine.arguments.first(where:{$0.hasPrefix("--uitest-screen-")}) {studyPreview=String(argument.dropFirst("--uitest-screen-".count))}}
+        #endif
         .alert("Ouverture du Coran",isPresented:Binding(get:{openingError != nil},set:{if !$0 { openingError=nil }})) { Button("Fermer") {} } message:{ Text(openingError ?? "") }
     }
     private func open(_ page:Int) { destination=PageDestination(id:page) }

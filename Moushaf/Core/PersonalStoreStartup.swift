@@ -8,14 +8,39 @@ import OSLog
 /// A failed staged migration must never lead to deleting or replacing the user's store.
 @MainActor enum PersonalStoreBootstrap {
     typealias Opener = (URL, Bool) throws -> ModelContainer
-    static let recoveryKey = "personalStore.activeRecovery.v1"
-    static var defaultURL:URL { ModelConfiguration(cloudKitDatabase:.none).url }
+    static let recoveryKey = "personalStore.privateRecovery.v2"
+    // Never let re-signing entitlements select an unrelated App Group's default.store.
+    static var defaultURL:URL { URL(fileURLWithPath:NSHomeDirectory(),isDirectory:true).appending(path:"Library/Application Support/Tilawa/Personal/tilawa-personal.store") }
+    static func preparePrivateStore(target:URL,legacy:[URL])throws {
+        guard !FileManager.default.fileExists(atPath:target.path) else {return}
+        try FileManager.default.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
+        for source in legacy where source.standardizedFileURL != target.standardizedFileURL && FileManager.default.fileExists(atPath:source.path) {
+            // Read only identity metadata. Never open, migrate, copy, or export a foreign store.
+            guard try PersonalStoreSnapshot.isTilawaStore(at:source) else {continue}
+            let expected=try PersonalStoreSnapshot.counts(at:source)
+            let temporary=target.deletingLastPathComponent().appendingPathComponent("import-\(UUID()).store")
+            try PersonalStoreSnapshot.copy(from:source,to:temporary)
+            guard try expected==PersonalStoreSnapshot.counts(at:temporary) else {throw StoreRecoveryError.recordCountMismatch}
+            try FileManager.default.moveItem(at:temporary,to:target)
+            return
+        }
+    }
+    static func legacyURLs(defaults:UserDefaults)->[URL] {
+        let local=URL(fileURLWithPath:NSHomeDirectory(),isDirectory:true).appending(path:"Library/Application Support/default.store")
+        let automatic=ModelConfiguration(cloudKitDatabase:.none).url
+        var urls:[URL]=[]
+        if let value=defaults.string(forKey:"personalStore.activeRecovery.v1"),let id=UUID(uuidString:value) {
+            urls += [local,automatic].map {$0.deletingLastPathComponent().appending(path:"TilawaRecovery/\(id.uuidString)/personal.store")}
+        }
+        return urls+[local,automatic]
+    }
     static func makeContainer(_ url:URL,_ staged:Bool)throws->ModelContainer {
         try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),
             migrationPlan:staged ? PersonalMigrationPlan.self : nil,
             configurations:[ModelConfiguration(url:url,cloudKitDatabase:.none)])
     }
     static func open(original:URL?=nil,defaults:UserDefaults = .standard,opener:Opener?=nil)throws->ModelContainer {
+        if original==nil {try preparePrivateStore(target:defaultURL,legacy:legacyURLs(defaults:defaults))}
         let original=original ?? defaultURL,opener=opener ?? makeContainer
         let parent=original.deletingLastPathComponent().appendingPathComponent("TilawaRecovery",isDirectory:true)
         let active=defaults.string(forKey:recoveryKey).flatMap(UUID.init(uuidString:))
@@ -65,6 +90,27 @@ enum StoreRecoveryError:LocalizedError {
 }
 
 enum PersonalStoreSnapshot {
+    static func isTilawaStore(at url:URL)throws->Bool {
+        let names=try entityNames(at:url)
+        let personal:Set<String>=["Annotation","Bookmark","ReadingDay","BookmarkCollection"]
+        let found=personal.intersection(names)
+        if found.isEmpty {return false}
+        guard found==personal else {throw StoreRecoveryError.sqlite("format Tilawa incomplet ; les fichiers sont conservés")}
+        let history:Set<String>=["CHANGE","TRANSACTION","TRANSACTIONSTRING"]
+        guard names.subtracting(personal).subtracting(history).isEmpty else {return false}
+        return true
+    }
+    static func entityNames(at url:URL)throws->Set<String> {
+        var db:OpaquePointer?,statement:OpaquePointer?
+        guard sqlite3_open_v2(url.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let db {sqlite3_close(db)};throw StoreRecoveryError.sqlite("base héritée illisible")}
+        defer {sqlite3_finalize(statement);sqlite3_close(db)}
+        guard sqlite3_prepare_v2(db,"SELECT Z_NAME FROM Z_PRIMARYKEY",-1,&statement,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("identité de la base héritée illisible")}
+        var names:Set<String>=[]
+        var step=sqlite3_step(statement)
+        while step==SQLITE_ROW {if let raw=sqlite3_column_text(statement,0) {names.insert(String(cString:raw).components(separatedBy:".").last ?? "")};step=sqlite3_step(statement)}
+        guard step==SQLITE_DONE,!names.isEmpty else {throw StoreRecoveryError.sqlite("identité de la base héritée incomplète")}
+        return names
+    }
     static func copy(from source:URL,to target:URL)throws {
         var input:OpaquePointer?
         guard sqlite3_open_v2(source.path,&input,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let input {sqlite3_close(input)};throw StoreRecoveryError.sqlite("lecture impossible")}
@@ -131,9 +177,15 @@ enum PersonalStoreSnapshot {
     func rescueArchive()throws->Data {
         let original=PersonalStoreBootstrap.defaultURL,parent=original.deletingLastPathComponent()
         var files:[String:Data]=[:]
-        for suffix in ["","-wal","-shm"] {
-            let url=URL(fileURLWithPath:original.path+suffix)
-            if FileManager.default.fileExists(atPath:url.path) {files["original/"+url.lastPathComponent]=try Data(contentsOf:url)}
+        var sources=[original]
+        for url in PersonalStoreBootstrap.legacyURLs(defaults:.standard) where url != original && FileManager.default.fileExists(atPath:url.path) {
+            if (try? PersonalStoreSnapshot.isTilawaStore(at:url))==true {sources.append(url)}
+        }
+        for (index,source) in sources.enumerated() {
+            for suffix in ["","-wal","-shm"] {
+                let url=URL(fileURLWithPath:source.path+suffix)
+                if FileManager.default.fileExists(atPath:url.path) {files["personal-\(index)/"+url.lastPathComponent]=try Data(contentsOf:url)}
+            }
         }
         let recovery=parent.appendingPathComponent("TilawaRecovery")
         if let iterator=FileManager.default.enumerator(at:recovery,includingPropertiesForKeys:[.isRegularFileKey]) {

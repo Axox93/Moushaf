@@ -74,9 +74,12 @@ import SwiftUI
     @State private var saving=false
     @State private var validationID=UUID()
     @State private var priorTakeID:String?
+    @State private var countedTakes:Set<String>=[]
+    @State private var practiceSeconds:Double=0
     private var references:[String] {var seen:Set<String>=[];return words.map {"\($0.chapter):\($0.verse)"}.filter {seen.insert($0).inserted}}
     private var current:[LearningWord] {guard references.indices.contains(index) else {return []};return words.filter {"\($0.chapter):\($0.verse)"==references[index]}}
     private var passage:RecitationPassage? {guard let first=current.first else {return nil};return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:first.verse)}
+    private func countTake() {if let take=voice.lastTake,countedTakes.insert(take.id).inserted {practiceSeconds+=take.seconds}}
     private var verified:Bool {guard let take=voice.lastTake,!current.isEmpty else {return false};let ids=Set(current.map(\.id));return ids.isSubset(of:take.words) && !take.faults.contains {ids.contains($0.location.wordID)}}
     var body:some View {
         NavigationStack {ScrollView {VStack(alignment:.leading,spacing:20) {
@@ -95,12 +98,13 @@ import SwiftUI
                 if index+1==references.count,let block {
                     Text("Évaluer la séance entière").font(.headline)
                     Picker("Évaluation",selection:$assessment) {ForEach(ManualAssessment.allCases) {Text($0.rawValue).tag($0)}}
-                    Button("Valider \(block == .sabaq ? "mon apprentissage" : "ma révision")") {Task {await voice.stop();do {try store.validateManual(wordIDs:Set(words.map(\.id)),block:block,assessment:assessment,id:validationID);saving=true;message="Validation enregistrée dans ton bilan."} catch {message=error.localizedDescription}}}.buttonStyle(StudyPrimaryButton()).disabled(saving)
+                    Button("Valider \(block == .sabaq ? "mon apprentissage" : "ma révision")") {Task {await voice.stop();countTake();do {try store.validateManual(wordIDs:Set(words.map(\.id)),block:block,assessment:assessment,activeSeconds:practiceSeconds,id:validationID);saving=true;message="Validation enregistrée dans ton bilan."} catch {message=error.localizedDescription}}}.buttonStyle(StudyPrimaryButton()).disabled(saving)
                     Text("La validation est aussi possible sans microphone, selon ton auto-évaluation.").font(.caption).foregroundStyle(.secondary)
                 }
                 if let message {Text(message).font(.subheadline)}
             } else {ContentUnavailableView("Séance terminée",systemImage:"checkmark.circle")}
         }.padding(18)}.background(Palette.ivory).navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
+        .onChange(of:voice.lastTake?.id) {_,_ in countTake()}
         .task(id:index) {verseText="";if let word=current.first,let verse=try? await OfflineLibrary.shared.verse(chapter:word.chapter,verse:word.verse) {verseText=verse.text}}
         .onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}
         }

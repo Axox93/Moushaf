@@ -7,7 +7,8 @@ import XCTest
         let store=await store(),ids=Set(["1:1:1","1:1:2"]),id=UUID()
         try store.validateManual(wordIDs:ids,block:.sabaq,assessment:.again,id:id)
         XCTAssertTrue(store.learned.isEmpty)
-        try store.validateManual(wordIDs:ids,block:.sabaq,assessment:.fluent,id:UUID())
+        try store.validateManual(wordIDs:ids,block:.sabaq,assessment:.fluent,activeSeconds:12.5,id:UUID())
+        XCTAssertEqual(store.archive.results.last?.activeSeconds,12.5)
         let count=store.archive.results.count
         try store.validateManual(wordIDs:ids,block:.manzil,assessment:.fluent,id:id)
         XCTAssertEqual(store.archive.results.count,count);XCTAssertEqual(store.learned,ids)

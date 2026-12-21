@@ -71,15 +71,16 @@ extension PlannedLearning {
     }
 }
 @MainActor extension LearningProgramStore {
-    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,id:UUID=UUID())throws {
+    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,activeSeconds:Double?=nil,id:UUID=UUID())throws {
         guard error==nil else {throw CocoaError(.fileWriteUnknown)}
         guard !archive.results.contains(where:{$0.id==id}) else {return}
         let selected=words.filter {wordIDs.contains($0.id)}
-        guard !selected.isEmpty,selected.count==wordIDs.count,(0...1440).contains(minutes) else {throw CocoaError(.fileReadCorruptFile)}
+        let seconds=activeSeconds ?? Double(minutes*60)
+        guard !selected.isEmpty,selected.count==wordIDs.count,(0...1440).contains(minutes),seconds.isFinite,(0...86400).contains(seconds) else {throw CocoaError(.fileReadCorruptFile)}
         ensureCurrentDayPlan()
         var next=archive
         let interval=LearningSchedule.interval(grade:assessment.grade,previous:nil,overrides:archive.configuration?.reviewIntervals)
-        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:Double(minutes*60),hints:[],note:"Validation manuelle · \(assessment.rawValue)",manualValidation:true))
+        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:seconds,hints:[],note:"Validation manuelle · \(assessment.rawValue)",manualValidation:true))
         if block != .sabaq,assessment == .fluent {
             for i in next.errors.indices where next.errors[i].profileID==archive.profileID && wordIDs.contains(next.errors[i].wordID) && next.errors[i].recognitionError != true && !next.errors[i].corrected {
                 next.errors[i].successfulReads=min(2,(next.errors[i].successfulReads ?? 0)+1);next.errors[i].corrected=next.errors[i].successfulReads==2;next.errors[i].manualCorrection=true;next.errors[i].corrections.append(clock.now())

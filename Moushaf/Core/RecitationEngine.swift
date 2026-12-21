@@ -208,7 +208,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
 }
 
 @MainActor @Observable final class RecitationController {
-    struct TakeReport:Identifiable {let id:String;let words:Set<String>;let faults:[RecitationAlert]}
+    struct TakeReport:Identifiable {let id:String;let words:Set<String>;let faults:[RecitationAlert];var seconds:Double=0}
     enum State:String { case idle="Arrêt",preparing="Préparation",searching="Recherche du passage",listening="En écoute",paused="Pause",uncertain="Position incertaine",failed="Indisponible" }
     var state:State = .idle
     var progress:Double=0
@@ -363,8 +363,9 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         for signal in finalSignals {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
         if let id=practiceID {
             let valid=stableWords.subtracting(unverifiedWords)
-            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:startedAt.map {Date().timeIntervalSince($0)} ?? 0,recording:engine.recordedTake,guided:passage != nil)
-            lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values))
+            let seconds=startedAt.map {Date().timeIntervalSince($0)} ?? 0
+            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil)
+            lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values),seconds:seconds)
         }
         startedAt=nil
         practiceID=nil;stableWords=[];takeFaults=[:]

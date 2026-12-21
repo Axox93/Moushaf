@@ -19,7 +19,7 @@ import Charts
     private var practices:[RecitationPractice] {(store.archive.recitationPractices ?? []).filter {$0.profileID==store.archive.profileID && $0.date>=start}}
     private var recited:Set<String> {Set(practices.flatMap(\.wordIDs))}
     private var recitedVerses:Int {Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"}).values.filter {$0.allSatisfy {recited.contains($0.id)}}.count}
-    private func duration(_ value:Double)->String {let n=Int(value/60);return n<60 ? "\(n) min" : "\(n/60) h \(String(format:"%02d",n%60))"}
+    private func duration(_ value:Double)->String {let n=Int(value/60);if value<60 {return "\(Int(value)) s"};return n<60 ? "\(n) min" : "\(n/60) h \(String(format:"%02d",n%60))"}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:18) {
             Picker("Bilan",selection:$section) {ForEach(["Lecture","Mémorisation","Révisions"],id:\.self) {Text($0)}}.pickerStyle(.segmented)

@@ -29,8 +29,9 @@ import OSLog
             try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
             let pristine=folder.appendingPathComponent("before-recovery.store")
             // SQLite backup includes committed WAL records; copying only default.store would lose them.
+            let expected=try PersonalStoreSnapshot.counts(at:selected)
             try PersonalStoreSnapshot.copy(from:selected,to:pristine)
-            let expected=try PersonalStoreSnapshot.counts(at:pristine)
+            guard try PersonalStoreSnapshot.counts(at:pristine)==expected else {throw StoreRecoveryError.recordCountMismatch}
             let candidate=folder.appendingPathComponent("personal.store")
             try PersonalStoreSnapshot.copy(from:pristine,to:candidate)
             do {
@@ -65,15 +66,15 @@ enum StoreRecoveryError:LocalizedError {
 
 enum PersonalStoreSnapshot {
     static func copy(from source:URL,to target:URL)throws {
-        var input:OpaquePointer?,output:OpaquePointer?
+        var input:OpaquePointer?
         guard sqlite3_open_v2(source.path,&input,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let input {sqlite3_close(input)};throw StoreRecoveryError.sqlite("lecture impossible")}
         defer {sqlite3_close(input)}
         guard !FileManager.default.fileExists(atPath:target.path) else {throw CocoaError(.fileWriteFileExists)}
-        guard sqlite3_open_v2(target.path,&output,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE,nil)==SQLITE_OK else {if let output {sqlite3_close(output)};throw StoreRecoveryError.sqlite("écriture impossible")}
-        defer {sqlite3_close(output)}
-        guard let backup=sqlite3_backup_init(output,"main",input,"main") else {throw StoreRecoveryError.sqlite("initialisation impossible")}
-        let result=sqlite3_backup_step(backup,-1),finished=sqlite3_backup_finish(backup)
-        guard result==SQLITE_DONE && finished==SQLITE_OK else {throw StoreRecoveryError.sqlite("copie incomplète (\(result))")}
+        // VACUUM INTO is a transactional snapshot, including committed WAL pages.
+        // Its INTO form leaves the source untouched and writes a standalone database.
+        let destination=target.path.replacingOccurrences(of:"'",with:"''")
+        let result=sqlite3_exec(input,"VACUUM main INTO '\(destination)'",nil,nil,nil)
+        guard result==SQLITE_OK else {throw StoreRecoveryError.sqlite("copie incomplète : \(String(cString:sqlite3_errmsg(input)))")}
     }
     static func counts(at url:URL)throws->[Int] {
         var db:OpaquePointer?
@@ -83,7 +84,7 @@ enum PersonalStoreSnapshot {
         // then count their rows instead of assuming ZANNOTATION / ZBOOKMARK names.
         var metadata:OpaquePointer?,entities:[String:Int]=[:]
         defer {sqlite3_finalize(metadata)}
-        guard sqlite3_prepare_v2(db,"SELECT Z_ENT,Z_NAME FROM Z_PRIMARYKEY",-1,&metadata,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("métadonnées personnelles absentes")}
+        guard sqlite3_prepare_v2(db,"SELECT Z_ENT,Z_NAME FROM Z_PRIMARYKEY",-1,&metadata,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("métadonnées personnelles absentes : \(String(cString:sqlite3_errmsg(db)))")}
         while sqlite3_step(metadata)==SQLITE_ROW {
             if let raw=sqlite3_column_text(metadata,1) {entities[String(cString:raw).components(separatedBy:".").last ?? ""]=Int(sqlite3_column_int64(metadata,0))}
         }

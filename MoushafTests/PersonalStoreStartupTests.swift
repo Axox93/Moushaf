@@ -21,6 +21,20 @@ import SwiftData
         XCTAssertEqual(try reopened.mainContext.fetch(FetchDescriptor<Bookmark>()).first?.wordID,"50:36:1")
         XCTAssertNil(defaults.string(forKey:PersonalStoreBootstrap.recoveryKey))
     }
+    func testSnapshotIncludesCommittedWALWhileOriginalContainerIsStillOpen()throws {
+        let (url,defaults,suite)=try fixture()
+        defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}
+        let original=try PersonalStoreBootstrap.makeContainer(url,true)
+        defer {withExtendedLifetime(original) {}}
+        original.mainContext.insert(Bookmark(page:517,wordID:"49:13:1"));try original.mainContext.save()
+        let copied=url.deletingLastPathComponent().appendingPathComponent("snapshot.store")
+        try PersonalStoreSnapshot.copy(from:url,to:copied)
+        XCTAssertEqual(try PersonalStoreSnapshot.counts(at:copied),[0,1,0,0])
+        let restored=try PersonalStoreBootstrap.makeContainer(copied,false)
+        XCTAssertEqual(try restored.mainContext.fetch(FetchDescriptor<Bookmark>()).first?.wordID,"49:13:1")
+        original.mainContext.insert(Bookmark(page:520));try original.mainContext.save()
+        XCTAssertEqual(try restored.mainContext.fetchCount(FetchDescriptor<Bookmark>()),1)
+    }
     func testFailedStagedOpenRecoversOnlyOnCopyPreservesAllEntitiesAndReopens()throws {
         let (url,defaults,suite)=try fixture()
         defer {defaults.removePersistentDomain(forName:suite);try? FileManager.default.removeItem(at:url.deletingLastPathComponent())}

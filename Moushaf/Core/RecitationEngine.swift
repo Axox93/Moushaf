@@ -208,6 +208,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
 }
 
 @MainActor @Observable final class RecitationController {
+    /// Optional assignment scope: context visible on the full page is not part of the exercise.
+    var allowedWordIDs:Set<String>?
     struct TakeReport:Identifiable {let id:String;let words:Set<String>;let faults:[RecitationAlert];var seconds:Double=0}
     enum State:String { case idle="Arrêt",preparing="Préparation",searching="Recherche du passage",listening="En écoute",paused="Pause",uncertain="Position incertaine",failed="Indisponible" }
     var state:State = .idle
@@ -321,9 +323,9 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
                 guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
             }
             relocationCandidate=nil;location=value;state = .listening
-            if passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true {stableWords.insert(value.wordID)}
+            if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
-        case .alert(let value):if !handledAlerts.contains(value.id) {
+        case .alert(let value):if (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {alerts.append(value);if active {notifyError()}}

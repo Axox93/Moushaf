@@ -1,6 +1,17 @@
 import SwiftUI
 
-struct StudySessionDestination:Identifiable {let id=UUID();let words:[LearningWord];let block:LearningBlock}
+struct StudySessionDestination:Identifiable {
+    let id=UUID();let words:[LearningWord];let block:LearningBlock
+    var title:String {block == .sabaq ? "Mon apprentissage" : "Ma révision"}
+    var wordIDs:Set<String> {Set(words.map(\.id))}
+    var chapters:[Int] {var seen:Set<Int>=[];return words.map(\.chapter).filter {seen.insert($0).inserted}}
+    func passage(chapter:Int)->RecitationPassage? {
+        let segment=words.filter {$0.chapter==chapter}.sorted {($0.verse,$0.position)<($1.verse,$1.position)}
+        guard let first=segment.first,let last=segment.last else {return nil}
+        return .init(chapter:chapter,firstVerse:first.verse,lastVerse:last.verse,firstWord:first.position,lastWord:last.position)
+    }
+    func nextChapter(after chapter:Int)->Int? {guard let index=chapters.firstIndex(of:chapter),chapters.indices.contains(index+1) else {return nil};return chapters[index+1]}
+}
 @MainActor struct WeeklyPlanningView:View {
     @Bindable var store:LearningProgramStore
     let open:(Int)->Void
@@ -30,7 +41,7 @@ struct StudySessionDestination:Identifiable {let id=UUID();let words:[LearningWo
             if selected>store.clock.adding(30,to:store.clock.day(store.clock.now())) {Text("Les prévisions détaillées couvrent les 31 prochains jours.").font(.subheadline).foregroundStyle(.secondary)}
         }.padding(18)}.background(Palette.ivory).navigationTitle("Mon planning").navigationBarTitleDisplayMode(.inline)
         .task(id:fingerprint) {await store.prepare();store.ensureCurrentDayPlan();forecast=PlannedLearning.grouped(store.forecast(days:31))}
-        .fullScreenCover(item:$session) {target in VersePracticeSession(words:target.words,title:target.block == .sabaq ? "Mon apprentissage" : "Ma révision",block:target.block)}
+        .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
     }
     private func moveWeek(_ amount:Int) {if let next=Calendar.current.date(byAdding:.day,value:amount,to:week) {week=next;selected=next}}
     private var revisionCard:some View {
@@ -51,5 +62,5 @@ struct StudySessionDestination:Identifiable {let id=UUID();let words:[LearningWo
     }
     private func totals(_ items:[LearningWord],review:Bool)->some View {let total=Set(items.map {"\($0.chapter):\($0.verse)"}).count;let done=completed(Set(items.map(\.id)),review:review);return VStack(alignment:.leading,spacing:8) {Text("\(done) / \(total) versets · \(Set(items.map(\.page)).count) page(s)").font(.caption).foregroundStyle(.secondary);ProgressView(value:Double(done),total:Double(max(1,total))).tint(Palette.burgundy)}}
     private func passages(_ items:[LearningWord])->some View {let chapters=Dictionary(grouping:items,by:\.chapter);return ForEach(chapters.keys.sorted(),id:\.self) {chapter in if let first=chapters[chapter]?.first,let last=chapters[chapter]?.last {Button {open(first.page)} label:{HStack {VStack(alignment:.leading,spacing:5) {Text(ChapterNames.name(chapter)).font(.subheadline.bold());Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right")}.padding(.vertical,7)};Divider()}}}
-    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("Réciter la séance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block)}.buttonStyle(StudyPrimaryButton())}}
+    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("Réciter la séance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
 }

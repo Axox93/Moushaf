@@ -356,7 +356,11 @@ import SwiftData
     init(draft:LearningDraft) { _draft=State(initialValue:draft);_mask=State(initialValue:draft.mask ?? 100);_firstWord=State(initialValue:draft.firstWordOnly ?? false) }
     private var words:[LearningWord] { draft.passage.words.filter {$0.page==draft.page} }
     private var hidden:Set<String> {
+        hiddenWords(page:draft.page)
+    }
+    private func hiddenWords(page:Int)->Set<String> {
         guard draft.stage==2 else { return [] }
+        let words=draft.passage.words.filter {$0.page==page}
         let firsts=Set(Dictionary(grouping:words,by:{$0.chapter*1000+$0.verse}).values.compactMap {$0.first?.id})
         return Set(words.enumerated().filter { index,word in !draft.revealed.contains(word.id) && !(firstWord && firsts.contains(word.id)) && Double(index)/Double(max(words.count,1))*100<mask }.map { $0.element.id })
     }
@@ -368,7 +372,7 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    ZoomableMushaf(page:page,vectors:vectors,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:store.recoveryHighlights(page:page.id),monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) })
+                    MushafBookView(page:page,requestedPage:draft.page,pages:reader.bookPages,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:store.recoveryHighlights(page:page.id),monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) },highlightsForPage:{store.recoveryHighlights(page:$0.id)},maskForPage:{hiddenWords(page:$0.id)},allowedPages:Set(draft.passage.pages),allowsPaging:!reader.loading)
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)
@@ -393,7 +397,7 @@ import SwiftData
                 }.padding()
             }
         }.background(Palette.ivory)
-        .task(id:draft.page) { await reader.load(draft.page) }
+        .task(id:draft.page) {let pages=draft.passage.pages;let index=pages.firstIndex(of:draft.page) ?? 0;let neighbors=[index-1,index+1].filter {pages.indices.contains($0)}.map {pages[$0]};await reader.load(draft.page,neighbors:neighbors)}
         .onReceive(ticker) { now in defer {lastTick=now};if phase == .active && !finished { draft.seconds+=min(1,max(0,now.timeIntervalSince(lastTick))) } }
         .onChange(of:draft.stage) { _,_ in save();Task { await voice.stop() } }
         .onChange(of:mask) { _,_ in save() }
@@ -435,7 +439,7 @@ import SwiftData
             audio.load(track);audio.play()
         }
     }
-    private func movePage(_ step:Int) { let pages=draft.passage.pages;if let i=pages.firstIndex(of:draft.page),pages.indices.contains(i+step) { draft.page=pages[i+step];save() } }
+    private func movePage(_ step:Int) { let pages=draft.passage.pages;if let i=pages.firstIndex(of:draft.page),pages.indices.contains(i+step) { draft.page=pages[i+step];reader.adoptPreparedPage(draft.page);save() } }
     private var evaluation:some View {
         Form {
             Section("Bilan du passage") {

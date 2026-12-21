@@ -4,6 +4,7 @@ import SwiftData
 @MainActor struct ReaderView:View {
     let initialPage:Int
     let initialReference:String?
+    let studySession:StudySessionDestination?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
@@ -39,6 +40,10 @@ import SwiftData
     @State private var opened=false
     @State private var pagePicker=false
     @State private var readerMenu=false
+    @State private var studyEvaluation=false
+    @State private var studySeconds:Double=0
+    @State private var studyTakes:Set<String>=[]
+    @State private var advancingStudy=false
     @State private var pageInput=""
     @State private var focusID:String?
     @AppStorage("lastPage") private var lastPage=520
@@ -49,7 +54,7 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;_number=State(initialValue:initialPage) }
+    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
     var body:some View {
         VStack(spacing:0) {
             Group {
@@ -67,15 +72,12 @@ import SwiftData
             }
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.verifiedWordIDs)) : [],errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading)
                     .background(pageBackground)
-                    .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
-                        // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
-                        if abs(value.translation.width)>abs(value.translation.height)*2 { lastInteraction=Date() }
-                    })
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
+            if let studySession {studyBar(studySession)}
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
@@ -117,10 +119,10 @@ import SwiftData
                             Text("p. \(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }.padding(.horizontal,18).padding(.top,8).padding(.bottom,5)
                     }
-                    VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
+                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -140,6 +142,8 @@ import SwiftData
         .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}
         .onChange(of:voice.verifiedWordIDs) {_,ids in if textMasked {revealed.formUnion(ids);revealed.subtract(voice.alerts.map {$0.location.wordID})}}
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
+        .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
+        .sheet(isPresented:$studyEvaluation) {if let studySession {MushafSessionEvaluation(session:studySession,seconds:studySeconds)}}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }
@@ -170,6 +174,10 @@ import SwiftData
     private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private var readerPassage:RecitationPassage? {
+        if let studySession {
+            let chapter=(voice.active ? voice.location?.chapter : nil) ?? studySession.words.first(where:{$0.id==focusID})?.chapter ?? studySession.words.first(where:{$0.page==number})?.chapter ?? studySession.words.first?.chapter
+            return chapter.flatMap {studySession.passage(chapter:$0)}
+        }
         guard let page=model.page else {return nil}
         let word=model.selected ?? page.words.first(where:{$0.id==voice.location?.wordID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first
         guard let word,let chapter=model.navigation?.chapter(word.chapter) else {return nil}
@@ -193,6 +201,17 @@ import SwiftData
         }
         return result
     }
+    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.verifiedWordIDs)) : []}
+    private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
+    private func studyBar(_ target:StudySessionDestination)->some View {
+        HStack(spacing:8) {
+            Button {rememberPosition();dismiss()} label:{Image(systemName:"xmark").frame(width:44,height:40)}.accessibilityLabel("Fermer la séance")
+            Text(target.title).font(.caption.bold()).lineLimit(1).accessibilityIdentifier("mushaf-study-session")
+            Spacer(minLength:0)
+            Button {if let first=target.words.first(where:{$0.page==number}) ?? target.words.first {Task {await voice.stop();countStudyTake();await AudioPlayer.shared.playVerse(chapter:first.chapter,verse:first.verse)}}} label:{Image(systemName:"headphones").frame(width:40,height:40)}.accessibilityLabel("Écouter le verset de la séance")
+            Button("Évaluer") {Task {await voice.stop();countStudyTake();studyEvaluation=true}}.font(.subheadline.bold()).accessibilityIdentifier("study-session-evaluate")
+        }.padding(.horizontal,8).foregroundStyle(Palette.burgundy).background(pageBackground)
+    }
     private func removeHighlight(_ word:QuranWord) {
         guard let page=model.page else { return }
         do {
@@ -207,7 +226,7 @@ import SwiftData
         else { let item=Annotation(startID:first.id,endID:last.id,page:number,note:"",category:2,review:true);item.highlighted=false;context.insert(item) }
         save()
     }
-    private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
+    private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target),target != number {rememberPosition();lastInteraction=Date();autoCenter=false;focusID=nil;model.adoptPreparedPage(target);number=target} }
     private func jump(_ page:Int,_ reference:String?) {
         rememberPosition();session=UUID();browsing=false;autoCenter=false
         if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;rememberPosition() }
@@ -216,7 +235,20 @@ import SwiftData
     private func followVoice() async {
         guard let location=voice.location else { return }
         if voice.active {lastInteraction=Date()}
-        if guidedReader,voice.active,scenePhase == .active,
+        if let studySession,voice.active,!advancingStudy,scenePhase == .active,
+           let scope=studySession.passage(chapter:location.chapter),location.verse==scope.lastVerse,location.word==scope.lastWord {
+            advancingStudy=true
+            trackingID=location.wordID;model.recitationAnchor=model.page?.words.first {$0.id==location.wordID}
+            await voice.stop();countStudyTake()
+            if let next=studySession.nextChapter(after:location.chapter),let word=studySession.words.first(where:{$0.chapter==next}),let passage=studySession.passage(chapter:next) {
+                pendingReference=word.id;autoCenter=true
+                if number != word.page {number=word.page} else {focusID=word.id;pendingReference=nil}
+                await voice.start(passage:passage)
+            }
+            advancingStudy=false
+            return
+        }
+        if studySession==nil,guidedReader,voice.active,scenePhase == .active,
            let chapter=model.navigation?.chapter(location.chapter),location.verse==chapter.verseCount,
            VerifiedVoiceWords.words[location.wordID] != nil,
            VerifiedVoiceWords.words["\(location.reference):\(location.word+1)"]==nil,
@@ -232,6 +264,7 @@ import SwiftData
         if trackingID==nil { focusID=model.page?.words.first { $0.verseKey==location.reference }?.id }
     }
     private func load() async {
+        voice.allowedWordIDs=studySession?.wordIDs
         let resume=lastWord
         await model.load(number)
         guard model.page?.id == number else { return }
@@ -242,6 +275,7 @@ import SwiftData
             opened=true
         }
         if let reference=pendingReference { let target=model.page?.words.first { $0.id==reference || $0.verseKey==reference };focusID=target?.id;if translationOpen {model.selected=target};pendingReference=nil }
+        if let focusID {model.recitationAnchor=model.page?.words.first {$0.id==focusID}}
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}

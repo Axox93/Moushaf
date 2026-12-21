@@ -305,6 +305,8 @@ struct ZoomableMushaf: UIViewRepresentable {
     let onWord: (QuranWord,Bool) -> Void
     let onBlank: () -> Void
     let onPage: (Int) -> Void
+    var bookPaging=false
+    var onZoomChanged:((CGFloat)->Void)?=nil
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context:Context) -> UIScrollView {
         let scroll=MushafScrollView();scroll.minimumZoomScale=1;scroll.maximumZoomScale=4;scroll.delegate=context.coordinator
@@ -320,8 +322,11 @@ struct ZoomableMushaf: UIViewRepresentable {
     }
     func updateUIView(_ scroll:UIScrollView,context:Context) {
         guard let canvas=context.coordinator.canvas else { return }
+        context.coordinator.bookPaging=bookPaging;context.coordinator.onZoomChanged=onZoomChanged
+        scroll.panGestureRecognizer.isEnabled = !bookPaging || scroll.zoomScale>1.01
+        for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {recognizer.isEnabled = !bookPaging && scroll.zoomScale<=1.01}
         let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
-        let animate=canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
+        let animate = !bookPaging && canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         let apply = {
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
@@ -340,11 +345,15 @@ struct ZoomableMushaf: UIViewRepresentable {
     @MainActor final class Coordinator:NSObject,UIScrollViewDelegate {
         weak var canvas:MushafCanvas?
         var transitionID=0
+        var bookPaging=false
+        var onZoomChanged:((CGFloat)->Void)?
         func viewForZooming(in scrollView:UIScrollView) -> UIView? { canvas }
         func scrollViewDidZoom(_ scrollView:UIScrollView) {
             guard let canvas else { return }
             canvas.center=CGPoint(x:max(scrollView.contentSize.width,scrollView.bounds.width)/2,y:max(scrollView.contentSize.height,scrollView.bounds.height)/2)
-            for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer { recognizer.isEnabled=scrollView.zoomScale<=1.01 }
+            scrollView.panGestureRecognizer.isEnabled = !bookPaging || scrollView.zoomScale>1.01
+            for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer { recognizer.isEnabled = !bookPaging && scrollView.zoomScale<=1.01 }
+            onZoomChanged?(scrollView.zoomScale)
         }
         @objc func doubleTap(_ recognizer:UITapGestureRecognizer) {
             guard let canvas,let scroll=canvas.superview as? UIScrollView else { return }

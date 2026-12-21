@@ -1,6 +1,50 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testPlanningRecitationOpensEntireQPCPageAndValidatesOnlyScheduledPassage() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-planning-session","--uitest-deny-microphone"];app.launch()
+        let recite=app.buttons["planning-recite-learning"]
+        XCTAssertTrue(recite.waitForExistence(timeout:20));recite.tap()
+        XCTAssertTrue(app.buttons["Menu de lecture"].waitForExistence(timeout:20))
+        XCTAssertTrue(app.staticTexts["mushaf-study-session"].exists)
+        XCTAssertTrue(app.buttons["quran-word-45:1:1"].exists)
+        XCTAssertTrue(app.buttons["quran-word-45:13:1"].exists,"The full page must include verses outside the four-verse assignment")
+        XCTAssertTrue(app.buttons["quran-word-45:13:1"].isHittable)
+        XCTAssertFalse(app.buttons["Passer au verset suivant"].exists)
+        let screen=XCTAttachment(screenshot:app.screenshot());screen.name="Séance-page-entière-499";screen.lifetime = .keepAlways;add(screen)
+        app.buttons["study-session-evaluate"].tap()
+        XCTAssertTrue(app.buttons["study-session-save"].waitForExistence(timeout:8));app.buttons["study-session-save"].tap()
+        XCTAssertTrue(app.staticTexts["Ton programme et ton bilan ont été actualisés."].waitForExistence(timeout:5))
+        app.buttons["Fermer"].firstMatch.tap()
+        app.buttons["Fermer la séance"].tap()
+        XCTAssertTrue(app.navigationBars["Mon planning"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","4 / 4 versets")).firstMatch.waitForExistence(timeout:8))
+    }
+    func testNativeBookCurlMovesInArabicDirectionAndPreservesWordSelectionAndZoom() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-520"];app.launch()
+        XCTAssertTrue(app.buttons["quran-word-50:36:1"].waitForExistence(timeout:20))
+        turnBook(app,forward:true)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 521 ·")).firstMatch.waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["quran-word-51:7:1"].waitForExistence(timeout:8))
+        turnBook(app,forward:false)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 520 ·")).firstMatch.waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["quran-word-50:36:1"].waitForExistence(timeout:8))
+        let scroll=app.scrollViews["mushaf-scroll"].firstMatch
+        scroll.pinch(withScale:2,velocity:1)
+        scroll.swipeRight()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 520 ·")).firstMatch.exists,"Zoomed panning must not turn a page")
+        scroll.pinch(withScale:0.5,velocity:-1)
+        turnBook(app,forward:true)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 521 ·")).firstMatch.waitForExistence(timeout:8))
+        let word=app.buttons["quran-word-51:7:1"]
+        XCTAssertTrue(word.waitForExistence(timeout:8));word.tap()
+        XCTAssertTrue(app.staticTexts["51:7"].waitForExistence(timeout:5))
+        let image=XCTAttachment(screenshot:app.screenshot());image.name="Page-tournée-et-traduction";image.lifetime = .keepAlways;add(image)
+    }
+    private func turnBook(_ app:XCUIApplication,forward:Bool) {
+        let left=app.coordinate(withNormalizedOffset:CGVector(dx:0.15,dy:0.45)),right=app.coordinate(withNormalizedOffset:CGVector(dx:0.85,dy:0.45))
+        (forward ? left : right).press(forDuration:0.05,thenDragTo:forward ? right : left,withVelocity:.slow,thenHoldForDuration:0.1)
+    }
     func testProgrammeProgressRemainsResponsiveWithKnownAmma() {
         let app=XCUIApplication();app.launchArguments=["--uitest-programme-progress"];app.launch()
         XCTAssertTrue(app.staticTexts["programme-learned-lines"].waitForExistence(timeout:20))

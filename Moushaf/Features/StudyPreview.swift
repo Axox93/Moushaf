@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor struct StudyPreview:View {
     let screen:String
     @State private var store=LearningProgramStore.shared
+    @State private var seededSession=false
     var body:some View {
         NavigationStack {
             Group {
@@ -21,6 +22,13 @@ import SwiftUI
             }
         }.tint(Palette.burgundy).task {
             await store.prepare()
+            if CommandLine.arguments.contains("--uitest-planning-session"),!seededSession {
+                seededSession=true
+                var testProfile=store.archive;testProfile.profileID=UUID();try? store.commit(testProfile)
+                var config=LearningConfiguration();config.chapter=45;config.startPage=499;config.endPage=502;config.startReference="45:1";config.endReference="45:4";config.quantityMode="Versets";config.quantity=4;config.dailyLines=15
+                store.configure(config);store.ensureCurrentDayPlan()
+                return
+            }
             if CommandLine.arguments.contains("--uitest-demo-data") && store.archive.errors.isEmpty {
                 store.configure(.init())
                 store.declareAcquired(wordIDs:Set(store.words.filter {$0.chapter==1}.map(\.id)))

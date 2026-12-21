@@ -214,6 +214,7 @@ import SwiftData
     }
     private func followVoice() async {
         guard let location=voice.location else { return }
+        if voice.active {lastInteraction=Date()}
         if guidedReader,voice.active,scenePhase == .active,
            let chapter=model.navigation?.chapter(location.chapter),location.verse==chapter.verseCount,
            VerifiedVoiceWords.words[location.wordID] != nil,

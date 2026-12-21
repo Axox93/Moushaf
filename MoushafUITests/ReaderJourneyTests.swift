@@ -46,7 +46,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.staticTexts["Aujourd’hui"].waitForExistence(timeout:15))
         XCTAssertTrue(app.buttons["Réglages"].exists)
         app.buttons["Voir la semaine"].tap()
-        XCTAssertTrue(app.navigationBars["Mon programme"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.navigationBars["Mon planning"].waitForExistence(timeout:8))
         app.buttons["Accueil"].tap()
         app.buttons["Signets"].tap()
         XCTAssertTrue(app.navigationBars["Mes signets"].waitForExistence(timeout:8))
@@ -181,7 +181,7 @@ final class ReaderJourneyTests:XCTestCase {
         app.buttons["Valider mon apprentissage"].tap()
         XCTAssertTrue(app.segmentedControls["Passage"].waitForExistence(timeout:8))
         app.segmentedControls["Passage"].buttons["Versets"].tap()
-        XCTAssertTrue(app.buttons["manual-verse-52:1"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["manual-verse-51:1"].waitForExistence(timeout:5))
         app.segmentedControls["Passage"].buttons["Une page"].tap()
         let save=app.buttons["manual-validation-save"]
         for _ in 0..<8 {if save.isHittable {break};app.swipeUp()}

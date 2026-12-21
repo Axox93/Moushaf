@@ -35,7 +35,7 @@ import SwiftData
                     }
                 }.padding(18)
                 }}
-            }.background(Palette.ivory).navigationTitle("Mon programme").navigationBarTitleDisplayMode(.inline)
+            }.background(Palette.ivory).navigationTitle((section==0 || section==1) && store.archive.configuration != nil ? "Mon planning" : "Mon programme").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) {if section==0 || section==1 {Button("Mon programme",systemImage:"chevron.left") {section = -1}}}
                 ToolbarItemGroup(placement:.topBarTrailing) {

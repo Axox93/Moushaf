@@ -336,7 +336,7 @@ enum LearningSchedule {
     }
     func confirmError(wordID:String,page:Int,category:String,eventID:String?=nil) {
         if let eventID { guard !(archive.confirmedVoiceEvents ?? []).contains(eventID) else { return };var events=archive.confirmedVoiceEvents ?? [];events.append(eventID);archive.confirmedVoiceEvents=events }
-        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false;archive.errors[i].recognitionError=false;archive.errors[i].successfulReads=0 }
+        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false;archive.errors[i].recognitionError=false;archive.errors[i].successfulReads=0;archive.errors[i].successfulVerse=false;archive.errors[i].manualCorrection=false }
         else { archive.errors.append(.init(profileID:archive.profileID,wordID:wordID,page:page,category:category,dates:[clock.now()])) }
         persist()
     }

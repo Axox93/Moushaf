@@ -31,7 +31,7 @@ import SwiftUI
                 Spacer()
                 if let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {
-                    Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les commandes de lecture" : "Afficher les commandes de lecture")
+                    Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }
                 Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")
                 Button {

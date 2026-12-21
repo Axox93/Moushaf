@@ -1,0 +1,103 @@
+import SwiftUI
+
+@MainActor struct ErrorsScreen:View {
+    var open:(Int,String?)->Void={_,_ in}
+    @State private var store=LearningProgramStore.shared
+    @State private var filter="Tous"
+    @State private var sort="Plus récents"
+    @State private var practice=false
+    private var signals:[LearningPersonalError] {store.archive.errors.filter {$0.profileID==store.archive.profileID}}
+    private var filtered:[LearningPersonalError] {
+        let values=signals.filter {filter=="Tous" || (filter=="À vérifier" ? $0.status == .unchecked : $0.status != .unchecked)}
+        return values.sorted {a,b in switch sort {case "Fréquence":return a.dates.count != b.dates.count ? a.dates.count>b.dates.count : a.wordID<b.wordID;case "Sourate":return (a.chapter,a.verse,a.wordID)<(b.chapter,b.verse,b.wordID);default:return (a.dates.max() ?? .distantPast)>(b.dates.max() ?? .distantPast)}}
+    }
+    var body:some View {
+        ScrollView {VStack(spacing:16) {
+            StudyMetricsBar(values:[("\(Set(signals.map(\.wordID)).count)","mots"),("\(signals.reduce(0) {$0+$1.dates.count})","signalements")])
+            HStack {Picker("État",selection:$filter) {ForEach(["Tous","À vérifier","Retravaillés"],id:\.self) {Text($0)}}.pickerStyle(.segmented);Menu {Picker("Trier",selection:$sort) {ForEach(["Plus récents","Fréquence","Sourate"],id:\.self) {Text($0)}}} label:{Label(sort,systemImage:"arrow.up.arrow.down").font(.caption)}}
+            if filtered.isEmpty {ContentUnavailableView("Aucun signalement",systemImage:"checkmark.seal",description:Text("Les mots signalés pendant ta récitation apparaîtront ici."))}
+            ForEach(filtered) {signal in NavigationLink {SignalDetailView(signalID:signal.id,open:open)} label:{SignalRow(signal:signal)}.buttonStyle(.plain)}
+            if !signals.filter({$0.status == .unchecked}).isEmpty {Button("Retravailler les versets",systemImage:"play") {practice=true}.buttonStyle(StudyPrimaryButton())}
+        }.padding(18)}.background(Palette.ivory).navigationTitle("Mots à retravailler").navigationBarTitleDisplayMode(.inline)
+        .task {await store.prepare()}
+        .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:practiceWords,title:"Retravailler les versets")}
+    }
+    private var practiceWords:[LearningWord] {let refs=Set(signals.filter {$0.status == .unchecked}.map(\.reference));return store.words.filter {refs.contains("\($0.chapter):\($0.verse)")}}
+}
+@MainActor struct SignalRow:View {
+    let signal:LearningPersonalError
+    var body:some View {HStack(spacing:12) {VStack(alignment:.leading,spacing:6) {Text("\(ChapterNames.name(signal.chapter)) · verset \(signal.verse)").font(.subheadline.bold());Text(FrenchTranslation.word(signal.wordID) ?? signal.reference).font(.caption).foregroundStyle(.secondary);Text("\(signal.dates.count) signalement\(signal.dates.count==1 ? "" : "s")").font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3).background(.orange.opacity(0.18),in:Capsule());Text(signal.status.rawValue).font(.caption2).foregroundStyle(signal.status == .unchecked ? .orange : .secondary)};Spacer();Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:35));Image(systemName:"chevron.right").font(.caption)}.foregroundStyle(Palette.burgundy).studyCard()}
+}
+@MainActor struct SignalDetailView:View {
+    let signalID:UUID
+    var open:(Int,String?)->Void
+    @State private var store=LearningProgramStore.shared
+    @StateObject private var playback=PersonalRecitationPlayback()
+    @State private var practice=false
+    private var signal:LearningPersonalError? {store.archive.errors.first {$0.id==signalID}}
+    var body:some View {
+        ScrollView {if let signal {VStack(alignment:.leading,spacing:16) {
+            Text("\(ChapterNames.name(signal.chapter)) · \(signal.reference)").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth:.infinity)
+            VStack(spacing:12) {Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:58));Text(FrenchTranslation.word(signal.wordID) ?? "").font(.title3);Text("Mot attendu").font(.caption).foregroundStyle(.secondary);Text(signal.status.rawValue).font(.caption.bold()).padding(8).background(.orange.opacity(0.15),in:Capsule())}.frame(maxWidth:.infinity).studyCard()
+            VStack(alignment:.leading,spacing:8) {Label(signal.category,systemImage:"mic").font(.headline);if let date=signal.dates.max() {Text(date.formatted(date:.abbreviated,time:.shortened)).font(.subheadline).foregroundStyle(.secondary)};Text("\(signal.dates.count) signalement(s)").font(.caption)}.frame(maxWidth:.infinity,alignment:.leading).studyCard()
+            if let file=signal.recordingFile {Button("Écouter ma récitation",systemImage:"play.circle.fill") {Task {await playback.play(file)}}.studyCard()}
+            if let error=playback.error {Text(error).font(.caption).foregroundStyle(.red)}
+            Button("Écouter le réciteur",systemImage:"headphones") {Task {await AudioPlayer.shared.playVerse(chapter:signal.chapter,verse:signal.verse)}}.studyCard()
+            if let error=AudioPlayer.shared.error {Text(error).font(.caption).foregroundStyle(.red)}
+            Button("Réciter le verset",systemImage:"mic.fill") {practice=true}.buttonStyle(StudyPrimaryButton())
+            Button("Relire dans le Moushaf",systemImage:"book") {open(signal.page,signal.wordID)}.frame(maxWidth:.infinity).padding(14).overlay(RoundedRectangle(cornerRadius:15).stroke(Palette.burgundy))
+            Button("Signaler une fausse alerte") {store.markFalseAlarm(signalID)}.frame(maxWidth:.infinity).padding(8)
+            if !signal.corrections.isEmpty {VStack(alignment:.leading,spacing:8) {Text("Historique des corrections").font(.headline);ForEach(Array(signal.corrections.enumerated()),id:\.offset) {_,date in Text(date.formatted(date:.abbreviated,time:.shortened)).font(.caption)};if signal.manualCorrection==true {Text("Auto-évaluation enregistrée").font(.caption).foregroundStyle(.secondary)}}.studyCard()}
+        }.padding(18)}}.background(Palette.ivory).navigationTitle("Détail du signalement").navigationBarTitleDisplayMode(.inline)
+        .onDisappear {playback.stop()}
+        .fullScreenCover(isPresented:$practice) {if let signal {VersePracticeSession(words:store.words.filter {$0.chapter==signal.chapter && $0.verse==signal.verse},title:"Réciter le verset")}}
+    }
+}
+
+/// The session never declares a correction from a button press: verification uses
+/// the recorded take's observed canonical words and faults, then advances explicitly.
+@MainActor struct VersePracticeSession:View {
+    let words:[LearningWord]
+    let title:String
+    var block:LearningBlock?=nil
+    @Environment(\.dismiss) private var dismiss
+    @State private var store=LearningProgramStore.shared
+    @State private var voice=RecitationController()
+    @State private var index=0
+    @State private var verseText=""
+    @State private var assessment:ManualAssessment = .fluent
+    @State private var message:String?
+    @State private var saving=false
+    @State private var validationID=UUID()
+    private var references:[String] {var seen:Set<String>=[];return words.map {"\($0.chapter):\($0.verse)"}.filter {seen.insert($0).inserted}}
+    private var current:[LearningWord] {guard references.indices.contains(index) else {return []};return words.filter {"\($0.chapter):\($0.verse)"==references[index]}}
+    private var passage:RecitationPassage? {guard let first=current.first else {return nil};return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:first.verse)}
+    private var verified:Bool {guard let take=voice.lastTake,!current.isEmpty else {return false};let ids=Set(current.map(\.id));return ids.isSubset(of:take.words) && !take.faults.contains {ids.contains($0.location.wordID)}}
+    var body:some View {
+        NavigationStack {ScrollView {VStack(alignment:.leading,spacing:20) {
+            if let first=current.first {
+                Text("\(ChapterNames.name(first.chapter)) · verset \(first.verse)").studyHeading()
+                Text("\(index+1) / \(references.count) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
+                ProgressView(value:Double(index+1),total:Double(max(1,references.count))).tint(Palette.burgundy)
+                Text(verseText).font(.custom("AmiriQuran-Regular",size:34)).multilineTextAlignment(.trailing).frame(maxWidth:.infinity,alignment:.trailing).studyCard()
+                Button("1. Écouter le verset",systemImage:"headphones") {Task {await AudioPlayer.shared.playVerse(chapter:first.chapter,verse:first.verse)}}.buttonStyle(.bordered)
+                Text("2. Réciter au microphone").font(.headline)
+                VoiceDock(voice:voice,passage:passage,allowedWordIDs:Set(current.map(\.id)))
+                Button("Terminer et vérifier") {Task {await voice.stop()}}.buttonStyle(StudyPrimaryButton()).disabled(!voice.active)
+                if voice.lastTake != nil {Label(verified ? "Verset récité à nouveau avec succès" : "Passage à reprendre ou à vérifier",systemImage:verified ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(verified ? .green : .orange);Text("La vérification automatique reste une aide. Les signalements et leur historique sont conservés.").font(.caption).foregroundStyle(.secondary)}
+                if let error=AudioPlayer.shared.error {Text(error).font(.caption).foregroundStyle(.red)}
+                if index+1<references.count {Button("Passer au verset suivant",systemImage:"arrow.right") {Task {await voice.stop();index+=1}}.buttonStyle(.bordered).disabled(voice.active)}
+                if index+1==references.count,let block {
+                    Text("Évaluer la séance entière").font(.headline)
+                    Picker("Évaluation",selection:$assessment) {ForEach(ManualAssessment.allCases) {Text($0.rawValue).tag($0)}}
+                    Button("Valider \(block == .sabaq ? "mon apprentissage" : "ma révision")") {Task {await voice.stop();do {try store.validateManual(wordIDs:Set(words.map(\.id)),block:block,assessment:assessment,id:validationID);saving=true;message="Validation enregistrée dans ton bilan."} catch {message=error.localizedDescription}}}.buttonStyle(StudyPrimaryButton()).disabled(saving)
+                    Text("La validation est aussi possible sans microphone, selon ton auto-évaluation.").font(.caption).foregroundStyle(.secondary)
+                }
+                if let message {Text(message).font(.subheadline)}
+            } else {ContentUnavailableView("Séance terminée",systemImage:"checkmark.circle")}
+        }.padding(18)}.background(Palette.ivory).navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
+        .task(id:index) {verseText="";if let word=current.first,let verse=try? await OfflineLibrary.shared.verse(chapter:word.chapter,verse:word.verse) {verseText=verse.text}}
+        .onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}
+        }
+    }
+}

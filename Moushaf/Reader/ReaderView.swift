@@ -24,6 +24,10 @@ import SwiftData
     @AppStorage("voiceGuidedReader.v1") private var guidedReader=true
     @State private var number=520
     @State private var menus=true
+    @State private var textMasked=false
+    @State private var validation:ManualValidationKind?
+    @State private var wordByWord=true
+    @State private var sessionStarted=Date()
     @State private var annotate=false
     @State private var tafsirDestination:TafsirDestination?
     @State private var error:String?
@@ -63,7 +67,7 @@ import SwiftData
             }
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;menus.toggle();lastInteraction=Date() },onPage:navigate)
+                ZoomableMushaf(page:page,vectors:vectors,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(voice.verifiedWordIDs) : [],errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate)
                     .background(pageBackground)
                     .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { value in
                         // Swipes are enabled only by the explicit buttons when zoomed: UIScrollView owns panning.
@@ -75,11 +79,9 @@ import SwiftData
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
-                    ScrollView {
-                        Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible pour ce passage")
-                            .font(.system(size:17,design:.serif)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16).padding(.top,5)
-                            .accessibilityIdentifier("reader-translation-text")
-                    }.frame(height:52)
+                    HStack {Text(wordByWord ? "Mot à mot · Dr. Usama Nonnenmacher" : "Verset · Muhammad Hamidullah").font(.caption2).foregroundStyle(.secondary);Spacer();Button(wordByWord ? "Verset" : "Mot à mot") {wordByWord.toggle()}.font(.caption)}.padding(.horizontal,16)
+                    if wordByWord {FrenchWordTranslation(units:FrenchTranslation.units(selected.verseKey),activeID:selected.id).frame(height:72).padding(.horizontal,14).accessibilityIdentifier("reader-translation-text")}
+                    else {ScrollView {Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible").font(.system(size:18,design:.serif)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16)}.frame(height:72).accessibilityIdentifier("reader-translation-text")}
                     HStack {
                         Button {translationOpen=false;model.selected=nil;focusID=nil} label:{Image(systemName:"xmark").frame(width:44,height:44)}.accessibilityLabel("Fermer la traduction")
                         Spacer()
@@ -118,7 +120,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{menus.toggle()},controlsVisible:menus,onTranslation:openTranslation)
+                    },allowFreeTracking:true,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle()},controlsVisible:!textMasked,onTranslation:openTranslation)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -131,11 +133,12 @@ import SwiftData
         .onReceive(ticker) { now in
             defer { lastTick=now }
             guard scenePhase == .active,model.page != nil,now.timeIntervalSince(lastInteraction)<60 else { return }
-            do { let day=try today();day.activeSeconds+=min(15,max(0,now.timeIntervalSince(lastTick)));try context.save() } catch { self.error=error.localizedDescription }
+            do { let day=try today();let delta=min(15,max(0,now.timeIntervalSince(lastTick)));day.activeSeconds+=delta;try context.save();learning.recordReading(id:session,started:sessionStarted,page:number,seconds:delta) } catch { self.error=error.localizedDescription }
         }
         .onChange(of:scenePhase) { _,phase in lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
         .onDisappear { rememberPosition();Task { await voice.dispose() } }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
+        .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected) } }
         .fullScreenCover(item:$tafsirDestination) { target in UnifiedTafsirReader(reference:target.reference) }
@@ -180,7 +183,7 @@ import SwiftData
         var result=learning.recoveryHighlights(page:page.id)
         guard showAnnotations else {return result}
         for annotation in annotations where annotation.page==page.id {
-            for word in AnnotationService.coveredWords(annotation,page:page) where result[word.id]==nil { result[word.id]=WordHighlight(category:annotation.category,opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
+            for word in AnnotationService.coveredWords(annotation,page:page) where result[word.id]==nil { result[word.id]=WordHighlight(category:AnnotationStyle.colorIndex(annotation),opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
         }
         return result
     }
@@ -200,7 +203,7 @@ import SwiftData
     }
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target) { autoCenter=false;number=target } }
     private func jump(_ page:Int,_ reference:String?) {
-        rememberPosition();session=UUID();browsing=false;autoCenter=false
+        rememberPosition();browsing=false;autoCenter=false
         if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;rememberPosition() }
         else { pendingReference=reference;number=page }
     }
@@ -218,6 +221,7 @@ import SwiftData
         trackingID=VerifiedVoiceWords.words[location.wordID] == nil ? nil : location.wordID
         model.recitationAnchor=model.page?.words.first {$0.id==location.wordID} ?? model.page?.words.first {$0.verseKey==location.reference}
         if voice.active && !translationOpen {model.selected=nil}
+        if translationOpen {if let word=model.page?.words.first(where:{$0.id==location.wordID}) {model.selected=word} else {pendingReference=location.wordID}}
         if trackingID==nil { focusID=model.page?.words.first { $0.verseKey==location.reference }?.id }
     }
     private func load() async {
@@ -282,8 +286,6 @@ import SwiftData
     }
     private func save() { do { try context.save() } catch { self.error=error.localizedDescription } }
     private func play(_ word:QuranWord) {
-        let audio=AudioPlayer.shared
-        if let track=audio.tracks.first(where:{$0.chapter==word.chapter && $0.verse==word.verse}) { audio.load(track);audio.play() }
-        else { error="Aucun enregistrement autorisé importé pour ce verset." }
+        Task {await AudioPlayer.shared.playVerse(chapter:word.chapter,verse:word.verse);if let message=AudioPlayer.shared.error {error=message}}
     }
 }

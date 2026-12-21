@@ -7,6 +7,7 @@ import SwiftData
     @State private var store=LearningProgramStore.shared
     @State private var section = -1
     @State private var setup=false
+    @State private var weekly=false
     @State private var advancedSetup=false
     @State private var session=false
     @State private var presentedDraft:LearningDraft?
@@ -27,7 +28,7 @@ import SwiftData
                         ContentUnavailableView("Mon programme",systemImage:"calendar.badge.plus",description:Text("Choisissez un passage, votre rythme et vos journées. Vos lectures libres restent indépendantes."))
                         Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent)
                     } else {
-                        switch section { case -1:overview;case 0:today;case 1:calendar;case 2:progress;default:errors }
+                        switch section { case -1:overview;case 0:today;case 1:WeeklyPlanningView(store:store,open:open);case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,_ in open(page)})} }
                     }
                 }.padding(18)
             }.background(Palette.ivory).navigationTitle("Mon programme").navigationBarTitleDisplayMode(.inline)
@@ -41,7 +42,7 @@ import SwiftData
                 } label:{Image(systemName:"ellipsis.circle")}.accessibilityLabel("Autres options du programme")
             } }
             .task {
-                await store.prepare()
+                await store.prepare();store.ensureCurrentDayPlan()
                 if initialSection>=0 {section=initialSection}
                 #if DEBUG
                 if CommandLine.arguments.contains("--uitest-programme-progress") {
@@ -61,6 +62,7 @@ import SwiftData
                 }
                 #endif
             }
+            .sheet(isPresented:$weekly) {NavigationStack {WeeklyPlanningView(store:store,open:open).toolbar {Button("Fermer") {weekly=false}}}}
             .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
             .onChange(of:initialSection) {_,value in section=value}
             .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
@@ -70,7 +72,7 @@ import SwiftData
     private var overview:some View {
         VStack(alignment:.leading,spacing:22) {
             ProgrammeSummaryCard(store:store)
-            ProgrammeAgendaView(store:store,start:{block,passage in store.begin(block,passage:passage);presentSession()},preview:open,calendar:{section=1})
+            PlanningCard(store:store,openDay:{weekly=true},openWeek:{weekly=true})
             VStack(alignment:.leading,spacing:16) {
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
                 Divider()

@@ -32,7 +32,7 @@ import SwiftUI
                 Button("Voir le calendrier",action:calendar)
             }.dashboardCard()
             HStack {Text("À venir").font(.system(size:23,weight:.bold,design:.serif));Spacer()}
-            Picker("Planning à venir",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("programme-upcoming-period")
+            Picker("Planning à venir",selection:$period) {ForEach([ProgressPeriod.day,.week,.month]) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("programme-upcoming-period")
             Text("Prévision indicative : les nouveaux passages supposent les séances précédentes terminées. Les révisions affichées utilisent les échéances déjà enregistrées.").font(.caption).foregroundStyle(.secondary)
             ForEach(LearningBlock.allCases) {block in
                 let limit=store.clock.adding(period == .day ? 1 : period == .week ? 7 : 31,to:store.clock.now())

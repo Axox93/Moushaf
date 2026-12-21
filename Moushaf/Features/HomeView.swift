@@ -60,7 +60,7 @@ import SwiftData
                     HStack {
                         shortcut("Recherche","magnifyingglass") {openTab?(1)}
                         NavigationLink {BookmarksView(open:open,openPosition:openPosition)} label:{shortcutLabel("Signets","bookmark")}
-                        NavigationLink {ProgrammeView(open:open,initialSection:3)} label:{shortcutLabel("Erreurs","pencil.line")}
+                        NavigationLink {ErrorsScreen(open:{page,ref in if let openPosition {openPosition(page,ref)} else {open(page)}})} label:{shortcutLabel("Erreurs","pencil.line")}
                         shortcut("Bilan","chart.bar") {showProgress=true}
                     }
                     statistics
@@ -82,7 +82,7 @@ import SwiftData
             }.background(Palette.ivory)
                 .navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
                 .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(.white,in:Circle())}.accessibilityLabel("Réglages")}}
-                .sheet(isPresented:$showProgress) {ProgressViewScreen()}
+                .sheet(isPresented:$showProgress) {ProgressViewScreen(open:{page,ref in showProgress=false;if let openPosition {openPosition(page,ref)} else {open(page)}})}
                 .task {await learning.prepare()}
         }.foregroundStyle(Palette.burgundy)
     }
@@ -130,15 +130,7 @@ import SwiftData
 
 
 @MainActor struct ProgressViewScreen:View {
+    var open:(Int,String?)->Void={_,_ in}
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("dailyGoal") private var goal=10
-    @Query(sort:\ReadingDay.date,order:.reverse) private var days:[ReadingDay]
-    private var completed:Set<Int> { Set(days.flatMap(\.validated)) }
-    var body:some View {
-        NavigationStack { Form {
-            Stepper("Objectif : \(goal) pages / jour",value:$goal,in:1...100)
-            Section("Khatma") { Text("\(completed.count) pages validées sur 604");ProgressView(value:Double(completed.count),total:604);Text("Estimation à l’objectif actuel : \(Int(ceil(Double(604-completed.count)/Double(max(goal,1))))) jours").foregroundStyle(.secondary) }
-            Section("Historique") { ForEach(days) { day in VStack(alignment:.leading) { Text(day.date,style:.date);Text("\(day.consulted.count) consultées · \(day.validated.count) validées · \(Int(day.activeSeconds/60)) min actives").font(.caption) } } }
-        }.navigationTitle("Ma lecture").toolbar { Button("Fermer") { dismiss() } } }
-    }
+    var body:some View {NavigationStack {BilanView(open:open).toolbar {Button("Fermer") {dismiss()}}}}
 }

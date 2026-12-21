@@ -11,10 +11,10 @@ struct AnnotationUndo {
               let a=page.words.firstIndex(where:{$0.id==annotation.startID}),let b=page.words.firstIndex(where:{$0.id==annotation.endID}) else { return [] }
         return page.words[min(a,b)...max(a,b)].filter {!annotation.excludedWordIDs.contains($0.id)}
     }
-    static func remove(words:Set<String>,page:QuranPage,context:ModelContext)throws->AnnotationUndo {
+    static func remove(words:Set<String>,page:QuranPage,context:ModelContext,excluding:Set<UUID>=[],saveChanges:Bool=true)throws->AnnotationUndo {
         let all=try context.fetch(FetchDescriptor<Annotation>())
         var saved:[AnnotationUndo.Value]=[]
-        for item in all where item.page==page.id {
+        for item in all where item.page==page.id && !excluding.contains(item.id) {
             let covered=Set(coveredWords(item,page:page).map(\.id))
             let affected=covered.intersection(words)
             guard !affected.isEmpty else { continue }
@@ -23,7 +23,7 @@ struct AnnotationUndo {
             if affected==covered { item.highlighted=false }
             item.modified=Date()
         }
-        do { try context.save() } catch { context.rollback();throw error }
+        if saveChanges {do { try context.save() } catch { context.rollback();throw error }}
         return .init(values:saved)
     }
     static func restore(_ undo:AnnotationUndo,context:ModelContext)throws {

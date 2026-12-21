@@ -38,11 +38,12 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             HomeView(open:open,openPosition:openPosition,openTab:{tab=$0},openProgramme:{programmeSection=$0;tab=2}).tabItem { Label("Accueil",systemImage:"house") }.tag(0)
             LibraryView(open:open,openReference:openReference,openPosition:openPosition).tabItem { Label("Coran",systemImage:"book") }.tag(1)
             ProgrammeView(open:open,initialSection:programmeSection).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
-            ProgressScreen().tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
+            ProgressScreen(open:openPosition).tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
         }
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
         }
+        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("TilawaReturnHome"))) {_ in destination=nil;tab=0}
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
         .fullScreenCover(item:$previewTafsir) { target in UnifiedTafsirReader(reference:target.reference,initialAuthor:target.author) }

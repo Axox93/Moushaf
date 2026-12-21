@@ -7,10 +7,12 @@ enum FrenchTranslation {
         return try? JSONDecoder().decode(Edition.self,from:data)
     }()
     static func verse(_ reference:String)->String? { edition?.verses[reference] }
-    private struct Words:Decodable { let words:[String:String] }
-    private static let words:[String:String] = {
-        guard let url=Bundle.main.url(forResource:"french-wbw",withExtension:"json",subdirectory:"Library"),let data=try? Data(contentsOf:url),let edition=try? JSONDecoder().decode(Words.self,from:data) else { return [:] }
-        return edition.words
+    struct Unit:Decodable,Identifiable {let id:String;let wordIDs:[String];let text:String}
+    private struct Words:Decodable { let words:[String:String];let verses:[String:[Unit]] }
+    private static let wordEdition:Words? = {
+        guard let url=Bundle.main.url(forResource:"french-wbw",withExtension:"json",subdirectory:"Library"),let data=try? Data(contentsOf:url),let edition=try? JSONDecoder().decode(Words.self,from:data) else { return nil }
+        return edition
     }()
-    static func word(_ id:String)->String? { words[id] }
+    static func word(_ id:String)->String? { wordEdition?.words[id] }
+    static func units(_ reference:String)->[Unit] {wordEdition?.verses[reference] ?? []}
 }

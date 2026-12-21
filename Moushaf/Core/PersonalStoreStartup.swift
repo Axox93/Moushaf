@@ -97,7 +97,7 @@ enum PersonalStoreSnapshot {
             var statement:OpaquePointer?
             defer {sqlite3_finalize(statement)}
             let quoted=table.replacingOccurrences(of:"\"",with:"\"\"")
-            guard sqlite3_prepare_v2(db,"SELECT Z_ENT,COUNT(*) FROM \"\(quoted)\" GROUP BY Z_ENT",-1,&statement,nil)==SQLITE_OK else {continue}
+            guard sqlite3_prepare_v2(db,"SELECT Z_ENT,COUNT(Z_PK) FROM \"\(quoted)\" GROUP BY Z_ENT",-1,&statement,nil)==SQLITE_OK else {continue}
             var step=sqlite3_step(statement)
             while step==SQLITE_ROW {totals[Int(sqlite3_column_int64(statement,0)),default:0]+=Int(sqlite3_column_int64(statement,1));step=sqlite3_step(statement)}
             guard step==SQLITE_DONE else {throw StoreRecoveryError.sqlite("lecture incomplète des éléments")}

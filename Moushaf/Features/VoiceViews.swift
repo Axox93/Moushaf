@@ -8,39 +8,28 @@ import SwiftUI
     @AppStorage("voiceDetailed.v1") private var detailed=true
     @AppStorage("voiceErrorSound.v1") private var errorSound=true
     @AppStorage("voiceErrorVibration.v1") private var errorVibration=true
+    @AppStorage("voiceSaveTakes.v1") private var saveTakes=false
     var body:some View {
         Form {
-            Section("Suivi vocal facultatif") {
+            Section("Pendant la récitation") {
                 Toggle("Suivi mot par mot",isOn:$tracking)
-                Toggle("Prononciation et Tajweed",isOn:$pronunciation)
-                Toggle("Analyse approfondie",isOn:$detailed)
+                Toggle("Voyelles et prononciation",isOn:$pronunciation)
+                Toggle("Précision renforcée",isOn:$detailed)
                 Toggle("Tourner les pages automatiquement",isOn:$autoPage)
-                Text("Le micro démarre uniquement après votre appui. Votre voix est traitée sur cet iPhone, sans enregistrement permanent ni télémétrie.").font(.footnote)
+                Text("Le suivi signale des écarts possibles. Il peut se tromper ou manquer une faute : vérifie les signalements.").font(.footnote).foregroundStyle(.secondary)
             }
             Section("Alertes d’erreur") {
                 Toggle("Son à chaque erreur",isOn:$errorSound)
                 Toggle("Vibration à chaque erreur",isOn:$errorVibration)
-                Text("Un signal par nouvelle alerte. Le son et les vibrations respectent les réglages de l’iPhone.").font(.footnote)
+                Button("Tester le son et la vibration") {RecitationErrorFeedback.test()}.accessibilityIdentifier("test-error-feedback")
+                Text("Le son utilise le volume multimédia et la sortie audio de l’iPhone. Les vibrations dépendent aussi des réglages de l’iPhone.").font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Profil de récitation") {
-                Toggle("Profil enfant ou récitation très rapide",isOn:$manual)
-                Text("Hafs uniquement. Pour un enfant ou un débit très rapide, utilisez le mode manuel : le moteur n’est pas validé pour ces profils. L’âge n’est jamais déduit de la voix.").font(.footnote)
+            Section("Mes récitations") {
+                Toggle("Conserver mes enregistrements",isOn:$saveTakes)
+                Text("Désactivé par défaut. Si tu l’actives, tes prises sont conservées uniquement sur cet iPhone, pendant dix minutes maximum par prise, et incluses dans tes sauvegardes. Aucun envoi de ta voix.").font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Disponibilité") {
-                Text("Analyse approfondie : modèle complet de 68 Mo ; modèle léger de 25 Mo disponible en désactivant cette option. Installation à la demande, puis utilisation hors connexion tant que le cache reste présent.")
-                Text("Mode prononciation : politique transmise aux récitations libres et guidées si activée.")
-                Text("Vérificateur V5 : prévu par le SDK officiel. Son exécution n’est pas observable par l’API Swift publique ; elle reste à vérifier sur appareil. Aucun statut « V5 actif » n’est affirmé.").font(.footnote)
-                Text("Les alertes conservées en fin de récitation guidée créent un repère rouge clair. Une reprise sans alerte le passe en jaune ; la suivante le retire. Les fautes de voyelles ne sont pas toutes détectées ; ce suivi ne remplace pas un enseignant.").font(.footnote)
-            }
-            #if DEBUG
-            Section("Développement · moteur vocal") {
-                Text("SDK Tilawa 2.5.1 · \(OfficialRecitationEngine.revision)").font(.caption.monospaced())
-                Text("Tracker V3 complet ou léger · télémétrie désactivée · preuves audio désactivées")
-                Text("Quran Lab : non configuré, hors compilation standard. Natlu : référence technique, aucun adaptateur actif.")
-                Text("iPhone physique et latence : non testés.")
-            }
-            #endif
-        }.navigationTitle("Suivi vocal")
+            Section("Sans microphone") {Toggle("Utiliser le suivi manuel",isOn:$manual);Text("Tu peux valider ton apprentissage ou ta révision depuis le menu du Moushaf, sans microphone.").font(.footnote).foregroundStyle(.secondary)}
+        }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Suivi vocal").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
     }
 }
 
@@ -68,10 +57,10 @@ import SwiftUI
             if voice.state == .preparing { ProgressView(value:voice.progress) }
             if voice.active {
                 ProgressView(value:voice.level).accessibilityLabel("Volume réel du microphone")
-                Text(voice.state == .preparing ? "Préparation du moteur · micro pas encore actif" : "Micro actif · traitement local · retour automatique à vérifier").font(.caption).foregroundStyle(.secondary)
+                Text(voice.state == .preparing ? "Préparation du moteur · micro pas encore actif" : "Micro actif · traitement sur cet iPhone").font(.caption).foregroundStyle(.secondary)
                 if voice.pronunciationRequested {
-                    Text(voice.verifierAvailable ? "Prononciation demandée · ressource V5 vérifiée, exécution non observable" : "Suivi disponible · ressource V5 indisponible").font(.caption).foregroundStyle(.secondary)
-                    if !voice.verifierAvailable { Button("Réessayer le modèle complémentaire") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.pause();await voice.resume() } } }
+                    Text(voice.verifierAvailable ? "Vérification de la prononciation activée" : "Suivi disponible · vérification de la prononciation indisponible").font(.caption).foregroundStyle(.secondary)
+                    if !voice.verifierAvailable { Button("Réessayer la vérification") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.pause();await voice.resume() } } }
                 }
             }
             if let error=voice.error {

@@ -104,6 +104,8 @@ struct PersonalArchive: Codable {
     var days: [Day]
     var programme:Data?=nil
     var preferences:Data?=nil
+    var recordings:[RecordingAsset]?=nil
+    struct RecordingAsset:Codable {let filename:String;let data:Data}
     struct Note: Codable { let id: UUID; let startID: String; let endID: String; let page: Int; let note: String; let category: Int; let opacity: Double; let corrected: Bool; let review: Bool; let created: Date; let modified: Date; var highlighted:Bool?=nil; var excludedWordIDs:[String]?=nil }
     struct Mark: Codable { let id: UUID; let page: Int; let wordID: String?; let collectionID: UUID?; let created: Date }
     struct Collection: Codable { let id: UUID; let name: String; let color: Int }
@@ -115,6 +117,10 @@ struct PersonalArchive: Codable {
             collections: try context.fetch(FetchDescriptor<BookmarkCollection>()).map { .init(id:$0.id,name:$0.name,color:$0.color) },
             days: try context.fetch(FetchDescriptor<ReadingDay>()).map { .init(id:$0.id,date:$0.date,consulted:$0.consulted,validated:$0.validated,activeSeconds:$0.activeSeconds) })
         archive.programme=try LearningProgramStore.shared.exportData()
+        let filenames=Set((LearningProgramStore.shared.archive.recitationPractices ?? []).compactMap {$0.recording?.filename}+LearningProgramStore.shared.archive.errors.compactMap(\.recordingFile))
+        var assets:[RecordingAsset]=[],total=0
+        for name in filenames.sorted() {if let url=RecitationFiles.url(name),FileManager.default.fileExists(atPath:url.path) {let data=try Data(contentsOf:url);total+=data.count;guard total<160_000_000 else {throw CocoaError(.fileReadTooLarge)};assets.append(.init(filename:name,data:data))}}
+        archive.recordings=assets.isEmpty ? nil : assets
         let saved=UserDefaults.standard.dictionaryRepresentation().filter { PersonalPreferenceKeys.contains($0.key) }
         archive.preferences=try PropertyListSerialization.data(fromPropertyList:saved,format:.binary,options:0)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
@@ -123,6 +129,7 @@ struct PersonalArchive: Codable {
     /// Validate everything before mutation. Existing IDs win, making import idempotent.
     @MainActor static func restore(_ data: Data, into context: ModelContext) throws {
         let archive = try JSONDecoder().decode(Self.self,from:data)
+        guard (archive.recordings ?? []).count<10000,(archive.recordings ?? []).reduce(0,{$0+$1.data.count})<160_000_000,(archive.recordings ?? []).allSatisfy({RecitationFiles.url($0.filename) != nil && $0.data.count<20_000_000 && $0.data.count>12 && String(data:$0.data.subdata(in:4..<8),encoding:.ascii)=="ftyp"}) else {throw CocoaError(.fileReadCorruptFile)}
         guard archive.version == 1, archive.annotations.count < 100_000,
               archive.annotations.allSatisfy({ (1...604).contains($0.page) && (0...6).contains($0.category) && (0...1).contains($0.opacity) }),
               archive.bookmarks.allSatisfy({ (1...604).contains($0.page) }),
@@ -136,7 +143,10 @@ struct PersonalArchive: Codable {
         let programmeBefore=try archive.programme.map { _ in try LearningProgramStore.shared.exportData() }
         let vocabularyData=preferences?["vocabulary.v1"] as? Data
         let vocabularyBefore=vocabularyData.map { _ in VocabularyStore.shared.snapshot() }
+        var createdAudio:[URL]=[]
         do {
+            if !(archive.recordings ?? []).isEmpty {try FileManager.default.createDirectory(at:RecitationFiles.directory,withIntermediateDirectories:true)}
+            for asset in archive.recordings ?? [] {if let url=RecitationFiles.url(asset.filename),!FileManager.default.fileExists(atPath:url.path) {try asset.data.write(to:url,options:.atomic);createdAudio.append(url)}}
             for n in archive.annotations where noteIDs.insert(n.id).inserted {
                 let value=Annotation(startID:n.startID,endID:n.endID,page:n.page,note:n.note,category:n.category,review:n.review)
                 value.id=n.id; value.highlighted=n.highlighted ?? true; value.excludedWordIDs=n.excludedWordIDs ?? []; value.opacity=n.opacity; value.corrected=n.corrected; value.created=n.created; value.modified=n.modified; context.insert(value)
@@ -154,13 +164,13 @@ struct PersonalArchive: Codable {
             if let vocabularyData { try VocabularyStore.shared.importData(vocabularyData) }
             try context.save()
             for (key,value) in preferences ?? [:] where PersonalPreferenceKeys.contains(key) && UserDefaults.standard.object(forKey:key)==nil { UserDefaults.standard.set(value,forKey:key) }
-        } catch { context.rollback();if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };if let vocabularyBefore { VocabularyStore.shared.restore(vocabularyBefore) };throw error }
+        } catch { context.rollback();for url in createdAudio {try? FileManager.default.removeItem(at:url)};if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };if let vocabularyBefore { VocabularyStore.shared.restore(vocabularyBefore) };throw error }
     }
 }
 
 enum PersonalPreferenceKeys {
     static func contains(_ key:String)->Bool {
-        return key=="voiceDetailed.v1" || key=="voiceErrorSound.v1" || key=="voiceErrorVibration.v1" || legacyContains(key)
+        return key=="voiceSaveTakes.v1" || key=="annotationColors.v1" || key=="voiceDetailed.v1" || key=="voiceErrorSound.v1" || key=="voiceErrorVibration.v1" || legacyContains(key)
     }
     private static func legacyContains(_ key:String)->Bool {
         ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1","voiceGuidedReader.v1","highlightPalette.v1","highlightOpacity.v1","vocabulary.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")

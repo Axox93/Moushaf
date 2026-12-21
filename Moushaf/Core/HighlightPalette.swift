@@ -17,4 +17,11 @@ import Observation
         hexes[index]=String(format:"%02X%02X%02X",Int(r*255),Int(g*255),Int(b*255))
         UserDefaults.standard.set(hexes,forKey:"highlightPalette.v1")
     }
+    func reset() {hexes=Self.defaults;UserDefaults.standard.set(hexes,forKey:"highlightPalette.v1")}
+}
+
+/// Separate colour and category without changing the existing SwiftData schema.
+@MainActor enum AnnotationStyle {
+    static func colorIndex(_ annotation:Annotation)->Int {let values=UserDefaults.standard.dictionary(forKey:"annotationColors.v1") as? [String:Int] ?? [:];return min(6,max(0,values[annotation.id.uuidString] ?? annotation.category))}
+    static func setColor(_ index:Int,for id:UUID) {var values=UserDefaults.standard.dictionary(forKey:"annotationColors.v1") as? [String:Int] ?? [:];values[id.uuidString]=min(6,max(0,index));UserDefaults.standard.set(values,forKey:"annotationColors.v1")}
 }

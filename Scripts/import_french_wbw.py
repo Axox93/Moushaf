@@ -1,31 +1,61 @@
-"""Import QUL's documented French word SQLite format after rights confirmation.
-
-No protected download is attempted. Obtain the source through an authorized
-account and provide the applicable licence. Does not align words to prose.
+"""Import the author's copyright-free French WBW, preserving explicit word IDs.
+Three source tokens fuse ba'da+ma: those glossary phrases cover both QPC tokens.
+No French phrases are generated or aligned to the unrelated Hamidullah edition.
 """
-import argparse,hashlib,json,sqlite3
 from pathlib import Path
-parser=argparse.ArgumentParser();parser.add_argument('source',type=Path);parser.add_argument('--license-file',type=Path,required=True);parser.add_argument('--rights-confirmed',action='store_true');args=parser.parse_args()
-if not args.rights_confirmed:raise SystemExit('Confirm redistribution rights after reviewing the actual source licence.')
-licence=args.license_file.read_text(encoding='utf-8').strip()
-if not licence:raise SystemExit('A real licence notice is required.')
-root=Path(__file__).resolve().parents[1]/'Moushaf/Resources'
-source=sqlite3.connect(args.source.resolve().as_uri()+'?mode=ro',uri=True)
-tables=[]
-for name, in source.execute('SELECT name FROM sqlite_master WHERE type="table"'):
-    quoted='"'+name.replace('"','""')+'"'
-    if {'surah_number','ayah_number','word_number','text'}<={r[1] for r in source.execute(f'PRAGMA table_info({quoted})')}:tables.append(quoted)
-if len(tables)!=1:raise SystemExit('Expected exactly one table matching the documented QUL format.')
-corpus=sqlite3.connect((root/'Corpus/corpus.sqlite').resolve().as_uri()+'?mode=ro',uri=True)
-allowed={r[0] for r in corpus.execute('SELECT id FROM words WHERE kind="word"')}
-words={}
-for c,v,w,text in source.execute('SELECT surah_number,ayah_number,word_number,text FROM '+tables[0]):
-    key=f'{int(c)}:{int(v)}:{int(w)}'
-    if key not in allowed:raise ValueError(f'No canonical QPC word: {key}')
-    if key in words:raise ValueError(f'Duplicate word: {key}')
-    if text and str(text).strip():words[key]=str(text)
-if not words:raise SystemExit('No French words found.')
-result={'version':1,'source':'https://qul.tarteel.ai/resources/translation/french-wbw-translation','sourceSha256':hashlib.sha256(args.source.read_bytes()).hexdigest(),'license':licence,'alignment':'Word definitions only; no alignment to a fluent French sentence','words':words}
-(root/'Library/french-wbw.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
-(root/'Library/French-WBW-NOTICE.txt').write_text(licence,encoding='utf-8')
-print(f'{len(words)} French word definitions imported; {len(allowed)-len(words)} unavailable.')
+import argparse,urllib.request,urllib.parse,hashlib,zipfile,xml.etree.ElementTree as ET,json,re,sqlite3,unicodedata
+ROOT=Path(__file__).resolve().parents[1]
+COMMIT='05224712f24ed3242c22fac012e4e6af3d4b3fba'
+FILE='Traduction mot a mot du Coran - Dr Usama Nonnenmacher.xlsx'
+SOURCE='https://raw.githubusercontent.com/DrUsamaN/CoranMot/'+COMMIT+'/'+urllib.parse.quote(FILE)
+def normalized(text):
+ return ''.join(c for c in unicodedata.normalize('NFKD',text).translate(str.maketrans({'ٱ':'ا','ى':'ي','ؤ':'و','ئ':'ي'})) if '\u0622'<=c<='\u064a' and c!='ـ')
+def run(path):
+ ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+ by_verse={}
+ with zipfile.ZipFile(path) as z:
+  strings=[''.join(t.itertext()) for t in ET.fromstring(z.read('xl/sharedStrings.xml')).findall('s:si',ns)]
+  for row in ET.fromstring(z.read('xl/worksheets/sheet1.xml')).findall('.//s:row',ns):
+   values={}
+   for c in row.findall('s:c',ns):
+    value=c.find('s:v',ns);value=value.text if value is not None else ''
+    if c.get('t')=='s':value=strings[int(value)]
+    values[re.sub('[0-9]','',c.get('r',''))]=value
+   key=values.get('B','')
+   if re.fullmatch(r'\d+:\d+:\d+',key):by_verse.setdefault(key.rsplit(':',1)[0],[]).append((key,values.get('D',''),values.get('E','').strip()))
+ library=ROOT/'Moushaf/Resources/Library'
+ canonical=json.loads((library/'voice-word-map.json').read_text(encoding='utf-8'))['words']
+ db=sqlite3.connect(ROOT/'Moushaf/Resources/Corpus/corpus.sqlite');targets={}
+ for key,c,v in db.execute('select id,chapter,verse from words where kind="word" order by chapter,verse,position'):targets.setdefault(f'{c}:{v}',[]).append(key)
+ output={};verses={};fused=[]
+ for ref,ids in targets.items():
+  source=sorted(by_verse[ref],key=lambda x:int(x[0].rsplit(':',1)[1]));units=[]
+  if len(source)==len(ids):
+   for target,(_,arabic,french) in zip(ids,source):
+    assert french,(ref,target)
+    units.append({'id':target,'wordIDs':[target],'text':french});output[target]=french
+  else:
+   assert all(key in canonical for key in ids),ref
+   a=[normalized(row[1]) for row in source];b=[normalized(canonical[key]) for key in ids]
+   assert ''.join(a)==''.join(b),ref
+   i=j=0
+   while i<len(a):
+    si=i;tj=j;x=a[i];y=b[j];i+=1;j+=1
+    while len(x)!=len(y):
+     if len(x)<len(y):x+=a[i];i+=1
+     else:y+=b[j];j+=1
+    assert x==y
+    keys=ids[tj:j];text=' '.join(row[2] for row in source[si:i]);assert text
+    units.append({'id':keys[0],'wordIDs':keys,'text':text})
+    for key in keys:output[key]=text
+    if i-si!=1 or j-tj!=1:fused.append({'verse':ref,'sourceWords':i-si,'qpcWords':keys})
+  verses[ref]=units
+ assert len(output)==77432 and len(verses)==6236
+ edition={'translator':'Dr Usama Nonnenmacher','source':SOURCE,'commit':COMMIT,'sourceSHA256':hashlib.sha256(path.read_bytes()).hexdigest(),'licence':'Copyright free, confirmed by QUL and the author','words':output,'verses':verses,'combinedUnits':fused}
+ (library/'french-wbw.json').write_text(json.dumps(edition,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+ print('French WBW:',len(output),'QPC words;',len(verses),'verses; combined source units:',fused)
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('--source',type=Path);args=p.parse_args()
+ path=args.source or ROOT/'build/french-author.xlsx'
+ if not path.exists():path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(urllib.request.urlopen(SOURCE,timeout=60).read())
+ run(path)

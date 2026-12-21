@@ -91,7 +91,7 @@ import SwiftData
             SunsetMosque()
             VStack(alignment:.leading,spacing:12) {
                 Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.caption.bold()).foregroundStyle(.secondary)
-                Text(preferredName.isEmpty ? "Bonjour" : "Bonjour \(preferredName)").font(.system(size:34,weight:.bold,design:.serif)).lineLimit(2)
+                Text(preferredName.isEmpty ? "As Salamou ‘Alaykoum" : "As Salamou ‘Alaykoum \(preferredName)").font(.system(size:29,weight:.bold,design:.serif)).lineLimit(2).minimumScaleFactor(0.85)
                 if let p=history.positions.first {Text("\(ChapterNames.name(p.chapter)) · Verset \(p.verse) · p. \(p.page)").font(.subheadline.bold()).lineLimit(2)}
                 else {Text("Le Coran, au quotidien").font(.subheadline)}
                 Button {if let p=history.positions.first,let openPosition {openPosition(p.page,p.wordID ?? p.reference)} else {open(hasRead ? lastPage : 1)}} label:{Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"book.fill").font(.headline).padding(.horizontal,18).padding(.vertical,11).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white)}

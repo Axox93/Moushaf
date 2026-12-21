@@ -3,86 +3,126 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct ArchiveDocument:FileDocument {
-    static var readableContentTypes:[UTType] { [.json] }
+    static var readableContentTypes:[UTType] {[.json]}
     var data:Data
-    init(data:Data=Data()) { self.data=data }
-    init(configuration:ReadConfiguration) throws { guard let data=configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) };self.data=data }
-    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
+    init(data:Data=Data()) {self.data=data}
+    init(configuration:ReadConfiguration)throws {guard let data=configuration.file.regularFileContents else {throw CocoaError(.fileReadCorruptFile)};self.data=data}
+    func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {FileWrapper(regularFileWithContents:data)}
 }
-
 @MainActor struct SettingsView:View {
-    @Environment(\.modelContext) private var context
+    @AppStorage("preferredName.v1") private var name=""
+    @AppStorage("readingTheme") private var theme="Blanc"
+    var body:some View {
+        Form {
+            Section("Personnalisation") {NavigationLink {Form {TextField("Prénom facultatif",text:$name).textContentType(.givenName)}.navigationTitle("Prénom")} label:{row("Prénom","person",detail:name.isEmpty ? "Non renseigné" : name)}}
+            Section("Lecture") {
+                NavigationLink {MushafAppearanceView()} label:{row("Apparence du Moushaf","book",detail:theme)}
+                NavigationLink {HighlightColorsView()} label:{row("Couleurs de surlignage","square.3.layers.3d")}
+            }
+            Section("Audio") {
+                NavigationLink {VoiceSettingsView()} label:{row("Suivi vocal","mic")}
+                NavigationLink {AudioView()} label:{row("Écoute et téléchargements","headphones")}
+            }
+            Section("Mes données") {NavigationLink {BackupRestorationView()} label:{row("Sauvegarde et restauration","icloud")}}
+            Section("À propos") {NavigationLink {SourcesCreditsView()} label:{row("Sources et licences","doc.text")}}
+        }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
+    }
+    private func row(_ title:String,_ symbol:String,detail:String?=nil)->some View {HStack(spacing:12) {Image(systemName:symbol).foregroundStyle(Palette.gold).frame(width:31,height:31).background(Palette.ivory,in:RoundedRectangle(cornerRadius:8));Text(title);Spacer();if let detail {Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)}}.padding(.vertical,2)}
+}
+@MainActor struct MushafAppearanceView:View {
     @AppStorage("readingTheme") private var theme="Blanc"
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
-    @AppStorage("renderMode") private var renderMode=RenderMode.vector.rawValue
-    @AppStorage("preferredName.v1") private var name=""
-    @AppStorage("highlightOpacity.v1") private var highlightOpacity=0.3
+    private var selected:String {theme=="Nuit" || theme=="OLED" ? "Sombre" : theme=="Sépia" || theme=="Papier" ? "Sépia" : !tajweed ? "Monochrome" : "Blanc"}
+    private let themes=["Blanc","Sépia","Sombre","Monochrome"]
+    var body:some View {
+        Form {
+            Section {
+                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:18) {ForEach(themes,id:\.self) {name in
+                    Button {choose(name)} label:{VStack(spacing:9) {
+                        ZStack(alignment:.topTrailing) {
+                            Text((1...4).compactMap {VerifiedVoiceWords.words["1:1:\($0)"]}.joined(separator:" ")).font(.custom("AmiriQuran-Regular",size:20)).multilineTextAlignment(.center).foregroundStyle(name=="Sombre" ? Color.white : Color.black.opacity(name=="Monochrome" ? 0.6 : 1)).padding(12).frame(maxWidth:.infinity,minHeight:100).background(name=="Sombre" ? Color(white:0.14) : name=="Sépia" ? Color(red:0.96,green:0.9,blue:0.8) : Color.white,in:RoundedRectangle(cornerRadius:13)).overlay(RoundedRectangle(cornerRadius:13).stroke(selected==name ? Palette.burgundy : .gray.opacity(0.13),lineWidth:selected==name ? 2 : 1))
+                            if selected==name {Image(systemName:"checkmark.circle.fill").padding(7).foregroundStyle(Palette.burgundy)}
+                        }
+                        Text(name).font(.subheadline)
+                    }}.buttonStyle(.plain).accessibilityIdentifier("theme-\(name)")
+                }}
+                Menu("Autres nuances") {ForEach(["Crème","Papier","OLED"],id:\.self) {value in Button(value) {theme=value}}}.font(.caption)
+            }
+            Section {
+                Toggle("Tajwid en couleur",isOn:$tajweed)
+                Toggle("Afficher mes annotations",isOn:$annotations)
+                NavigationLink("Légende des couleurs du Tajwid") {TajweedLegendView()}
+            }
+        }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Apparence du Moushaf").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
+    }
+    private func choose(_ value:String) {switch value {case "Sombre":theme="Nuit";case "Sépia":theme="Sépia";case "Monochrome":theme="Blanc";tajweed=false;default:theme="Blanc";tajweed=true}}
+}
+@MainActor struct HighlightColorsView:View {
     @State private var palette=HighlightPalette.shared
+    @AppStorage("highlightOpacity.v1") private var opacity=0.3
+    var body:some View {
+        Form {
+            Section {ForEach(0..<7,id:\.self) {i in ColorPicker(Palette.categoryNames[i],selection:Binding(get:{palette.color(i)},set:{palette.set($0,at:i)}),supportsOpacity:false)}}
+            Section {
+                HStack {Text("Opacité par défaut");Spacer();Text("\(Int(opacity*100)) %").foregroundStyle(.secondary)}
+                Slider(value:$opacity,in:0.1...0.7).accessibilityLabel("Opacité par défaut")
+                Text("Aperçu du surlignage").font(.subheadline).padding(10).frame(maxWidth:.infinity,alignment:.leading).background(palette.color(2).opacity(opacity),in:RoundedRectangle(cornerRadius:9))
+            }
+            Section {Button {palette.reset();opacity=0.3} label:{Label("Réinitialiser les couleurs",systemImage:"arrow.counterclockwise")}}
+        }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Couleurs de surlignage").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
+    }
+}
+@MainActor struct BackupRestorationView:View {
+    @Environment(\.modelContext) private var context
     @State private var exporting=false
     @State private var importing=false
     @State private var archive=ArchiveDocument()
     @State private var message:String?
     var body:some View {
-        NavigationStack { Form {
-            Section("Accueil") { TextField("Prénom facultatif",text:$name).textContentType(.givenName) }
-            Section { NavigationLink { VoiceSettingsView() } label:{ Label("Suivi vocal",systemImage:"mic") };NavigationLink { AudioView() } label:{ Label("Écoute et téléchargements",systemImage:"headphones") } }
-            Section("Apparence") {
-                Text("Lecture du moushaf QPC V4 Tajweed en 604 pages. Le zoom conserve la disposition et les fins de lignes du livre.").font(.caption).foregroundStyle(.secondary)
-                Picker("Thème de lecture",selection:$theme) { ForEach(["Blanc","Crème","Papier","Sépia","Nuit","OLED"],id:\.self) { Text($0) } }
-                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
-                Text("Les thèmes utilisent les palettes claires, sombres, sépia et monochromes de la police QPC originale.").font(.caption).foregroundStyle(.secondary)
-                NavigationLink("Légende des couleurs Tajweed") { TajweedLegendView() }
-                Toggle("Tajweed en couleur",isOn:$tajweed)
-                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
-                Toggle("Afficher mes annotations",isOn:$annotations)
-                Picker("Moteur",selection:$renderMode) { ForEach(RenderMode.allCases,id:\.rawValue) { Text($0.rawValue).tag($0.rawValue) } }
-                    .disabled(Bundle.main.url(forResource:"corpus",withExtension:"sqlite",subdirectory:"Corpus")==nil)
-                Text("Le rendu vectoriel reprend les contours COLR/CPAL de la police QPC officielle. Le mode Core Text permet de vérifier ses couleurs natives sur appareil. Le mode monochrome utilise toujours les contours vectoriels.").font(.caption).foregroundStyle(.secondary)
+        Form {
+            Section {
+                Button("Exporter ma sauvegarde",systemImage:"square.and.arrow.up") {do {archive=ArchiveDocument(data:try PersonalArchive.export(from:context));exporting=true} catch {message=error.localizedDescription}}
+                Button("Restaurer une sauvegarde",systemImage:"square.and.arrow.down") {importing=true}
+                Text("Notes, signets, lectures, programme, préférences et récitations personnelles enregistrées sont inclus. L’import conserve les données déjà présentes.").font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Médaillons") { Text("Médaillons QPC originaux conservés. Le remplacement décoratif attend la validation de l’isolation des marqueurs et de leurs largeurs.").foregroundStyle(.secondary) }
-            Section("Mes sept couleurs") {
-                ForEach(0..<7,id:\.self) { index in ColorPicker(Palette.categoryNames[index],selection:Binding(get:{palette.color(index)},set:{palette.set($0,at:index)}),supportsOpacity:false) }
-                Slider(value:$highlightOpacity,in:0.1...0.7) { Text("Opacité par défaut") }
-                Text("Opacité : \(Int(highlightOpacity*100)) %").font(.caption)
+        }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Sauvegarde et restauration").navigationBarTitleDisplayMode(.inline)
+            .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Tilawa-sauvegarde") {if case .failure(let error)=$0 {message=error.localizedDescription}}
+            .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) {result in
+                do {let url=try result.get();let access=url.startAccessingSecurityScopedResource();defer {if access {url.stopAccessingSecurityScopedResource()}};guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)<256_000_000 else {throw CocoaError(.fileReadTooLarge)};try PersonalArchive.restore(Data(contentsOf:url),into:context);message="Sauvegarde restaurée. Tes données existantes sont conservées."} catch {message=error.localizedDescription}
             }
-            Section("Mes données") {
-                NavigationLink("Mon vocabulaire") { VocabularyView() }
-                Button("Exporter notes, signets et historique",systemImage:"square.and.arrow.up") { do { archive=ArchiveDocument(data:try PersonalArchive.export(from:context));exporting=true } catch { message=error.localizedDescription } }
-                Button("Importer une sauvegarde",systemImage:"square.and.arrow.down") { importing=true }
-                Text("Stockage local SwiftData versionné. iCloud n’est pas activé dans cette version ; aucun compte n’est nécessaire.").font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Sources et licences") {
-                NavigationLink("Lire les notices incluses") { OfflineNoticesView() }
-                Link("Coran : Tanzil, version 1.1 · texte conservé",destination:URL(string:"https://tanzil.net")!)
-                Link("Amiri Quran · SIL Open Font License 1.1",destination:URL(string:"https://github.com/aliftype/amiri")!)
-                Text("Les traductions françaises des tafsirs utilisent une assistance IA et peuvent contenir des erreurs. Les pages françaises absentes sont signalées ; aucun commentaire n’est généré par Tilawa.").font(.caption)
-                Link("Police QPC V4 Tajweed · usage non commercial",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
-                Link("Disposition Médine 1441H · CC BY 4.0",destination:URL(string:"https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print?tab=licence")!)
-                Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajweed : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Redistribution commerciale soumise à autorisation écrite.").font(.caption)
-                Text("Les véritables polices QPC V4 et leur disposition en pages sont incluses. Le texte Tanzil sert à la recherche et aux extraits copiables. Les ressources QPC sont réservées à un usage non commercial selon leurs conditions.").font(.caption).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("Réglages")
-            .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Tilawa-sauvegarde") { result in if case .failure(let error)=result { message=error.localizedDescription } }
-            .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
-                do { let url=try result.get();let access=url.startAccessingSecurityScopedResource();defer { if access {url.stopAccessingSecurityScopedResource()} };let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0;guard size<20_000_000 else {throw CocoaError(.fileReadTooLarge)};try PersonalArchive.restore(Data(contentsOf:url),into:context);message="Sauvegarde importée. Les identifiants déjà présents sont conservés." } catch { message=error.localizedDescription }
-            }
-            .alert("Mes données",isPresented:Binding(get:{message != nil},set:{if !$0 {message=nil}})) { Button("Fermer") {} } message:{Text(message ?? "")}
-        }
+            .alert("Mes données",isPresented:Binding(get:{message != nil},set:{if !$0 {message=nil}})) {Button("Fermer") {}} message:{Text(message ?? "")}
     }
 }
-
+@MainActor struct SourcesCreditsView:View {
+    var body:some View {
+        List {
+            Section("Tilawa") {Text("Lecture, apprentissage et révisions du Coran.");Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.0")").font(.caption).foregroundStyle(.secondary)}
+            Section("Traductions") {
+                Text("Traduction complète : Muhammad Hamidullah / Tanzil.")
+                Text("Mot à mot français : Dr Usama Nonnenmacher. Édition libre de droits, conservée séparément de la traduction complète.")
+                Link("Attribution et licence du mot à mot",destination:URL(string:"https://qul.tarteel.ai/resources/translation/french-wbw-translation?tab=licence")!)
+                Text("As-Sa’di est le seul tafsir embarqué. Sa traduction française assistée par IA peut contenir des erreurs.").font(.footnote)
+            }
+            Section("Texte et polices") {
+                Link("Tanzil · texte coranique conservé",destination:URL(string:"https://tanzil.net")!)
+                Link("QPC V4 Tajweed · polices et disposition",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
+                Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajwid : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Usage non commercial selon leurs conditions.").font(.footnote)
+                Link("Amiri Quran · SIL Open Font License",destination:URL(string:"https://github.com/aliftype/amiri")!)
+            }
+            Section("Récitations") {Text("Récitations importées et fichiers Al-Husary téléchargés à la demande depuis EveryAyah. Les droits restent ceux de leurs ayants droit. Aucun enregistrement personnel n’est envoyé à un serveur.").font(.footnote);Link("EveryAyah",destination:URL(string:"https://everyayah.com/")!)}
+            Section {NavigationLink("Notices et crédits détaillés") {OfflineNoticesView()}}
+        }.navigationTitle("Sources et licences").navigationBarTitleDisplayMode(.inline)
+    }
+}
 @MainActor struct OfflineNoticesView:View {
     @State private var notices:[OfflineNotice]=[]
     @State private var error:String?
     var body:some View {
         List {
-            ForEach(notices.filter { !$0.url.contains("kutub.io") }) { notice in
-                Section(notice.id) { Text(notice.text).font(.footnote).textSelection(.enabled);if let url=URL(string:notice.url) { Link("Voir la source officielle",destination:url) } }
-            }
-            if let error { Text(error).foregroundStyle(.red) }
-        }
-        .navigationTitle("Sources et licences")
-        .task { do { notices=try await OfflineLibrary.shared.notices() } catch { self.error=error.localizedDescription } }
+            ForEach(notices.filter {!$0.url.contains("kutub.io")}) {notice in Section(notice.id) {Text(notice.text).font(.footnote).textSelection(.enabled);if let url=URL(string:notice.url) {Link("Source officielle",destination:url)}}}
+            if let url=Bundle.main.url(forResource:"FRENCH-WBW-NOTICE",withExtension:"md",subdirectory:"Library"),let text=try? String(contentsOf:url,encoding:.utf8) {Section("Mot à mot français") {Text(text).font(.footnote).textSelection(.enabled)}}
+            if let error {Text(error).foregroundStyle(.red)}
+        }.navigationTitle("Notices et crédits").task {do {notices=try await OfflineLibrary.shared.notices()} catch {self.error=error.localizedDescription}}
     }
 }

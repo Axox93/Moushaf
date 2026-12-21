@@ -1,0 +1,126 @@
+import Foundation
+
+enum ManualAssessment:String,CaseIterable,Identifiable {
+    case fluent="Fluide",hesitant="Quelques hésitations",again="À retravailler"
+    var id:String {rawValue}
+    var grade:LearningGrade {switch self {case .fluent:.mastered;case .hesitant:.difficult;case .again:.forgotten}}
+}
+struct ReadingSessionRecord:Codable,Identifiable {
+    let id:UUID
+    let profileID:UUID
+    let started:Date
+    var updated:Date
+    var pages:[Int]
+    var seconds:Double
+}
+struct DailyStudyPlan:Codable,Identifiable {
+    let profileID:UUID
+    let date:Date
+    let learning:[String]
+    let recent:[String]
+    let acquired:[String]
+    var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
+    func ids(_ block:LearningBlock)->[String] {switch block {case .sabaq:learning;case .sabqi:recent;case .manzil:acquired}}
+}
+enum SignalReviewStatus:String,CaseIterable,Identifiable {
+    case unchecked="Signalement non vérifié",success="Verset récité à nouveau avec succès",falseAlarm="Erreur de reconnaissance vocale"
+    var id:String {rawValue}
+}
+extension LearningPersonalError {
+    var status:SignalReviewStatus {recognitionError==true ? .falseAlarm : corrected || successfulVerse==true || (manualCorrection==true && (successfulReads ?? 0)>0) ? .success : .unchecked}
+    var reference:String {wordID.split(separator:":").prefix(2).joined(separator:":")}
+    var chapter:Int {Int(wordID.split(separator:":").first ?? "") ?? 1}
+    var verse:Int {Int(wordID.split(separator:":").dropFirst().first ?? "") ?? 1}
+}
+
+/// One canonical latest result per word handles overlapping manual page/verse
+/// validations without counting an old passage as overdue after it was revised.
+struct StudyWordIndex {
+    let known:Set<String>
+    let latest:[String:LearningResult]
+    let acquired:[String:Date]
+    init(_ archive:LearningArchive) {
+        var known:Set<String>=[],latest:[String:LearningResult]=[:],dates:[String:Date]=[:]
+        for result in archive.results.filter({$0.profileID==archive.profileID}).sorted(by:{$0.completed<$1.completed}) {
+            for word in result.passage.words {
+                latest[word.id]=result
+                if result.block == .sabaq && result.grade != .forgotten {known.insert(word.id);if dates[word.id]==nil {dates[word.id]=result.completed}}
+            }
+        }
+        self.known=known;self.latest=latest;acquired=dates
+    }
+    func dueWords(_ words:[LearningWord],before date:Date)->[LearningWord] {words.filter {known.contains($0.id) && (latest[$0.id]?.due ?? .distantFuture)<date}}
+}
+struct DailyStudyGroup:Identifiable {
+    let date:Date
+    let block:LearningBlock
+    let words:[LearningWord]
+    var id:String {"\(date.timeIntervalSince1970)-\(block.rawValue)"}
+    var passage:LearningPassage {.init(words:words)}
+    var verses:Int {Set(words.map {"\($0.chapter):\($0.verse)"}).count}
+}
+extension PlannedLearning {
+    static func grouped(_ items:[PlannedLearning],calendar:Calendar = .current)->[DailyStudyGroup] {
+        let grouped=Dictionary(grouping:items,by:{"\(calendar.startOfDay(for:$0.date).timeIntervalSince1970)-\($0.block.rawValue)"})
+        return grouped.values.compactMap {items in
+            guard let first=items.first else {return nil}
+            var seen:Set<String>=[]
+            let words=items.flatMap(\.passage.words).filter {seen.insert($0.id).inserted}.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+            return DailyStudyGroup(date:calendar.startOfDay(for:first.date),block:first.block,words:words)
+        }.sorted {($0.date,$0.block.rawValue)<($1.date,$1.block.rawValue)}
+    }
+}
+@MainActor extension LearningProgramStore {
+    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,id:UUID=UUID())throws {
+        guard error==nil else {throw CocoaError(.fileWriteUnknown)}
+        guard !archive.results.contains(where:{$0.id==id}) else {return}
+        let selected=words.filter {wordIDs.contains($0.id)}
+        guard !selected.isEmpty,selected.count==wordIDs.count,(0...1440).contains(minutes) else {throw CocoaError(.fileReadCorruptFile)}
+        ensureCurrentDayPlan()
+        var next=archive
+        let interval=LearningSchedule.interval(grade:assessment.grade,previous:nil,overrides:archive.configuration?.reviewIntervals)
+        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:Double(minutes*60),hints:[],note:"Validation manuelle · \(assessment.rawValue)",manualValidation:true))
+        if block != .sabaq,assessment == .fluent {
+            for i in next.errors.indices where next.errors[i].profileID==archive.profileID && wordIDs.contains(next.errors[i].wordID) && next.errors[i].recognitionError != true && !next.errors[i].corrected {
+                next.errors[i].successfulReads=min(2,(next.errors[i].successfulReads ?? 0)+1);next.errors[i].corrected=next.errors[i].successfulReads==2;next.errors[i].manualCorrection=true;next.errors[i].corrections.append(clock.now())
+            }
+        }
+        try commit(next)
+        if let error {throw CorpusError.database(error)}
+    }
+    func markFalseAlarm(_ id:UUID) {
+        guard error==nil,let i=archive.errors.firstIndex(where:{$0.id==id && $0.profileID==archive.profileID}) else {return}
+        var next=archive;next.errors[i].recognitionError=true
+        do {try commit(next)} catch {self.error=error.localizedDescription}
+    }
+    func recordReading(id:UUID,started:Date,page:Int,seconds:Double) {
+        guard error==nil,(1...604).contains(page),seconds.isFinite,seconds>=0 else {return}
+        var next=archive,values=archive.readingSessions ?? []
+        if let i=values.firstIndex(where:{$0.id==id}) {values[i].seconds+=seconds;values[i].updated=clock.now();if !values[i].pages.contains(page) {values[i].pages.append(page)}}
+        else {values.append(.init(id:id,profileID:archive.profileID,started:started,updated:clock.now(),pages:[page],seconds:seconds))}
+        next.readingSessions=values
+        do {try commit(next)} catch {self.error=error.localizedDescription}
+    }
+    var reviewWordIndex:StudyWordIndex {StudyWordIndex(archive)}
+    var currentDayPlan:DailyStudyPlan? {(archive.dailyPlans ?? []).last {$0.profileID==archive.profileID && clock.calendar.isDate($0.date,inSameDayAs:clock.now())}}
+    func remainingWords(in plan:DailyStudyPlan,block:LearningBlock)->[LearningWord] {
+        let all=Set(plan.ids(block)),done:Set<String>
+        if block == .sabaq {done=learned}
+        else {done=Set(archive.results.filter {$0.profileID==archive.profileID && $0.block != .sabaq && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:plan.date)}.flatMap {$0.passage.words.map(\.id)})}
+        return words.filter {all.contains($0.id) && !done.contains($0.id)}
+    }
+    func ensureCurrentDayPlan() {
+        guard error==nil,currentDayPlan==nil,!words.isEmpty,let config=archive.configuration else {return}
+        let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
+        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
+        let passage=enabled ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
+        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted(),recent:reviewPassage(.sabqi,on:date)?.words.map(\.id) ?? [],acquired:reviewPassage(.manzil,on:date)?.words.map(\.id) ?? [])
+        var next=archive;next.dailyPlans=(next.dailyPlans ?? [])+[plan]
+        do {try commit(next)} catch {self.error=error.localizedDescription}
+    }
+    func reviewPassage(_ block:LearningBlock,on date:Date)->LearningPassage? {
+        let index=reviewWordIndex,day=clock.day(date),recent=clock.adding(-7,to:day)
+        let due=index.dueWords(words,before:clock.adding(1,to:day)).filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=recent : (index.acquired[word.id] ?? .distantPast)<recent}
+        return due.isEmpty ? nil : .init(words:due)
+    }
+}

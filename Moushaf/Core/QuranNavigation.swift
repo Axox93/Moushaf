@@ -21,10 +21,11 @@ struct QuranNavigation:Decodable,Sendable {
     let juzs:[ReadingDivision]
     let hizbs:[ReadingDivision]
     let pageStarts:[ReadingDivision]
-    static func bundled()throws->QuranNavigation {
+    private static let cached:Result<QuranNavigation,Error> = Result {
         guard let url=Bundle.main.url(forResource:"navigation",withExtension:"json",subdirectory:"Library") else { throw CorpusError.missing }
         return try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
     }
+    static func bundled()throws->QuranNavigation {try cached.get()}
     func chapter(_ id:Int)->NavigationChapter? { chapters.first {$0.id==id} }
     func pageForReference(chapter:Int,verse:Int)->Int? { pageStarts.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.page }
     func divisions(chapter:Int,verse:Int)->(juz:Int,hizb:Int) {

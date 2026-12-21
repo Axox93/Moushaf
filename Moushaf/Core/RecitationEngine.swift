@@ -40,6 +40,7 @@ struct RecitationPassage:Equatable,Sendable {
 
 /// SDK-independent boundary; deterministic event fixtures belong only in the test target.
 @MainActor protocol RecitationEngine:AnyObject {
+    var recordedTake:RecordedTake? {get}
     var verifierAssetAvailable:Bool { get }
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error>
@@ -47,7 +48,7 @@ struct RecitationPassage:Equatable,Sendable {
     func finish() async -> [RecitationSignal]
     func dispose() async
 }
-extension RecitationEngine { var verifierAssetAvailable:Bool { false };func finish() async -> [RecitationSignal] { await stop();return [] };func dispose() async { await stop() } }
+extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAssetAvailable:Bool { false };func finish() async -> [RecitationSignal] { await stop();return [] };func dispose() async { await stop() } }
 
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
     static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
@@ -67,6 +68,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     private var activePassage:RecitationPassage?
     private var detailedModel:Bool?
     private(set) var verifierAssetAvailable=false
+    private(set) var recordedTake:RecordedTake?
     func prepare(progress:@escaping @Sendable (Double)->Void) async throws {
         if let pending=preparationTask {try await pending.value;return}
         let id=UUID();preparationTaskID=id
@@ -100,6 +102,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {
         await stop()
+        recordedTake=nil
         guard let sdk else { throw CorpusError.database("Le moteur vocal n’est pas prêt.") }
         if pronunciation && !verifierAssetAvailable {throw CorpusError.database("Le contrôle de prononciation n’a pas pu charger sa ressource. Réessayez le téléchargement ou choisissez le suivi seul.")}
         activePassage=passage
@@ -156,6 +159,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         session=nil;activePassage=nil
         let listener=eventTask;eventTask=nil
         let capture=microphone;microphone=nil;capture?.stop()
+        recordedTake=capture?.recording
         let category=savedCategory,mode=savedMode,options=savedOptions
         savedCategory=nil;savedMode=nil
         var finalEvents:[TilawaEvent]=[]
@@ -204,6 +208,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
 }
 
 @MainActor @Observable final class RecitationController {
+    struct TakeReport:Identifiable {let id:String;let words:Set<String>;let faults:[RecitationAlert]}
     enum State:String { case idle="Arrêt",preparing="Préparation",searching="Recherche du passage",listening="En écoute",paused="Pause",uncertain="Position incertaine",failed="Indisponible" }
     var state:State = .idle
     var progress:Double=0
@@ -215,6 +220,9 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
     var pronunciationRequested=false
     var verifierAvailable=false
     var warming=false
+    private(set) var lastTake:TakeReport?
+    private var startedAt:Date?
+    var verifiedWordIDs:Set<String> {stableWords.subtracting(Set(takeFaults.values.map {$0.location.wordID}))}
     private var warmTask:Task<Void,Never>?
     private var generation=UUID()
     private let engine:any RecitationEngine
@@ -287,6 +295,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
             practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
+            lastTake=nil;startedAt=Date()
             guard generation==token else { await engine.stop();return }
             state = .searching
             task=Task {
@@ -312,7 +321,7 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
                 guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
             }
             relocationCandidate=nil;location=value;state = .listening
-            if passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true {stableWords.insert(value.wordID)}
+            if passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
         case .alert(let value):if !handledAlerts.contains(value.id) {
             takeFaults[value.id]=value
@@ -352,9 +361,12 @@ extension RecitationEngine { var verifierAssetAvailable:Bool { false };func fini
         // Preserve the decoder's final verdicts, including an error at the last
         // word. Never move the cursor after the microphone has stopped.
         for signal in finalSignals {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
-        if let id=practiceID,passage != nil {
-            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:stableWords.subtracting(unverifiedWords),faults:Array(takeFaults.values))
+        if let id=practiceID {
+            let valid=stableWords.subtracting(unverifiedWords)
+            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:startedAt.map {Date().timeIntervalSince($0)} ?? 0,recording:engine.recordedTake,guided:passage != nil)
+            lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values))
         }
+        startedAt=nil
         practiceID=nil;stableWords=[];takeFaults=[:]
         AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
     }

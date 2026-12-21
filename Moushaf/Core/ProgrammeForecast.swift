@@ -15,21 +15,23 @@ struct PlannedLearning:Identifiable {
         let candidates=config.candidateWords(from:words,navigation:nav)
         var known=learned,planned:[PlannedLearning]=[],scheduledReviews:Set<String>=[]
         let history=archive.results.filter {$0.profileID==archive.profileID}
-        let acquisitions=Dictionary(grouping:history.filter {$0.block == .sabaq},by:{$0.passage.id}).mapValues {$0.map(\.completed).min()!}
-        let due=latest.sorted {$0.due<$1.due}
+        let index=StudyWordIndex(archive)
         for offset in 0..<min(31,max(1,days)) {
             let date=clock.adding(offset,to:start)
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)) else {continue}
             let type=archive.dayOverrides[dayKey(date)] ?? config.dayType
             let settings=config.days?[type.rawValue] ?? .init(lines:type==config.dayType ? config.dailyLines : type.defaultLines,reviewMinutes:config.reviewMinutes)
             let done=history.contains {$0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.day($0.completed)==date}
-            if !done,type != .busy,!archive.postponed.contains(dayKey(date)+LearningBlock.sabaq.rawValue),let passage=LearningSchedule.nextPassage(config:config,words:words,acquired:known,navigation:nav,settings:settings,prepared:candidates) {
+            let current=offset==0 ? currentDayPlan : nil
+            let learning=current.map {remainingWords(in:$0,block:.sabaq)}
+            let nextPassage=learning.flatMap {$0.isEmpty ? nil : LearningPassage(words:$0)} ?? (learning==nil && !done ? LearningSchedule.nextPassage(config:config,words:words,acquired:known,navigation:nav,settings:settings,prepared:candidates) : nil)
+            if type != .busy,!archive.postponed.contains(dayKey(date)+LearningBlock.sabaq.rawValue),let passage=nextPassage {
                 planned.append(.init(date:date,block:.sabaq,passage:passage));known.formUnion(passage.words.map(\.id))
             }
-            for item in due where item.due<clock.adding(1,to:date) && !scheduledReviews.contains(item.passage.id) {
-                let acquired=acquisitions[item.passage.id] ?? item.completed
-                let block:LearningBlock=acquired>=clock.adding(-7,to:date) ? .sabqi : .manzil
-                if !archive.postponed.contains(dayKey(date)+block.rawValue) {planned.append(.init(date:date,block:block,passage:item.passage));scheduledReviews.insert(item.passage.id)}
+            let due=index.dueWords(words,before:clock.adding(1,to:date)).filter {!scheduledReviews.contains($0.id)}
+            for block in [LearningBlock.sabqi,.manzil] {
+                let selected=due.filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=clock.adding(-7,to:date) : (index.acquired[word.id] ?? .distantPast)<clock.adding(-7,to:date)}
+                if !selected.isEmpty,!archive.postponed.contains(dayKey(date)+block.rawValue) {planned.append(.init(date:date,block:block,passage:.init(words:selected)));scheduledReviews.formUnion(selected.map(\.id))}
             }
         }
         return planned

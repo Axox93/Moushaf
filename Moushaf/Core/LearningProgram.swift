@@ -102,6 +102,7 @@ struct LearningResult:Codable,Identifiable {
     let note:String
     var localizedWords:[String]?=nil
     var declared:Bool?=nil
+    var manualValidation:Bool?=nil
     var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
 }
 struct LearningDraft:Codable {
@@ -130,12 +131,19 @@ struct LearningPersonalError:Codable,Identifiable {
     var corrected=false
     var successfulReads:Int?=nil
     var lastPracticeTake:String?=nil
+    var recognitionError:Bool?=nil
+    var recordingFile:String?=nil
+    var manualCorrection:Bool?=nil
+    var successfulVerse:Bool?=nil
 }
 struct RecitationPractice:Codable,Identifiable {
     let id:String
     let profileID:UUID
     let date:Date
     let wordIDs:[String]
+    var seconds:Double?=nil
+    var recording:RecordedTake?=nil
+    var guided:Bool?=nil
 }
 struct LearningArchive:Codable {
     var version=1
@@ -151,6 +159,8 @@ struct LearningArchive:Codable {
     var recitationPractices:[RecitationPractice]?=nil
     var quizResults:[ProgressQuizResult]?=nil
     var progressGoalIDs:[String]?=nil
+    var readingSessions:[ReadingSessionRecord]?=nil
+    var dailyPlans:[DailyStudyPlan]?=nil
 }
 struct LearningClock {
     var now:()->Date=Date.init
@@ -192,6 +202,7 @@ enum LearningSchedule {
     private(set) var archive=LearningArchive()
     private(set) var words:[LearningWord]=[]
     var error:String?
+    private(set) var revision=0
     private let url:URL
     let clock:LearningClock
     init(url:URL?=nil,clock:LearningClock=LearningClock()) {
@@ -205,11 +216,13 @@ enum LearningSchedule {
     func prepare() async { if words.isEmpty { do { words=try await CorpusRepository.shared.learningWords() } catch { self.error=error.localizedDescription } } }
     private func persist() {
         guard error==nil else { return }
+        revision += 1
         do { try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true);let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];try encoder.encode(archive).write(to:url,options:.atomic) }
         catch { self.error=error.localizedDescription }
     }
     func exportData()throws->Data { try JSONEncoder().encode(archive) }
-    func restoreSnapshot(_ data:Data)throws { archive=try JSONDecoder().decode(LearningArchive.self,from:data);error=nil;persist() }
+    func commit(_ next:LearningArchive)throws {guard error==nil else {throw CocoaError(.fileWriteUnknown)};let previous=archive;archive=next;persist();if let message=error {archive=previous;throw CorpusError.database(message)}}
+    func restoreSnapshot(_ data:Data)throws {let next=try JSONDecoder().decode(LearningArchive.self,from:data);error=nil;try commit(next)}
     func restoreData(_ data:Data)throws {
         let incoming=try JSONDecoder().decode(LearningArchive.self,from:data)
         guard incoming.version==1,incoming.results.count<100_000,incoming.results.allSatisfy({$0.activeSeconds>=0 && $0.passage.words.allSatisfy {(1...604).contains($0.page)}}) else { throw CocoaError(.fileReadCorruptFile) }
@@ -221,6 +234,9 @@ enum LearningSchedule {
         var quizIDs=Set((archive.quizResults ?? []).map(\.id))
         archive.quizResults=(archive.quizResults ?? [])+(incoming.quizResults ?? []).filter {quizIDs.insert($0.id).inserted}
         if archive.progressGoalIDs==nil {archive.progressGoalIDs=incoming.progressGoalIDs}
+        var readingIDs=Set((archive.readingSessions ?? []).map(\.id))
+        archive.readingSessions=(archive.readingSessions ?? [])+(incoming.readingSessions ?? []).filter {readingIDs.insert($0.id).inserted}
+        var planIDs=Set((archive.dailyPlans ?? []).map(\.id));archive.dailyPlans=(archive.dailyPlans ?? [])+(incoming.dailyPlans ?? []).filter {planIDs.insert($0.id).inserted}
         archive.recitationPractices=(archive.recitationPractices ?? [])+(incoming.recitationPractices ?? []).filter {practiceIDs.insert($0.id).inserted}
         for (day,type) in incoming.dayOverrides where archive.dayOverrides[day]==nil { archive.dayOverrides[day]=type }
         persist()
@@ -273,7 +289,7 @@ enum LearningSchedule {
         var seen:Set<String>=[]
         return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
     }
-    var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq }.flatMap { $0.passage.words.map(\.id) }) }
+    var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq && $0.grade != .forgotten }.flatMap { $0.passage.words.map(\.id) }) }
     var uniqueLineCount:Int { let known=learned;return Set(words.filter { known.contains($0.id) }.map(\.lineKey)).count }
     var activeSeconds:Double { archive.results.filter {$0.profileID==archive.profileID}.reduce(0) {$0+$1.activeSeconds} }
     var todayType:LearningDayType { archive.dayOverrides[dayKey(clock.now())] ?? archive.configuration?.dayType ?? .morning }
@@ -286,6 +302,7 @@ enum LearningSchedule {
     private func replanReminders() { guard let configuration=archive.configuration else { return };let overrides=archive.dayOverrides;Task { await LearningReminders.replan(configuration:configuration,overrides:overrides,clock:clock) } }
     func today(_ block:LearningBlock)->LearningPassage? {
         guard let config=archive.configuration,!archive.postponed.contains(dayKey(clock.now())+block.rawValue) else { return nil }
+        if let plan=currentDayPlan {let remaining=remainingWords(in:plan,block:block);return remaining.isEmpty ? nil : .init(words:remaining)}
         let known=learned
         if let draft=archive.draft,draft.block==block,draft.profileID==archive.profileID,block != .sabaq || !draft.passage.words.contains(where:{known.contains($0.id)}) { return draft.passage }
         if let draft=archive.suspendedDrafts?.first(where:{$0.block==block && $0.profileID==archive.profileID && (block != .sabaq || !$0.passage.words.contains(where:{known.contains($0.id)}))}) { return draft.passage }
@@ -295,11 +312,7 @@ enum LearningSchedule {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)),todayType != .busy else { return nil }
             return LearningSchedule.nextPassage(config:config,words:words,acquired:known,navigation:try? QuranNavigation.bundled(),settings:todaySettings)
         }
-        let recent=clock.adding(-7,to:date)
-        return latest.filter { item in
-            let acquired=archive.results.filter {$0.profileID==archive.profileID && $0.passage.id==item.passage.id && $0.block == .sabaq}.map(\.completed).min() ?? item.completed
-            return item.due<=date && (block == .sabqi ? acquired>=recent : acquired<recent)
-        }.sorted { $0.due<$1.due }.first?.passage
+        return reviewPassage(block,on:date)
     }
     func begin(_ block:LearningBlock,passage:LearningPassage) {
         if archive.draft?.passage.id==passage.id,archive.draft?.block==block { return }
@@ -323,27 +336,32 @@ enum LearningSchedule {
     }
     func confirmError(wordID:String,page:Int,category:String,eventID:String?=nil) {
         if let eventID { guard !(archive.confirmedVoiceEvents ?? []).contains(eventID) else { return };var events=archive.confirmedVoiceEvents ?? [];events.append(eventID);archive.confirmedVoiceEvents=events }
-        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false;archive.errors[i].successfulReads=0 }
+        if let i=archive.errors.firstIndex(where:{$0.wordID==wordID && $0.category==category && $0.profileID==archive.profileID}) { archive.errors[i].dates.append(clock.now());archive.errors[i].corrected=false;archive.errors[i].recognitionError=false;archive.errors[i].successfulReads=0 }
         else { archive.errors.append(.init(profileID:archive.profileID,wordID:wordID,page:page,category:category,dates:[clock.now()])) }
         persist()
     }
     func correctError(_ id:UUID) { guard let i=archive.errors.firstIndex(where:{$0.id==id}) else { return };archive.errors[i].corrected=true;archive.errors[i].corrections.append(clock.now());persist() }
     /// Only stable words actually observed in a finished guided take qualify.
     /// A jump, silence, page turn or repeated event within one take cannot heal an error.
-    func recordRecitation(takeID:String,wordIDs:Set<String>,faults:[RecitationAlert]) {
+    func recordRecitation(takeID:String,wordIDs:Set<String>,faults:[RecitationAlert],seconds:Double=0,recording:RecordedTake?=nil,guided:Bool=true) {
         guard !(archive.recitationPractices ?? []).contains(where:{$0.id==takeID}) else {return}
         let valid=wordIDs.filter {VerifiedVoiceWords.words[$0] != nil}
         let faultWords=Set(faults.map {$0.location.wordID})
+        let expected=Dictionary(grouping:words,by:{"\($0.chapter):\($0.verse)"}).mapValues {Set($0.map(\.id))}
+        let faultVerses=Set(faults.map {$0.location.reference})
         for fault in faults {
             guard VerifiedVoiceWords.words[fault.location.wordID] != nil,
                   let page=(try? QuranNavigation.bundled())?.pageForReference(chapter:fault.location.chapter,verse:fault.location.verse) else {continue}
             confirmError(wordID:fault.location.wordID,page:page,category:fault.label,eventID:fault.id)
+            if let file=recording?.filename,let i=archive.errors.firstIndex(where:{$0.wordID==fault.location.wordID && $0.category==fault.label && $0.profileID==archive.profileID}) {archive.errors[i].recordingFile=file}
         }
-        for i in archive.errors.indices where archive.errors[i].profileID==archive.profileID && !archive.errors[i].corrected {
+        for i in archive.errors.indices where guided && archive.errors[i].profileID==archive.profileID && !archive.errors[i].corrected && archive.errors[i].recognitionError != true {
             let id=archive.errors[i].wordID
             guard archive.errors[i].lastPracticeTake != takeID else {continue}
             if faultWords.contains(id) {archive.errors[i].successfulReads=0;archive.errors[i].lastPracticeTake=takeID}
             else if valid.contains(id) {
+                let ref=archive.errors[i].reference
+                archive.errors[i].successfulVerse=expected[ref].map {!$0.isEmpty && $0.isSubset(of:valid) && !faultVerses.contains(ref)} ?? false
                 archive.errors[i].successfulReads=min(2,(archive.errors[i].successfulReads ?? 0)+1)
                 archive.errors[i].lastPracticeTake=takeID
                 archive.errors[i].corrections.append(clock.now())
@@ -351,13 +369,13 @@ enum LearningSchedule {
             }
         }
         var practices=archive.recitationPractices ?? []
-        practices.append(.init(id:takeID,profileID:archive.profileID,date:clock.now(),wordIDs:valid.sorted()))
+        practices.append(.init(id:takeID,profileID:archive.profileID,date:clock.now(),wordIDs:valid.sorted(),seconds:max(0,seconds),recording:recording,guided:guided))
         archive.recitationPractices=practices
         persist()
     }
     func recoveryHighlights(page:Int)->[String:WordHighlight] {
         var result:[String:WordHighlight]=[:]
-        for error in archive.errors where error.profileID==archive.profileID && error.page==page && !error.corrected {
+        for error in archive.errors where error.profileID==archive.profileID && error.page==page && !error.corrected && error.recognitionError != true {
             let stage=min(1,error.successfulReads ?? 0)
             if let existing=result[error.wordID],existing.recoveryStage==0 {continue}
             result[error.wordID] = .init(category:0,opacity:stage==0 ? 0.18 : 0.26,selectionID:"recovery-\(error.wordID)",recoveryStage:stage)

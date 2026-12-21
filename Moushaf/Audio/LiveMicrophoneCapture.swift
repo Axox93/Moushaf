@@ -1,22 +1,30 @@
 import AVFoundation
 
-/// Ephemeral PCM buffers only. No file, report or rolling recording is created.
+/// PCM remains ephemeral unless local recording is explicitly enabled.
 final class LiveMicrophoneCapture:@unchecked Sendable {
     private let queue=DispatchQueue(label:"org.moushaf.microphone")
     private let audioEngine=AVAudioEngine()
     private var installed=false
     private var lastLevel=TimeInterval.zero
+    private var savedFeedback:Bool?
+    private var recorder:RecitationRecordingWriter?
+    private(set) var recording:RecordedTake?
     func start(push:@escaping @Sendable (AVAudioPCMBuffer)->Void,level:@escaping @Sendable (Double)->Void) async throws {
         try await withCheckedThrowingContinuation { (continuation:CheckedContinuation<Void,Error>) in
             queue.async { [self] in
                 do {
                     let session=AVAudioSession.sharedInstance()
+                    savedFeedback=session.allowHapticsAndSystemSoundsDuringRecording
                     try session.setCategory(.playAndRecord,mode:.measurement,options:[.defaultToSpeaker])
+                    try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                     try session.setActive(true)
+                    recorder=UserDefaults.standard.bool(forKey:"voiceSaveTakes.v1") ? RecitationRecordingWriter() : nil
+                    recording=nil
                     let input=audioEngine.inputNode,format=input.outputFormat(forBus:0)
                     guard format.sampleRate>0,format.channelCount>0 else { throw CorpusError.database("Aucune entrée microphone disponible.") }
                     input.installTap(onBus:0,bufferSize:2048,format:format) { [weak self] buffer,_ in
                         push(buffer)
+                        self?.recorder?.append(buffer)
                         guard let self,let samples=buffer.floatChannelData?[0],buffer.frameLength>0 else { return }
                         let time=ProcessInfo.processInfo.systemUptime
                         guard time-lastLevel>0.08 else { return };lastLevel=time
@@ -34,6 +42,8 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
     private func close() {
         audioEngine.stop()
         if installed { audioEngine.inputNode.removeTap(onBus:0);installed=false }
+        recording=recorder?.finish();recorder=nil
+        if let savedFeedback {try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(savedFeedback);self.savedFeedback=nil}
         try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
     }
 }

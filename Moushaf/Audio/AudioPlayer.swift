@@ -27,6 +27,8 @@ struct AudioTrack: Codable, Identifiable, Hashable {
     var loop=false
     var silence:Double=0
     var error:String?
+    var downloading=false
+    private var downloadGeneration=UUID()
     var onVerse:((AudioTrack)->Void)?
     var allowedReferenceRange:ClosedRange<Int>?
     private var player:AVPlayer?
@@ -100,7 +102,33 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         catch { self.error=error.localizedDescription;return }
         playing=true;player?.playImmediately(atRate:rate);nowPlaying()
     }
-    func pause() { continuation?.cancel();continuation=nil;player?.pause();playing=false;nowPlaying() }
+    func pause() {downloadGeneration=UUID();downloading=false;continuation?.cancel();continuation=nil;player?.pause();playing=false;nowPlaying() }
+    /// Verse files are downloaded only on explicit listening, never bundled in a public release.
+    func playVerse(chapter:Int,verse:Int)async {
+        guard let navigation=try? QuranNavigation.bundled(),let item=navigation.chapter(chapter),(1...item.verseCount).contains(verse) else {error="Verset indisponible.";return}
+        await AudioSessionCoordinator.shared.stopForPlayback()
+        let key=chapter*1000+verse
+        allowedReferenceRange=key...key
+        if let track=tracks.first(where:{$0.chapter==chapter && $0.verse==verse}) {load(track);play();return}
+        let token=UUID();downloadGeneration=token;downloading=true;error=nil
+        defer {if downloadGeneration==token {downloading=false}}
+        let name=String(format:"%03d%03d.mp3",chapter,verse)
+        guard let url=URL(string:"https://everyayah.com/data/Husary_64kbps/"+name) else {return}
+        do {
+            let (data,response)=try await URLSession.shared.data(from:url)
+            guard downloadGeneration==token,!Task.isCancelled else {return}
+            guard (response as? HTTPURLResponse)?.statusCode==200,data.count>128,data.count<20_000_000,
+                  data.starts(with:[0x49,0x44,0x33]) || (data[0]==0xff && data[1]&0xe0==0xe0) else {throw CocoaError(.fileReadCorruptFile)}
+            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+            let filename="husary-"+name
+            try data.write(to:directory.appending(path:filename),options:.atomic)
+            let page=navigation.pageForReference(chapter:chapter,verse:verse) ?? 1
+            let track=AudioTrack(id:"husary-\(chapter)-\(verse)",reciter:"Al-Husary",chapter:chapter,verse:verse,page:page,filename:filename,source:url.absoluteString,license:"Récitation publique via EveryAyah · droits du réciteur · téléchargement personnel")
+            let merged=tracks.filter {$0.id != track.id}+[track]
+            try JSONEncoder().encode(merged).write(to:directory.appending(path:"manifest.json"),options:.atomic)
+            tracks=merged;downloading=false;load(track);play()
+        } catch {if downloadGeneration==token {self.error="Téléchargement impossible : \(error.localizedDescription)"}}
+    }
     func setRate(_ value:Float) { rate=value;if playing { player?.rate=value } }
     func seek(_ seconds:Double) { player?.seek(to:CMTime(seconds:max(0,min(seconds,duration)),preferredTimescale:600)) }
     func next(_ offset:Int) {

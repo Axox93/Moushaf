@@ -20,6 +20,16 @@ import XCTest
         XCTAssertTrue(PersonalPreferenceKeys.contains(RecitationErrorFeedback.soundKey))
         XCTAssertNotNil(Bundle.main.url(forResource:"recitation-error",withExtension:"wav",subdirectory:"Library"))
     }
+    func testHiddenTextOnlyRevealsObservedWordsWithoutFaultOrIgnoredVerdict() {
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
+        voice.state = .listening
+        let location=RecitationLocation(chapter:1,verse:1,word:1)
+        voice.consume(.position(location,stable:false));XCTAssertTrue(voice.verifiedWordIDs.isEmpty)
+        voice.consume(.position(location,stable:true));XCTAssertEqual(voice.verifiedWordIDs,[location.wordID])
+        let alert=RecitationAlert(id:"vowel-mask",location:location,rule:"short_vowel",label:"Voyelle")
+        voice.consume(.alert(alert));XCTAssertTrue(voice.verifiedWordIDs.isEmpty)
+        voice.ignore(alert.id);XCTAssertTrue(voice.verifiedWordIDs.isEmpty,"Dismissing an alert is not proof of correct pronunciation")
+    }
     func testPreparingAheadDoesNotRequestMicrophoneOrStartCapture()async {
         let engine=PrewarmProbe()
         var permissionCalls=0

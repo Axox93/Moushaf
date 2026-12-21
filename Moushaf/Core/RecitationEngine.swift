@@ -222,7 +222,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     var warming=false
     private(set) var lastTake:TakeReport?
     private var startedAt:Date?
-    var verifiedWordIDs:Set<String> {stableWords.subtracting(Set(takeFaults.values.map {$0.location.wordID}))}
+    var verifiedWordIDs:Set<String> {stableWords.subtracting(unverifiedWords).subtracting(Set(takeFaults.values.map {$0.location.wordID}))}
     private var warmTask:Task<Void,Never>?
     private var generation=UUID()
     private let engine:any RecitationEngine

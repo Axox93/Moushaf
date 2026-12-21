@@ -73,6 +73,7 @@ import SwiftUI
     @State private var message:String?
     @State private var saving=false
     @State private var validationID=UUID()
+    @State private var priorTakeID:String?
     private var references:[String] {var seen:Set<String>=[];return words.map {"\($0.chapter):\($0.verse)"}.filter {seen.insert($0).inserted}}
     private var current:[LearningWord] {guard references.indices.contains(index) else {return []};return words.filter {"\($0.chapter):\($0.verse)"==references[index]}}
     private var passage:RecitationPassage? {guard let first=current.first else {return nil};return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:first.verse)}
@@ -88,9 +89,9 @@ import SwiftUI
                 Text("2. Réciter au microphone").font(.headline)
                 VoiceDock(voice:voice,passage:passage,allowedWordIDs:Set(current.map(\.id)))
                 Button("Terminer et vérifier") {Task {await voice.stop()}}.buttonStyle(StudyPrimaryButton()).disabled(!voice.active)
-                if voice.lastTake != nil {Label(verified ? "Verset récité à nouveau avec succès" : "Passage à reprendre ou à vérifier",systemImage:verified ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(verified ? .green : .orange);Text("La vérification automatique reste une aide. Les signalements et leur historique sont conservés.").font(.caption).foregroundStyle(.secondary)}
+                if let take=voice.lastTake,take.id != priorTakeID {Label(verified ? "Verset récité à nouveau avec succès" : "Passage à reprendre ou à vérifier",systemImage:verified ? "checkmark.circle" : "exclamationmark.circle").foregroundStyle(verified ? .green : .orange);Text("La vérification automatique reste une aide. Les signalements et leur historique sont conservés.").font(.caption).foregroundStyle(.secondary)}
                 if let error=AudioPlayer.shared.error {Text(error).font(.caption).foregroundStyle(.red)}
-                if index+1<references.count {Button("Passer au verset suivant",systemImage:"arrow.right") {Task {await voice.stop();index+=1}}.buttonStyle(.bordered).disabled(voice.active)}
+                if index+1<references.count {Button("Passer au verset suivant",systemImage:"arrow.right") {Task {await voice.stop();priorTakeID=voice.lastTake?.id;index+=1}}.buttonStyle(.bordered).disabled(voice.active)}
                 if index+1==references.count,let block {
                     Text("Évaluer la séance entière").font(.headline)
                     Picker("Évaluation",selection:$assessment) {ForEach(ManualAssessment.allCases) {Text($0.rawValue).tag($0)}}

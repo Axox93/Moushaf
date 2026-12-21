@@ -1,6 +1,20 @@
-# Tilawa — iPhone natif, version 0.8.0
+# Tilawa — iPhone natif, version 0.9.0
 
-## Changements 0.8.0
+## Changements 0.9.0
+
+Planning hebdomadaire par journée, une seule carte Réviser avec les catégories récentes/acquises, compteurs de passages terminés et séance guidée. Les acquis sont dédupliqués par mot et verset ; une validation partielle conserve le reste du programme du jour. Le menu du Moushaf propose les validations d’apprentissage et de révision sans microphone, par page(s) ou versets, avec trois évaluations.
+
+Bilan Lecture / Mémorisation / Révisions, progression bordeaux et dorée, graphique intégré et grille interactive des 30 juz. Les objectifs personnels stockés restent conservés, mais leur section est retirée de Progrès. Le vocabulaire reste accessible depuis Progrès.
+
+Le panneau de traduction propose le mot à mot français complet de Dr. Usama Nonnenmacher (77 432 repères, 6 236 versets), avec surlignage du groupe français lié au mot sélectionné ou récité. Les trois expressions partagées entre deux mots arabes restent une seule unité française. La traduction de verset Hamidullah demeure un mode distinct ; aucun alignement de ses mots n’est inventé.
+
+L’œil masque les mots en conservant la disposition et les médaillons ; seuls les mots observés sans alerte sont dévoilés. L’en-tête reste visible. Les fiches de signalements et les séances de reprise conservent les dates, corrections et fausses alertes. L’enregistrement personnel est facultatif, local, limité à dix minutes par prise et inclus dans la sauvegarde ; il est désactivé par défaut. L’écoute du réciteur télécharge seulement le verset demandé depuis EveryAyah, puis le conserve sur l’iPhone.
+
+L’éditeur Annoter sépare sélection, couleur, catégorie, note et révision manuelle. Les réglages sont regroupés en cinq catégories, avec apparence du Moushaf, palette, audio et sauvegarde. Les sons et vibrations sont autorisés pendant la capture audio, avec interrupteurs indépendants et bouton de test. Leur rendu physique et la précision acoustique sur le téléphone de l’utilisateur restent à vérifier.
+
+Le bundle ID et le schéma SwiftData V2 restent inchangés. Les nouveaux champs du programme sont optionnels et les couleurs séparées sont sauvegardées par identifiant de note. Aucun magasin personnel n’est effacé.
+
+## Historique 0.8.0
 
 Onglet Progrès : périodes, graphique natif, objectifs, quiz et défis personnels persistants. Le vocabulaire reste accessible depuis cet onglet. Programme en trois catégories françaises, avec planning indicatif du jour, de la semaine et du mois, historique et révisions en retard. Les identifiants Codable des catégories restent inchangés pour préserver les sauvegardes.
 
@@ -28,7 +42,7 @@ Application Swift / SwiftUI, iOS 17 minimum. Le dépôt contient le code et tout
 
 Les éventuelles notes personnelles relatives aux anciens ouvrages restent dans les sauvegardes personnelles ; aucun magasin utilisateur n’est supprimé. Les anciens scripts d’import multi-ouvrages sont conservés comme historique technique et ne sont pas exécutés par la compilation. `verify_offline_library.py` exige que la base publiée contienne exactement le livre 42.
 
-Traduction complète Muhammad Hamidullah/Tanzil, 6 236 versets. Le français mot par mot QUL n’est pas embarqué tant que son accès et sa licence ne sont pas confirmés ; aucune traduction par mot n’est inventée.
+Traduction complète Muhammad Hamidullah/Tanzil, 6 236 versets. Le mot à mot de Dr. Usama Nonnenmacher est embarqué depuis la source publique de son auteur CoranMot, avec attribution et confirmation publique QUL de redistribution. Voir `FRENCH-WBW-NOTICE.md`.
 
 Les traductions françaises des tafsirs proviennent de Kutub et sont assistées par IA, donc susceptibles d’erreurs. Aucun commentaire n’est généré. Les attributions restent dans les notices et ce dépôt.
 

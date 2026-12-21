@@ -140,6 +140,7 @@ import SwiftData
         }
         .onChange(of:scenePhase) { old,phase in if old == .active {flushReading(Date())};lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
         .onDisappear {flushReading(Date());rememberPosition();Task { await voice.dispose() } }
+        .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}
         .onChange(of:voice.verifiedWordIDs) {_,ids in if textMasked {revealed.formUnion(ids);revealed.subtract(voice.alerts.map {$0.location.wordID})}}
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}

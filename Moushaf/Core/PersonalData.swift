@@ -163,7 +163,13 @@ struct PersonalArchive: Codable {
             if let programme=archive.programme { try LearningProgramStore.shared.restoreData(programme) }
             if let vocabularyData { try VocabularyStore.shared.importData(vocabularyData) }
             try context.save()
-            for (key,value) in preferences ?? [:] where PersonalPreferenceKeys.contains(key) && UserDefaults.standard.object(forKey:key)==nil { UserDefaults.standard.set(value,forKey:key) }
+            for (key,value) in preferences ?? [:] where PersonalPreferenceKeys.contains(key) {
+                if key=="annotationColors.v1",let incoming=value as? [String:Int] {
+                    var existing=UserDefaults.standard.dictionary(forKey:key) as? [String:Int] ?? [:]
+                    for (id,index) in incoming where existing[id]==nil && UUID(uuidString:id) != nil && (0...6).contains(index) {existing[id]=index}
+                    UserDefaults.standard.set(existing,forKey:key)
+                } else if UserDefaults.standard.object(forKey:key)==nil {UserDefaults.standard.set(value,forKey:key)}
+            }
         } catch { context.rollback();for url in createdAudio {try? FileManager.default.removeItem(at:url)};if let programmeBefore { try? LearningProgramStore.shared.restoreSnapshot(programmeBefore) };if let vocabularyBefore { VocabularyStore.shared.restore(vocabularyBefore) };throw error }
     }
 }

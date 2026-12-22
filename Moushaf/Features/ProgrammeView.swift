@@ -456,7 +456,7 @@ import SwiftData
                     }
                 }
             }
-            Button("✓ Terminer la séance") { store.complete(draft,grade:grade,note:note,tomorrow:tomorrow);finished=true }.buttonStyle(.borderedProminent)
+            Button("✓ Terminer la séance") { store.complete(draft,grade:grade,note:note,tomorrow:tomorrow);finished=true }.buttonStyle(.borderedProminent).accessibilityIdentifier("learning-session-complete")
         }
     }
     private var result:some View {

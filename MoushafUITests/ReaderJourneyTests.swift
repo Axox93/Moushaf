@@ -139,7 +139,8 @@ final class ReaderJourneyTests:XCTestCase {
     }
     func testCompletingLearningSessionKeepsResultVisibleUntilDismissed() {
         let app=XCUIApplication();app.launchArguments=["--uitest-programme","--uitest-learning-bilan"];app.launch()
-        let complete=app.buttons.containing(NSPredicate(format:"label CONTAINS %@","Terminer la séance")).firstMatch
+        let complete=app.buttons["learning-session-complete"]
+        for _ in 0..<4 {if complete.isHittable {break};app.swipeUp()}
         XCTAssertTrue(complete.waitForExistence(timeout:20));complete.tap()
         XCTAssertTrue(app.staticTexts["Séance terminée"].waitForExistence(timeout:10))
         let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Bilan-seance";attachment.lifetime = .keepAlways;add(attachment)

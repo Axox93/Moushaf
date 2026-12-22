@@ -13,6 +13,7 @@ import SwiftData
 @MainActor struct AnnotationEditor:View {
     let page:QuranPage
     let word:QuranWord
+    var focusTouchedWord=false
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var selected:Set<String>=[]
@@ -59,7 +60,7 @@ import SwiftData
                 .toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {dismiss()}};ToolbarItem(placement:.confirmationAction) {Button("Enregistrer",action:save).disabled(selected.isEmpty)}}
                 .onAppear(perform:load)
                 .fullScreenCover(isPresented:$tafsir) {UnifiedTafsirReader(reference:word.verseKey)}
-                .sheet(isPresented:$choosing) {AnnotationWordPicker(page:page,selection:$selected,onDone:{selectionChanged=true})}
+                .sheet(isPresented:$choosing) {AnnotationWordPicker(words:page.words.filter {$0.verseKey==word.verseKey && !$0.isMarker},reference:word.verseKey,selection:$selected,onDone:{selectionChanged=true})}
         }.tint(Palette.burgundy).presentationDetents([.large]).presentationDragIndicator(.visible)
     }
     private var quickActions:some View {
@@ -77,7 +78,8 @@ import SwiftData
                 Button {selected=verseIDs;selectionChanged=true} label:{Label("Verset entier",systemImage:selected==verseIDs ? "largecircle.fill.circle" : "circle").font(.subheadline).frame(maxWidth:.infinity).padding(9).background(selected==verseIDs ? Palette.burgundy.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:11)).overlay(RoundedRectangle(cornerRadius:11).stroke(selected==verseIDs ? Palette.burgundy : .gray.opacity(0.18)))}
                 Button {choosing=true} label:{Label("Mots choisis",systemImage:selected != verseIDs ? "largecircle.fill.circle" : "circle").font(.subheadline).frame(maxWidth:.infinity).padding(9).overlay(RoundedRectangle(cornerRadius:11).stroke(selected != verseIDs ? Palette.burgundy : .gray.opacity(0.18)))}
             }.buttonStyle(.plain)
-            HStack {Text("\(selectedWords.filter {!$0.isMarker}.count) mots sélectionnés").font(.caption).foregroundStyle(.secondary);Spacer();Button("Modifier") {choosing=true}.font(.caption.bold())}
+            HStack {let count=selectedWords.filter {!$0.isMarker}.count;Text(count==1 ? "1 mot sélectionné" : "\(count) mots sélectionnés").font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("annotation-selected-count");Spacer();Button("Modifier") {choosing=true}.font(.caption.bold())}
+            if selectedWords.count==1,let picked=selectedWords.first,!picked.isMarker {ArabicWordLabel(word:picked,size:38).frame(maxWidth:.infinity)}
         }.studyCard()
     }
     private var highlightCard:some View {
@@ -91,13 +93,18 @@ import SwiftData
         }.studyCard()
     }
     private func load() {
-        guard !loaded else {return};loaded=true;selected=verseIDs
+        guard !loaded else {return};loaded=true;selected=focusTouchedWord && !word.isMarker ? [word.id] : verseIDs
         opacity=UserDefaults.standard.object(forKey:"highlightOpacity.v1") as? Double ?? 0.3
         do {
             let values=try context.fetch(FetchDescriptor<Annotation>()).filter {$0.page==page.id}.sorted {$0.modified>$1.modified}
             guard let index=page.words.firstIndex(where:{$0.id==word.id}),let item=values.first(where:{value in guard let a=page.words.firstIndex(where:{$0.id==value.startID}),let b=page.words.firstIndex(where:{$0.id==value.endID}) else {return false};return (min(a,b)...max(a,b)).contains(index)}) else {return}
-            existingID=item.id;note=item.note;category=item.category;color=AnnotationStyle.colorIndex(item);opacity=item.opacity;review=item.review;highlightEnabled=item.highlighted
-            if let a=page.words.firstIndex(where:{$0.id==item.startID}),let b=page.words.firstIndex(where:{$0.id==item.endID}) {let ids=Set(page.words[min(a,b)...max(a,b)].map(\.id));let covered=ids.subtracting(item.excludedWordIDs);selected=covered.isEmpty ? ids : covered}
+            category=item.category;color=AnnotationStyle.colorIndex(item);opacity=item.opacity;review=item.review;highlightEnabled=item.highlighted && !item.excludedWordIDs.contains(word.id)
+            if let a=page.words.firstIndex(where:{$0.id==item.startID}),let b=page.words.firstIndex(where:{$0.id==item.endID}) {
+                let ids=Set(page.words[min(a,b)...max(a,b)].map(\.id));let covered=ids.subtracting(item.excludedWordIDs);let scope=covered.isEmpty ? ids : covered
+                // A word edit must not shrink a wider note or erase neighboring highlights.
+                // Saving creates an override for the selected word; the original note stays intact.
+                if scope.isSubset(of:verseIDs) && (!focusTouchedWord || scope==[word.id]) {existingID=item.id;note=item.note;selected=scope}
+            }
         } catch {self.error=error.localizedDescription}
     }
     private func erase() {do {undo=try AnnotationService.remove(words:selected,page:page,context:context);highlightEnabled=false;highlightChanged=true} catch {self.error=error.localizedDescription}}
@@ -120,16 +127,18 @@ import SwiftData
     }
 }
 @MainActor struct AnnotationWordPicker:View {
-    let page:QuranPage
+    let words:[QuranWord]
+    let reference:String
     @Binding var selection:Set<String>
     let onDone:()->Void
     @Environment(\.dismiss) private var dismiss
+    @State private var draft:Set<String>=[]
     var body:some View {
         NavigationStack {List {
-            ForEach(page.words.filter {!$0.isMarker}) {word in
-                Button {if selection.contains(word.id) {selection.remove(word.id)} else {selection.insert(word.id)}} label:{HStack {Image(systemName:selection.contains(word.id) ? "checkmark.circle.fill" : "circle");Text(word.verseKey).font(.caption);Spacer();ArabicWordLabel(word:word,size:31)}}.foregroundStyle(Palette.burgundy)
+            ForEach(words) {word in
+                Button {if draft.contains(word.id) {draft.remove(word.id)} else {draft.insert(word.id)}} label:{HStack {Image(systemName:draft.contains(word.id) ? "checkmark.circle.fill" : "circle");Spacer();ArabicWordLabel(word:word,size:31)}}.foregroundStyle(Palette.burgundy).accessibilityIdentifier("annotation-word-\(word.id)").accessibilityValue(draft.contains(word.id) ? "Sélectionné" : "Non sélectionné")
             }
-        }.navigationTitle("Choisir les mots").navigationBarTitleDisplayMode(.inline).toolbar {Button("Terminer") {onDone();dismiss()}.disabled(selection.isEmpty)}}
+        }.navigationTitle("Mots du verset \(reference)").navigationBarTitleDisplayMode(.inline).toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {dismiss()}};ToolbarItem(placement:.confirmationAction) {Button("Terminer") {selection=draft;onDone();dismiss()}.disabled(draft.isEmpty)}}.onAppear {draft=selection.intersection(Set(words.map(\.id)))}}
     }
 }
 

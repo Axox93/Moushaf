@@ -1,6 +1,46 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testLongPressSelectsTouchedWordAndPickerOnlyShowsItsVerse() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
+        let word=app.buttons["quran-word-2:4:2"]
+        XCTAssertTrue(word.waitForExistence(timeout:20));word.press(forDuration:0.6)
+        let count=app.staticTexts["annotation-selected-count"]
+        XCTAssertTrue(count.waitForExistence(timeout:8));XCTAssertEqual(count.label,"1 mot sélectionné")
+        app.buttons["Modifier"].tap()
+        XCTAssertTrue(app.navigationBars["Mots du verset 2:4"].waitForExistence(timeout:5))
+        let picked=app.buttons["annotation-word-2:4:2"],neighbor=app.buttons["annotation-word-2:4:1"]
+        XCTAssertEqual(picked.value as? String,"Sélectionné");XCTAssertEqual(neighbor.value as? String,"Non sélectionné")
+        XCTAssertFalse(app.buttons["annotation-word-2:3:1"].exists);XCTAssertFalse(app.buttons["annotation-word-2:5:1"].exists)
+        neighbor.tap();app.buttons["Terminer"].tap()
+        XCTAssertTrue(count.waitForExistence(timeout:5));XCTAssertEqual(count.label,"2 mots sélectionnés")
+        app.buttons["Modifier"].tap();neighbor.tap();app.buttons["Annuler"].firstMatch.tap()
+        XCTAssertTrue(count.waitForExistence(timeout:5));XCTAssertEqual(count.label,"2 mots sélectionnés","Cancelling the picker must preserve the selection")
+        let screen=XCTAttachment(screenshot:app.screenshot());screen.name="Annotation-mots-du-verset";screen.lifetime = .keepAlways;add(screen)
+        app.buttons["Annuler"].firstMatch.tap()
+    }
+    func testVoiceTurnsPagesAfterManualBrowsingAndWithoutWordHighlights() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-520","--uitest-voice-pagination"];app.launch()
+        XCTAssertTrue(app.buttons["quran-word-50:36:1"].waitForExistence(timeout:20))
+        turnBook(app,forward:true)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 521 ·")).firstMatch.waitForExistence(timeout:8))
+        turnBook(app,forward:false)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 520 ·")).firstMatch.waitForExistence(timeout:8))
+        let next=app.buttons["debug-voice-next-position"]
+        next.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 521 ·")).firstMatch.waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["quran-word-51:7:2"].waitForExistence(timeout:8))
+        next.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 522 ·")).firstMatch.waitForExistence(timeout:8))
+        let highlights=app.switches["debug-voice-highlights"]
+        highlights.tap();XCTAssertEqual(highlights.value as? String,"0")
+        next.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 523 ·")).firstMatch.waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["quran-word-51:52:2"].waitForExistence(timeout:8))
+        XCTAssertEqual(app.buttons["reader-microphone"].label,"Mettre le micro en pause")
+        highlights.tap()
+        let screen=XCTAttachment(screenshot:app.screenshot());screen.name="Pagination-suivi-vocal-523";screen.lifetime = .keepAlways;add(screen)
+    }
     func testPlanningRecitationOpensEntireQPCPageAndValidatesOnlyScheduledPassage() {
         let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-planning-session","--uitest-deny-microphone"];app.launch()
         let recite=app.buttons["planning-recite-learning"]

@@ -105,7 +105,7 @@ struct LearningResult:Codable,Identifiable {
     var manualValidation:Bool?=nil
     var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
 }
-struct LearningDraft:Codable {
+struct LearningDraft:Codable,Identifiable {
     let id:UUID
     let profileID:UUID
     let passage:LearningPassage

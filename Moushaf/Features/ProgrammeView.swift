@@ -10,7 +10,6 @@ import SwiftData
     @State private var setup=false
     @State private var weekly=false
     @State private var advancedSetup=false
-    @State private var session=false
     @State private var presentedDraft:LearningDraft?
     @State private var date=Date()
     @State private var progressScope=0
@@ -74,7 +73,7 @@ import SwiftData
             .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
             .onChange(of:initialSection) {_,value in section=value}
             .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
-            .fullScreenCover(isPresented:$session) { if let draft=presentedDraft { LearningSessionView(draft:draft) } }
+            .fullScreenCover(item:$presentedDraft) {draft in LearningSessionView(draft:draft)}
         }
     }
     private var overview:some View {
@@ -121,7 +120,7 @@ import SwiftData
         }
     }
     private func description(_ block:LearningBlock)->String { switch block { case .sabaq:"Nouveau passage";case .sabqi:"Révision récente";case .manzil:"Anciens acquis" } }
-    private func presentSession() { presentedDraft=store.archive.draft;session=presentedDraft != nil }
+    private func presentSession() {presentedDraft=store.archive.draft}
     private var calendar:some View {
         VStack(alignment:.leading,spacing:16) {
             DatePicker("Journée",selection:$date,displayedComponents:.date).datePickerStyle(.graphical)

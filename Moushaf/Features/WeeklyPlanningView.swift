@@ -13,6 +13,7 @@ struct StudySessionDestination:Identifiable {
     func nextChapter(after chapter:Int)->Int? {guard let index=chapters.firstIndex(of:chapter),chapters.indices.contains(index+1) else {return nil};return chapters[index+1]}
 }
 @MainActor struct WeeklyPlanningView:View {
+    @Environment(\.dismiss) private var dismiss
     @Bindable var store:LearningProgramStore
     let open:(Int)->Void
     @State private var selected=Calendar.current.startOfDay(for:Date())
@@ -42,6 +43,7 @@ struct StudySessionDestination:Identifiable {
         }.padding(18)}.background(Palette.ivory).navigationTitle("Mon planning").navigationBarTitleDisplayMode(.inline)
         .task(id:fingerprint) {await store.prepare();store.ensureCurrentDayPlan();forecast=PlannedLearning.grouped(store.forecast(days:31))}
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
+        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("TilawaReturnHome"))) {_ in session=nil;dismiss()}
     }
     private func moveWeek(_ amount:Int) {if let next=Calendar.current.date(byAdding:.day,value:amount,to:week) {week=next;selected=next}}
     private var revisionCard:some View {

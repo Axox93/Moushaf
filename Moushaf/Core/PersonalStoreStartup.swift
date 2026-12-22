@@ -104,6 +104,7 @@ enum PersonalStoreSnapshot {
         var db:OpaquePointer?,statement:OpaquePointer?
         guard sqlite3_open_v2(url.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let db {sqlite3_close(db)};throw StoreRecoveryError.sqlite("base héritée illisible")}
         defer {sqlite3_finalize(statement);sqlite3_close(db)}
+        sqlite3_busy_timeout(db,2000)
         guard sqlite3_prepare_v2(db,"SELECT Z_NAME FROM Z_PRIMARYKEY",-1,&statement,nil)==SQLITE_OK else {throw StoreRecoveryError.sqlite("identité de la base héritée illisible")}
         var names:Set<String>=[]
         var step=sqlite3_step(statement)
@@ -115,6 +116,7 @@ enum PersonalStoreSnapshot {
         var input:OpaquePointer?
         guard sqlite3_open_v2(source.path,&input,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let input {sqlite3_close(input)};throw StoreRecoveryError.sqlite("lecture impossible")}
         defer {sqlite3_close(input)}
+        sqlite3_busy_timeout(input,2000)
         guard !FileManager.default.fileExists(atPath:target.path) else {throw CocoaError(.fileWriteFileExists)}
         // VACUUM INTO is a transactional snapshot, including committed WAL pages.
         // Its INTO form leaves the source untouched and writes a standalone database.
@@ -126,6 +128,7 @@ enum PersonalStoreSnapshot {
         var db:OpaquePointer?
         guard sqlite3_open_v2(url.path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else {if let db {sqlite3_close(db)};throw StoreRecoveryError.sqlite("base illisible")}
         defer {sqlite3_close(db)}
+        sqlite3_busy_timeout(db,2000)
         // Core Data can suffix physical table names. Resolve entity IDs from metadata,
         // then count their rows instead of assuming ZANNOTATION / ZBOOKMARK names.
         var metadata:OpaquePointer?,entities:[String:Int]=[:]

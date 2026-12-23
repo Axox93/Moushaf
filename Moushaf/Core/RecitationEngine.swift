@@ -21,6 +21,7 @@ struct RecitationAlert:Identifiable,Equatable,Sendable {
     let location:RecitationLocation
     let rule:String
     let label:String
+    var provisional=false
 }
 enum RecitationSignal:Sendable {
     case level(Double)
@@ -65,6 +66,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var preparation=UUID()
     private var eventNamespace=""
     private var observedCheckerIDs:Set<String>=[]
+    private var retainedLexical:[String:RecitationAlert]=[:]
     private var activePassage:RecitationPassage?
     private var detailedModel:Bool?
     private(set) var verifierAssetAvailable=false
@@ -117,6 +119,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         let namespace=UUID().uuidString+":"
         eventNamespace=namespace
         observedCheckerIDs=[]
+        retainedLexical=[:]
         // Subscribe before capture; no audio recording or report API is ever enabled.
         let events=current.events
         eventTask=Task {
@@ -124,7 +127,13 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
                 for try await event in events {
                     guard !Task.isCancelled else { break }
                     if case .checker(let checker)=event,eventNamespace==namespace { observedCheckerIDs.insert(checker.id) }
-                    if let signal=Self.normalized(event,namespace:namespace,passage:passage) { pair.continuation.yield(signal) }
+                    if let signal=Self.normalized(event,namespace:namespace,passage:passage) {
+                        if case .checker(let checker)=event,eventNamespace==namespace {
+                            if case .alert(let alert)=signal,alert.provisional {retainedLexical[checker.id]=alert}
+                            else {retainedLexical.removeValue(forKey:checker.id)}
+                        }
+                        pair.continuation.yield(signal)
+                    }
                 }
                 pair.continuation.finish()
             } catch { pair.continuation.finish(throwing:error) }
@@ -153,7 +162,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             let lexicalAlternative=m.errorClass.rawValue=="wrong_word" && m.confidence>=0.85 &&
                 m.expected?.isEmpty==false && m.observed?.isEmpty==false && m.expected != m.observed
             if lexicalAlternative && (m.state == .suspected || m.state == .uncertain) {
-                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:"wrong_word",label:"Mot différent à vérifier"))
+                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:"wrong_word",label:"Mot différent à vérifier",provisional:true))
             }
             if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
             if m.state == .confirmed || (m.state == .suspected && m.due == true) {
@@ -168,6 +177,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         // Detach the take before awaiting the decoder. A late stop must never
         // dispose a newer take that was started while this one was draining.
         let current=session,namespace=eventNamespace,bounds=activePassage,observed=observedCheckerIDs
+        var retained=retainedLexical
         session=nil;activePassage=nil
         let listener=eventTask;eventTask=nil
         let capture=microphone;microphone=nil;capture?.stop()
@@ -177,9 +187,15 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         var finalEvents:[TilawaEvent]=[]
         if let current { finalEvents=(try? await current.end()) ?? [] }
         var signals=finalEvents.compactMap {Self.normalized($0,namespace:namespace,passage:bounds)}
+        for event in finalEvents {
+            guard case .checker(let checker)=event,let signal=Self.normalized(event,namespace:namespace,passage:bounds) else {continue}
+            if case .alert(let alert)=signal,alert.provisional {retained[checker.id]=alert}
+            else {retained.removeValue(forKey:checker.id)}
+        }
         if let current,let confirmed=try? await current.mistakes() {
             let ids=Set(confirmed.map(\.id))
-            signals += observed.subtracting(ids).map { .withdrawn(namespace+$0) }
+            signals += observed.subtracting(ids).subtracting(retained.keys).map { .withdrawn(namespace+$0) }
+            signals += retained.filter {!ids.contains($0.key)}.values.map { .alert($0) }
             signals += confirmed.compactMap {Self.normalized(.checker($0),namespace:namespace,passage:bounds)}
         }
         listener?.cancel();current?.dispose()

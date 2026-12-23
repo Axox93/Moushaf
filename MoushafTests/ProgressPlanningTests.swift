@@ -133,7 +133,7 @@ import XCTest
         XCTAssertEqual(store.archive.quizResults?.count,1)
     }
 }
-@MainActor private final class PrewarmProbe:RecitationEngine {
+@MainActor final class PrewarmProbe:RecitationEngine {
     var prepares=0
     var starts=0
     func prepare(progress:@escaping @Sendable (Double)->Void)async throws {prepares+=1;progress(1)}

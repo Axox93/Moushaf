@@ -24,7 +24,7 @@ struct RecitationAlert:Identifiable,Equatable,Sendable {
 }
 enum RecitationSignal:Sendable {
     case level(Double)
-    case position(RecitationLocation,stable:Bool)
+    case position(RecitationLocation,stable:Bool,start:RecitationLocation? = nil)
     case uncertain
     case alert(RecitationAlert)
     case withdrawn(String)
@@ -139,7 +139,11 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     static func normalized(_ event:TilawaEvent,namespace:String,passage:RecitationPassage?=nil)->RecitationSignal? {
         switch event {
         case .position(let p):
-            if p.state == .locked,p.observed.count==1,let first=p.observed.first {return .position(location(first.word),stable:true)}
+            if p.state == .locked,p.observed.count==1,let first=p.observed.first {
+                let start = p.relocated == nil && p.spanHold != true
+                    ? location(first.span.start) : nil
+                return .position(location(first.word),stable:true,start:start)
+            }
             return .uncertain
         case .checker(let m):
             if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
@@ -225,6 +229,35 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private(set) var lastTake:TakeReport?
     private var startedAt:Date?
     var verifiedWordIDs:Set<String> {stableWords.subtracting(unverifiedWords).subtracting(Set(takeFaults.values.map {$0.location.wordID}))}
+    // Display evidence only. A tracker span never awards learning credit.
+    private var coveredWords:Set<String>=[]
+    private var spanOrigin:RecitationLocation?
+    private var spanEnd:RecitationLocation?
+    var readableWords:Set<String> {
+        let visible = takeFaults.values.contains {$0.rule=="skipped_passage"} ? stableWords : coveredWords.union(stableWords)
+        return visible.subtracting(unverifiedWords).subtracting(takeFaults.values.map {$0.location.wordID})
+    }
+    private func cover(_ start:RecitationLocation?,through end:RecitationLocation) {
+        guard let start,start.chapter==end.chapter,start.verse>0,start.verse<=end.verse,end.verse<=286 else {
+            spanOrigin=nil;spanEnd=nil;return
+        }
+        let previous = spanOrigin==start ? spanEnd : nil
+        spanOrigin=start;spanEnd=end
+        let first = previous ?? start
+        guard first.verse<=end.verse else {return}
+        for verse in first.verse...end.verse {
+            var word = verse==first.verse ? first.word : 1
+            let limit = verse==end.verse ? end.word : 512
+            while word>0 && word<=limit {
+                let id="\(end.chapter):\(verse):\(word)"
+                guard VerifiedVoiceWords.words[id] != nil else {break}
+                if allowedWordIDs?.contains(id) != false && passage?.contains(chapter:end.chapter,verse:verse,word:word) != false {
+                    coveredWords.insert(id)
+                }
+                word+=1
+            }
+        }
+    }
     private var warmTask:Task<Void,Never>?
     private var generation=UUID()
     private let engine:any RecitationEngine
@@ -300,6 +333,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             verifierAvailable=engine.verifierAssetAvailable
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
+            coveredWords=[];spanOrigin=nil;spanEnd=nil
             practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
             lastTake=nil;startedAt=Date()
             guard generation==token else { await engine.stop();return }
@@ -321,12 +355,13 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     func consume(_ signal:RecitationSignal) {
         switch signal {
         case .level(let value):level=value
-        case .position(let value,let stable):
+        case .position(let value,let stable,let start):
             guard stable else { return }
             if let current=location,(value.chapter != current.chapter || abs(value.verse-current.verse)>3) {
                 guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
             }
             relocationCandidate=nil;location=value;state = .listening
+            cover(start,through:value)
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
         case .alert(let value):if correctionPolicy.allows(value.rule) && (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
@@ -374,6 +409,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values),seconds:seconds)
         }
         startedAt=nil
+        coveredWords=readableWords
         practiceID=nil;stableWords=[];takeFaults=[:]
         AudioSessionCoordinator.shared.release(owner);level=0;state = .idle
     }

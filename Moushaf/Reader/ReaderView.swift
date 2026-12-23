@@ -132,7 +132,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -150,7 +150,11 @@ import SwiftData
         .onChange(of:scenePhase) { old,phase in if old == .active {flushReading(Date())};lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
         .onDisappear {flushReading(Date());rememberPosition();if studySession != nil {AudioPlayer.shared.pause()};Task { await voice.dispose() } }
         .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}
-        .onChange(of:voice.verifiedWordIDs) {_,ids in if textMasked {revealed.formUnion(ids);revealed.subtract(voice.alerts.map {$0.location.wordID})}}
+        .onChange(of:voice.readableWords) {old,ids in
+            if textMasked && ids.isEmpty && voice.alerts.isEmpty && voice.lastTake == nil {
+                revealed.formUnion(old)
+            }
+        }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
         .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
@@ -212,7 +216,7 @@ import SwiftData
         }
         return result
     }
-    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.verifiedWordIDs)) : []}
+    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
     private func openValidation() {
         guard !model.loading,!validationChoices,!validationPreparing else {return}

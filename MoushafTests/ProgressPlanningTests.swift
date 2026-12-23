@@ -2,6 +2,18 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ProgressPlanningTests:XCTestCase {
+    func testMaskedRecitationRetainsEarlierVerseAndExcludesFaults() {
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
+        let start=RecitationLocation(chapter:1,verse:1,word:2)
+        let end=RecitationLocation(chapter:1,verse:2,word:2)
+        voice.consume(.position(end,stable:true,start:start))
+        XCTAssertEqual(voice.readableWords,["1:1:2","1:1:3","1:1:4","1:2:1","1:2:2"])
+        XCTAssertEqual(voice.verifiedWordIDs,[end.wordID])
+        voice.consume(.alert(.init(id:"miss",location:start,rule:"short_vowel",label:"Voyelle")))
+        XCTAssertFalse(voice.readableWords.contains(start.wordID))
+        voice.consume(.withdrawn("miss"))
+        XCTAssertTrue(voice.readableWords.contains(start.wordID))
+    }
     func testErrorFeedbackIsDeduplicatedAndPreferencesAreIndependent()throws {
         var calls=0
         let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{calls+=1})

@@ -96,7 +96,7 @@ enum MushafPageGeometry {
         let rows = max(page.lines.count,1)
         let height = bounds.height / CGFloat(rows)
         // Measure the actual QPC ink, including the vowel and pause marks.
-        if measuredPage != page.id {
+        if !CorpusRepository.preview1405 && measuredPage != page.id {
             measuredLines=Dictionary(uniqueKeysWithValues:page.lines.filter {!$0.words.isEmpty}.map { ($0.number,inkMetrics($0.words,vectors:vectors)) })
             measuredWidths=Dictionary(uniqueKeysWithValues:page.lines.filter {!$0.words.isEmpty}.map { ($0.number,horizontalMetrics($0.words,vectors:vectors)) })
             measuredPage=page.id
@@ -115,6 +115,10 @@ enum MushafPageGeometry {
             } else if line.kind == "basmallah", let bv = bismillahVectors {
                 drawWords(bismillahWords,vectors:bv,scale:scale*0.85,y:y,height:height,width:width,margin:margin,centered:true,touchable:false,metrics:inkMetrics(bismillahWords,vectors:bv),context:ctx)
             } else {
+                if CorpusRepository.preview1405 {
+                    drawWords(line.words,vectors:vectors,scale:1,y:y,height:height,width:width,margin:margin,centered:line.centered,touchable:true,metrics:metrics,context:ctx)
+                    continue
+                }
                 let ink=lineMetrics[line.number] ?? metrics
                 let extent=measuredWidths[line.number] ?? (left:0,right:0,total:1)
                 let advance=extent.total+extent.left+extent.right+CGFloat(max(0,line.words.count-1))*vectors.unitsPerEm*0.006
@@ -161,9 +165,13 @@ enum MushafPageGeometry {
     }
     private func drawWords(_ words: [QuranWord], vectors: PageVectors, scale: CGFloat,y:CGFloat,height:CGFloat,width:CGFloat,margin:CGFloat,centered:Bool,touchable:Bool,metrics:(top:CGFloat,bottom:CGFloat),overhang:(left:CGFloat,right:CGFloat,total:CGFloat)?=nil,context ctx:CGContext) {
         guard !words.isEmpty else { return }
-        let advances = words.map { vectors.advances(for:$0).reduce(0,+)*scale }
+        let nativeLines = CorpusRepository.preview1405 ? words.map(madinaLine) : []
+        let boxes = nativeLines.map { CTLineGetBoundsWithOptions($0, [.useGlyphPathBounds]) }
+        let widths = boxes.map { max(1,$0.width)+3 }
+        let sizeFactor = min(width/max(1,widths.reduce(0,+)),height*0.94/max(1,boxes.map(\.height).max() ?? 1),centered ? height/42 : height/26)
+        let advances = nativeLines.isEmpty ? words.map { vectors.advances(for:$0).reduce(0,+)*scale } : widths.map { $0*sizeFactor }
         let total = advances.reduce(0,+)
-        let extents=overhang ?? horizontalMetrics(words,vectors:vectors)
+        let extents = nativeLines.isEmpty ? (overhang ?? horizontalMetrics(words,vectors:vectors)) : (left:CGFloat.zero,right:CGFloat.zero,total:total)
         let usable=max(1,width-(extents.left+extents.right)*scale)
         let gap = centered ? min(3,max(0,(usable-total)/CGFloat(max(words.count-1,1)))) : max(0,(usable-total)/CGFloat(max(words.count-1,1)))
         var x = margin+width-extents.right*scale-(centered ? max(0,(usable-total-gap*CGFloat(words.count-1))/2) : 0)
@@ -174,6 +182,9 @@ enum MushafPageGeometry {
             var offset:CGFloat = 0
             // QPC strings are logical RTL. Zero-advance pause glyphs follow the
             // base in the data and precede it in visual order at the same origin.
+            if !nativeLines.isEmpty {
+                ink = CGRect(x:x,y:y,width:advances[index],height:height)
+            } else {
             for (scalar,advance) in zip(word.glyph.unicodeScalars.reversed(),vectors.advances(for:word)) {
                 guard let glyph = vectors.glyphs[String(scalar.value)] else { continue }
                 var transform = CGAffineTransform(a:scale,b:0,c:0,d:-scale,tx:x+offset,ty:baseline)
@@ -181,6 +192,7 @@ enum MushafPageGeometry {
                     if let path = layer.path().copy(using:&transform) { ink = ink.union(path.boundingBoxOfPath) }
                 }
                 offset += advance*scale
+            }
             }
             let hitRect = CGRect(x:x-gap/2,y:y,width:advances[index]+gap,height:height).union(ink).intersection(bounds)
             if touchable {
@@ -221,7 +233,16 @@ enum MushafPageGeometry {
                 x -= gap
                 continue
             }
-            if mode == .native && !monochrome && !dark && !sepia, let font = try? FontStore.shared.font(word.page,size:vectors.unitsPerEm*scale) {
+            if !nativeLines.isEmpty {
+                let box=boxes[index]
+                ctx.saveGState()
+                ctx.translateBy(x:x+(1.5-box.minX)*sizeFactor,y:y+height/2+box.midY*sizeFactor)
+                ctx.scaleBy(x:sizeFactor,y:-sizeFactor)
+                ctx.textMatrix = .identity
+                ctx.textPosition = .zero
+                CTLineDraw(nativeLines[index],ctx)
+                ctx.restoreGState()
+            } else if mode == .native && !monochrome && !dark && !sepia, let font = try? FontStore.shared.font(word.page,size:vectors.unitsPerEm*scale) {
                 let string = NSAttributedString(string:word.glyph,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font])
                 let line = CTLineCreateWithAttributedString(string)
                 ctx.saveGState();ctx.translateBy(x:x,y:baseline);ctx.scaleBy(x:1,y:-1);ctx.textMatrix = .identity;ctx.textPosition = .zero
@@ -255,6 +276,21 @@ enum MushafPageGeometry {
             x -= gap
         }
     }
+    private func madinaLine(_ word:QuranWord) -> CTLine {
+        let font = CTFontCreateWithName("AmiriQuran-Regular" as CFString,32,nil)
+        let text = NSMutableAttributedString(string:word.unicode ?? "",attributes:[
+            .font:font, .foregroundColor:dark ? UIColor.white : UIColor.black
+        ])
+        if !monochrome {
+            for (index,code) in word.glyph.split(separator:",",omittingEmptySubsequences:false).enumerated() {
+                guard index < text.length,code.first=="#",let rgb=UInt32(code.dropFirst(),radix:16) else { continue }
+                let color = UIColor(red:CGFloat(rgb>>16)/255,green:CGFloat((rgb>>8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+                text.addAttribute(.foregroundColor,value:color,range:NSRange(location:index,length:1))
+            }
+        }
+        return CTLineCreateWithAttributedString(text)
+    }
+
     private func drawHeading(_ chapter:Int,in rect:CGRect,context:CGContext) {
         let frame=UIBezierPath(roundedRect:rect,cornerRadius:5)
         (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.70).setStroke();frame.lineWidth=0.65;frame.stroke()

@@ -25,7 +25,11 @@ struct QuranNavigation:Decodable,Sendable {
         guard let url=Bundle.main.url(forResource:"navigation",withExtension:"json",subdirectory:"Library") else { throw CorpusError.missing }
         return try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
     }
-    static func bundled()throws->QuranNavigation {try cached.get()}
+    private static let oldMadina:Result<QuranNavigation,Error> = Result {
+        guard let url=Bundle.main.url(forResource:"navigation1405",withExtension:"json",subdirectory:"Corpus") else { throw CorpusError.missing }
+        return try JSONDecoder().decode(Self.self,from:Data(contentsOf:url))
+    }
+    static func bundled()throws->QuranNavigation {try (CorpusRepository.preview1405 ? oldMadina : cached).get()}
     func chapter(_ id:Int)->NavigationChapter? { chapters.first {$0.id==id} }
     func pageForReference(chapter:Int,verse:Int)->Int? { pageStarts.last { ($0.chapter,$0.verse)<=(chapter,verse) }?.page }
     func divisions(chapter:Int,verse:Int)->(juz:Int,hizb:Int) {
@@ -65,6 +69,14 @@ struct ReadingPosition:Codable,Identifiable,Equatable,Sendable {
                 record(chapter:parts[0],verse:parts[1],page:page,session:UUID())
             }
         }
+    }
+    func updateEdition() {
+        guard let nav=try? QuranNavigation.bundled() else { return }
+        positions=positions.map { item in
+            ReadingPosition(id:item.id,chapter:item.chapter,verse:item.verse,page:nav.pageForReference(chapter:item.chapter,verse:item.verse) ?? item.page,updatedAt:item.updatedAt,wordID:item.wordID)
+        }
+        if let page=positions.first?.page { defaults.set(page,forKey:"lastPage") }
+        persist()
     }
     func remove(_ id:UUID) {
         positions.removeAll { $0.id==id }

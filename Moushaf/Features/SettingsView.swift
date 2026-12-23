@@ -30,6 +30,7 @@ struct ArchiveDocument:FileDocument {
     private func row(_ title:String,_ symbol:String,detail:String?=nil)->some View {HStack(spacing:12) {Image(systemName:symbol).foregroundStyle(Palette.gold).frame(width:31,height:31).background(Palette.ivory,in:RoundedRectangle(cornerRadius:8));Text(title);Spacer();if let detail {Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)}}.padding(.vertical,2)}
 }
 @MainActor struct MushafAppearanceView:View {
+    @AppStorage("madina1405") private var madina=false
     @AppStorage("readingTheme") private var theme="Blanc"
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
@@ -37,6 +38,16 @@ struct ArchiveDocument:FileDocument {
     private let themes=["Blanc","Sépia","Sombre","Monochrome"]
     var body:some View {
         Form {
+            Section {
+                Picker("Édition du Moushaf",selection:$madina) {
+                    Text("Médine · QPC V4").tag(false)
+                    Text("Médine 1405 · Tajwid").tag(true)
+                }.pickerStyle(.inline).disabled(!CorpusRepository.hasMadina)
+                .onChange(of:madina) { _,_ in ReadingHistoryStore.shared.updateEdition() }
+                if madina {
+                    Text("Édition expérimentale · 98 versets sans repères de couleur. Suivi vocal à confirmer sur iPhone.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
             Section {
                 LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:18) {ForEach(themes,id:\.self) {name in
                     Button {choose(name)} label:{VStack(spacing:9) {
@@ -106,6 +117,7 @@ struct ArchiveDocument:FileDocument {
             }
             Section("Texte et polices") {
                 Link("Tanzil · texte coranique conservé",destination:URL(string:"https://tanzil.net")!)
+                Link("Médine 1405 · disposition et couleurs",destination:URL(string:"https://github.com/nacer80/moshaf/blob/main/NOTICE.md")!)
                 Link("QPC V4 Tajweed · polices et disposition",destination:URL(string:"https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font?tab=licence")!)
                 Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajwid : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Usage non commercial selon leurs conditions.").font(.footnote)
                 Link("Amiri Quran · SIL Open Font License",destination:URL(string:"https://github.com/aliftype/amiri")!)

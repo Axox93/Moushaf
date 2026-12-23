@@ -66,7 +66,15 @@ enum CorpusError: LocalizedError {
 
 /// SQLite is confined to this actor. Personal data never enters this database.
 actor CorpusRepository {
-    static let shared = CorpusRepository()
+    static var hasMadina:Bool {
+        Bundle.main.url(forResource:"navigation1405",withExtension:"json",subdirectory:"Corpus") != nil
+        && Bundle.main.url(forResource:"madina1405",withExtension:"sqlite",subdirectory:"Corpus") != nil
+    }
+    static var preview1405:Bool { hasMadina && UserDefaults.standard.bool(forKey:"madina1405") }
+    private static let standard = CorpusRepository()
+    private static let madina = CorpusRepository(url:Bundle.main.url(forResource:"madina1405",withExtension:"sqlite",subdirectory:"Corpus"))
+    static var shared:CorpusRepository { preview1405 ? madina : standard }
+
     private let url: URL?
     init(url: URL? = Bundle.main.url(forResource: "corpus", withExtension: "sqlite", subdirectory: "Corpus")) {
         self.url = url

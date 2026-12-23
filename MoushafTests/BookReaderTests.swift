@@ -4,6 +4,25 @@ import SQLite3
 @testable import Moushaf
 
 @MainActor final class ReadingHistoryTests:XCTestCase {
+    func testMadinaEditionRoundTrip() async throws {
+        let defaults=UserDefaults.standard
+        let previous=defaults.object(forKey:"madina1405")
+        defer { defaults.set(previous,forKey:"madina1405") }
+        for enabled in [false,true,false] {
+            defaults.set(enabled,forKey:"madina1405")
+            let expected=enabled ? 121 : 120
+            let page=try await CorpusRepository.shared.pageForReference(chapter:5,verse:77)
+            XCTAssertEqual(page,expected)
+            XCTAssertEqual(try QuranNavigation.bundled().pageForReference(chapter:5,verse:77),expected)
+            let content=try await CorpusRepository.shared.page(page)
+            let canvas=MushafCanvas(frame:CGRect(x:0,y:0,width:390,height:630))
+            canvas.page=content
+            canvas.vectors=try FontStore.shared.vectors(page)
+            _ = UIGraphicsImageRenderer(bounds:canvas.bounds).image { _ in canvas.draw(canvas.bounds) }
+            let region=try XCTUnwrap(canvas.regions.first { $0.word.id=="5:77:1" })
+            XCTAssertEqual(canvas.hit(CGPoint(x:region.rect.midX,y:region.rect.midY))?.id,"5:77:1")
+        }
+    }
     func testSessionUpdatesAndTwentyPlacesSurviveRelaunch()throws {
         let suite="moushaf-history-test-\(UUID())"
         let defaults=try XCTUnwrap(UserDefaults(suiteName:suite))

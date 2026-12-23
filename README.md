@@ -73,3 +73,14 @@ Le lecteur utilise SQLite et des contours compressés locaux. Aucun serveur ni c
 Les polices QPC sont mises à disposition pour les applications gratuites non commerciales, avec intégration et republication permises selon la fiche QUL. Une utilisation commerciale nécessite un accord écrit. Disposition QUL : CC BY 4.0. Tanzil : CC BY 3.0 et conditions spécifiques de conservation verbatim. Amiri Quran : SIL OFL. Kutub : conditions publiques de partage, sections 7.1–7.3. Conserver les notices et attributions.
 
 Le jeu normalisé QPC provient des aperçus publics Mushaf 19 et des fontes originales. Il ne s’agit pas d’une copie des archives SQLite/JSON officielles accessibles après connexion, ni de scans. La ressource de codes de glyphes n’a pas de licence ouverte distincte confirmée au catalogue ; aucune licence libre globale de toutes les ressources n’est revendiquée. Lire les notices incluses et les fiches des sources.
+
+
+### Validation et suivi des pages (0.10.0)
+
+La coche de la barre inférieure ouvre une validation compacte, sans microphone : apprentissage ou révision, puis quatre niveaux de maîtrise. La prochaine échéance respecte le niveau choisi et les intervalles personnalisés existants (par défaut : aujourd’hui, J+1, J+3 ou J+7 ; les révisions parfaitement maîtrisées peuvent ensuite passer à J+14 et J+30). Le passage proposé peut être modifié, sauf pour une séance planifiée dont les limites sont conservées. Les validations successives ne comptent pas deux fois les mêmes versets acquis.
+
+Dans Progrès, les vues Calendrier et Vue pages donnent accès aux séances enregistrées et aux 604 pages. Une déclaration d’acquis n’est pas présentée comme une séance réalisée. Les couleurs reflètent la dernière évaluation des mots ; une page partiellement travaillée reste fragile. Une révision ne transforme pas automatiquement un passage inconnu en nouvel acquis.
+
+Les corrections de Tajweed sont optionnelles et désactivées par défaut. Les alertes de base concernent les oublis, les mots remplacés et les voyelles (si leur vérification est activée). Le réglage des couleurs imprimées est indépendant. La reconnaissance reste une aide et ne garantit pas la détection de chaque faute.
+
+Le choix supplémentaire « Madani 1405 avec couleurs de Tajweed » n’est pas activé : aucune ressource correspondant exactement à cette édition et permettant un repérage fiable mot par mot n’a encore été validée pour ce projet. Le lecteur QPC V4 existant reste utilisé ; aucune image sans coordonnées fiables n’a été substituée.

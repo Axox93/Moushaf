@@ -31,7 +31,7 @@ import SwiftUI
                 Toggle("Conserver mes enregistrements",isOn:$saveTakes)
                 Text("Désactivé par défaut. Si tu l’actives, tes prises sont conservées uniquement sur cet iPhone, pendant dix minutes maximum par prise, et incluses dans tes sauvegardes. Aucun envoi de ta voix.").font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Sans microphone") {Toggle("Utiliser le suivi manuel",isOn:$manual);Text("Tu peux valider ton apprentissage ou ta révision depuis le menu du Moushaf, sans microphone.").font(.footnote).foregroundStyle(.secondary)}
+            Section("Sans microphone") {Toggle("Utiliser le suivi manuel",isOn:$manual);Text("Tu peux valider ton apprentissage ou ta révision avec la coche en bas du Moushaf, sans microphone.").font(.footnote).foregroundStyle(.secondary)}
         }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Suivi vocal").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
     }
 }
@@ -63,7 +63,7 @@ import SwiftUI
                 Text(voice.state == .preparing ? "Préparation du moteur · micro pas encore actif" : "Micro actif · traitement sur cet iPhone").font(.caption).foregroundStyle(.secondary)
                 if voice.pronunciationRequested {
                     Text(voice.verifierAvailable ? "Vérification de la prononciation activée" : "Suivi disponible · vérification de la prononciation indisponible").font(.caption).foregroundStyle(.secondary)
-                    if !voice.verifierAvailable { Button("Réessayer la vérification") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.pause();await voice.resume() } } }
+                    if !voice.verifierAvailable { Button("Réessayer la vérification") { Task { await voice.retryModels() } };Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");UserDefaults.standard.set(false,forKey:RecitationCorrectionPolicy.tajweedKey);Task { await voice.pause();await voice.resume() } } }
                 }
             }
             if let error=voice.error {
@@ -71,7 +71,7 @@ import SwiftUI
                 if voice.denied,let url=URL(string:UIApplication.openSettingsURLString) { Link("Ouvrir les réglages",destination:url) }
                 else { Button("Réessayer") { Task { await voice.retryModels() } } }
                 Button("Continuer sans micro") { Task { await voice.stop() } }
-                Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");Task { await voice.start(passage:passage) } }
+                Button("Continuer avec le suivi seul") { UserDefaults.standard.set(false,forKey:"voicePronunciation.v1");UserDefaults.standard.set(false,forKey:RecitationCorrectionPolicy.tajweedKey);Task { await voice.start(passage:passage) } }
             }
             if let alert=voice.alerts.last(where:{ allowedWordIDs?.contains($0.location.wordID) ?? true }) {
                 VStack(alignment:.leading,spacing:5) {

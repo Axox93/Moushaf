@@ -76,10 +76,10 @@ final class ReaderJourneyTests:XCTestCase {
         let screen=XCTAttachment(screenshot:app.screenshot())
         screen.name="Planning-validation-directe";screen.lifetime = .keepAlways;add(screen)
         validation.tap()
-        let undo=app.buttons.matching(NSPredicate(format:"label == %@", "Annuler la validation"))
-        XCTAssertTrue(undo.firstMatch.waitForExistence(timeout:8))
-        undo.allElementsBoundByIndex.last?.tap()
-        XCTAssertTrue(app.staticTexts["Validation annulée"].waitForExistence(timeout:8))
+        let undo=app.buttons.matching(NSPredicate(format:"label == %@ AND NOT identifier BEGINSWITH %@", "Annuler la validation","planning-validate-")).firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout:8))
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Validation annulée"].firstMatch.waitForExistence(timeout:8))
     }
     func testNativeBookCurlMovesInArabicDirectionAndPreservesWordSelectionAndZoom() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-520"];app.launch()

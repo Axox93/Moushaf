@@ -39,6 +39,11 @@ enum MushafPageGeometry {
 
 /// A fixed page coordinate space inside UIScrollView; zoom never reflows a line.
 @MainActor final class MushafCanvas: UIView {
+    private static let madinaFont:CTFont? = {
+        guard let url=Bundle.main.url(forResource:"OldMadina",withExtension:"ttf",subdirectory:"Library"),
+              let provider=CGDataProvider(url:url as CFURL),let font=CGFont(provider) else {return nil}
+        return CTFontCreateWithGraphicsFont(font,32,nil,nil)
+    }()
     var page: QuranPage?
     var vectors: PageVectors?
     var bismillahWords: [QuranWord] = []
@@ -167,7 +172,11 @@ enum MushafPageGeometry {
         guard !words.isEmpty else { return }
         let nativeLines = CorpusRepository.preview1405 ? words.map(madinaLine) : []
         let boxes = nativeLines.map { CTLineGetBoundsWithOptions($0, [.useGlyphPathBounds]) }
-        let widths = boxes.map { max(1,$0.width)+3 }
+        // Ink bounds omit side bearings. Using them as advances can overlap
+        // adjacent Arabic words and their vowel marks.
+        let widths = nativeLines.map { max(1,CGFloat(CTLineGetTypographicBounds($0,nil,nil,nil)))+3 }
+        let commonTop=boxes.map(\.maxY).max() ?? 0
+        let commonBottom=boxes.map(\.minY).min() ?? 0
         let sizeFactor = min(width/max(1,widths.reduce(0,+)),height*0.94/max(1,boxes.map(\.height).max() ?? 1),centered ? height/42 : height/26)
         let advances = nativeLines.isEmpty ? words.map { vectors.advances(for:$0).reduce(0,+)*scale } : widths.map { $0*sizeFactor }
         let total = advances.reduce(0,+)
@@ -234,9 +243,8 @@ enum MushafPageGeometry {
                 continue
             }
             if !nativeLines.isEmpty {
-                let box=boxes[index]
                 ctx.saveGState()
-                ctx.translateBy(x:x+(1.5-box.minX)*sizeFactor,y:y+height/2+box.midY*sizeFactor)
+                ctx.translateBy(x:x+1.5*sizeFactor,y:y+height/2+(commonTop+commonBottom)*sizeFactor/2)
                 ctx.scaleBy(x:sizeFactor,y:-sizeFactor)
                 ctx.textMatrix = .identity
                 ctx.textPosition = .zero
@@ -277,11 +285,13 @@ enum MushafPageGeometry {
         }
     }
     private func madinaLine(_ word:QuranWord) -> CTLine {
-        let font = CTFontCreateWithName("AmiriQuran-Regular" as CFString,32,nil)
-        let text = NSMutableAttributedString(string:word.unicode ?? "",attributes:[
+        let font = Self.madinaFont ?? CTFontCreateWithName("AmiriQuran-Regular" as CFString,32,nil)
+        let digits=String(word.verse).compactMap { $0.wholeNumberValue }.map {String(Array("٠١٢٣٤٥٦٧٨٩")[$0])}.joined()
+        let content = word.isMarker ? "\u{06DD}"+digits : word.unicode ?? ""
+        let text = NSMutableAttributedString(string:content,attributes:[
             .font:font, .foregroundColor:dark ? UIColor.white : UIColor.black
         ])
-        if !monochrome {
+        if !monochrome && !word.isMarker {
             for (index,code) in word.glyph.split(separator:",",omittingEmptySubsequences:false).enumerated() {
                 guard index < text.length,code.first=="#",let rgb=UInt32(code.dropFirst(),radix:16) else { continue }
                 let color = UIColor(red:CGFloat(rgb>>16)/255,green:CGFloat((rgb>>8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)

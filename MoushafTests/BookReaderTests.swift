@@ -4,6 +4,24 @@ import SQLite3
 @testable import Moushaf
 
 @MainActor final class ReadingHistoryTests:XCTestCase {
+    func testMadina496Rendering() async throws {
+        let defaults=UserDefaults.standard
+        let previous=defaults.object(forKey:"madina1405")
+        defer {defaults.set(previous,forKey:"madina1405")}
+        defaults.set(true,forKey:"madina1405")
+        let canvas=MushafCanvas(frame:CGRect(x:0,y:0,width:390,height:650))
+        canvas.backgroundColor = .white
+        canvas.page=try await CorpusRepository.shared.page(496)
+        canvas.vectors=try FontStore.shared.vectors(496)
+        let image=UIGraphicsImageRenderer(bounds:canvas.bounds).image {ctx in
+            UIColor.white.setFill();ctx.fill(canvas.bounds);canvas.draw(canvas.bounds)
+        }
+        XCTAssertFalse(canvas.regions.isEmpty)
+        let attachment=XCTAttachment(image:image)
+        attachment.name="Madina-1405-page496"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
     func testMadinaEditionRoundTrip() async throws {
         let defaults=UserDefaults.standard
         let previous=defaults.object(forKey:"madina1405")

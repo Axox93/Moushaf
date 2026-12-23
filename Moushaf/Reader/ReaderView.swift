@@ -71,7 +71,9 @@ import SwiftData
                                 .presentationCompactAdaptation(.popover)
                         }
                     Spacer()
-                    Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary)
+                    Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
+                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).accessibilityIdentifier("page-study-status")
+                    } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12).background(pageBackground).zIndex(1)
@@ -132,7 +134,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -218,6 +220,31 @@ import SwiftData
     }
     private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
+    private var pageEvidence:(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) {
+        let archive=LearningProgramStore.shared.archive
+        let index=StudyWordIndex(archive)
+        let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])
+        let scoped=studySession.map {ids.intersection($0.wordIDs)} ?? ids
+        let results=archive.results.filter {$0.profileID==archive.profileID && !$0.wasDeclared && $0.block != .sabaq}
+        let reviewed=Set(results.filter {Calendar.current.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)})
+        let date=results.filter {$0.passage.words.contains {scoped.contains($0.id)}}.map(\.completed).max()
+        return (!scoped.isEmpty && scoped.isSubset(of:index.known),
+                scoped.contains {index.known.contains($0) && (index.latest[$0]?.due ?? .distantFuture)<=Date()},
+                !scoped.isEmpty && scoped.isSubset(of:reviewed),date)
+    }
+    private var pageStudyColor:Color {
+        let state=pageEvidence
+        return state.reviewedToday ? .green : state.due ? .orange : state.learned ? .green : Palette.burgundy
+    }
+    private var pageStudySymbol:String {
+        pageEvidence.reviewedToday ? "checkmark.seal.fill" : pageEvidence.due ? "clock" : "checkmark"
+    }
+    private var pageStudyLabel:String {
+        let state=pageEvidence
+        let label=state.reviewedToday ? "Révisée aujourd’hui" : state.due || (studySession.map {$0.block != .sabaq} ?? false) ? "À réviser" : state.learned ? "Apprentissage terminé" : "À apprendre"
+        guard let date=state.last,!state.reviewedToday else {return label}
+        return label+" · "+date.formatted(date:.abbreviated,time:.omitted)
+    }
     private func openValidation() {
         guard !model.loading,!validationChoices,!validationPreparing else {return}
         validationPreparing=true

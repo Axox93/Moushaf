@@ -12,6 +12,8 @@ import SwiftUI
     var controlsVisible=true
     var onTranslation:(()->Void)?=nil
     var onValidation:(()->Void)?=nil
+    var validationColor:Color = Palette.burgundy
+    var validationSymbol:String = "checkmark"
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
@@ -27,7 +29,7 @@ import SwiftUI
             }
             HStack(spacing:10) {
                 if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(.gray.opacity(0.04),in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
-                if let onValidation {Button(action:onValidation) {Image(systemName:"checkmark").font(.system(size:18,weight:.semibold)).foregroundStyle(.white).frame(width:44,height:44).background(Palette.burgundy,in:Circle())}.accessibilityLabel("Valider ma séance").accessibilityIdentifier("reader-validation").disabled(!startEnabled)}
+                if let onValidation {Button(action:onValidation) {Image(systemName:validationSymbol).font(.system(size:18,weight:.semibold)).foregroundStyle(.white).frame(width:44,height:44).background(validationColor,in:Circle())}.accessibilityLabel("Valider ma séance").accessibilityIdentifier("reader-validation").disabled(!startEnabled)}
                 else if voice.active {
                     VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
                 } else {Text(voice.warming ? "Préparation en arrière-plan" : voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}

@@ -43,7 +43,10 @@ import SwiftData
     @State private var opened=false
     @State private var pagePicker=false
     @State private var readerMenu=false
-    @State private var studyEvaluation=false
+    @State private var validationChoices=false
+    @State private var validationPreparing=false
+    @State private var workSeconds:Double=0
+    @State private var validationSeconds:Double=0
     @State private var studySeconds:Double=0
     @State private var studyTakes:Set<String>=[]
     @State private var advancingStudy=false
@@ -64,7 +67,7 @@ import SwiftData
                 HStack {
                     Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
                         .popover(isPresented:$readerMenu,attachmentAnchor:.rect(.bounds),arrowEdge:.top) {
-                            ReaderMenuPanel(page:number,learning:{menuAction {validation = .learning}},review:{menuAction {validation = .review}},browse:{menuAction {browsing=true}},choose:{menuAction {pageInput=String(number);pagePicker=true}},home:{menuAction {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}})
+                            ReaderMenuPanel(page:number,browse:{menuAction {browsing=true}},choose:{menuAction {pageInput=String(number);pagePicker=true}},home:{menuAction {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}},closeSession:studySession==nil ? nil : {menuAction {rememberPosition();dismiss()}})
                                 .presentationCompactAdaptation(.popover)
                         }
                     Spacer()
@@ -93,7 +96,6 @@ import SwiftData
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
-            if let studySession {studyBar(studySession)}
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
@@ -127,18 +129,10 @@ import SwiftData
                 }.background(pageBackground).accessibilityIdentifier("reader-translation-panel")
             } else {
                 VStack(spacing:0) {
-                    if menus {
-                        HStack(spacing:8) {
-                            Image(systemName:"text.book.closed").foregroundStyle(Palette.burgundy)
-                            Text(readerVerseLabel).font(.caption).foregroundStyle(.secondary)
-                            ProgressView(value:readerVerseProgress).tint(Palette.burgundy)
-                            Text("p. \(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }.padding(.horizontal,18).padding(.top,8).padding(.bottom,5)
-                    }
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.verifiedWordIDs}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -159,7 +153,8 @@ import SwiftData
         .onChange(of:voice.verifiedWordIDs) {_,ids in if textMasked {revealed.formUnion(ids);revealed.subtract(voice.alerts.map {$0.location.wordID})}}
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
-        .sheet(isPresented:$studyEvaluation) {if let studySession {MushafSessionEvaluation(session:studySession,seconds:studySeconds)}}
+        .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
+        .onChange(of:validationChoices) {_,_ in lastTick=Date()}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected,focusTouchedWord:annotationWordFocused) } }
@@ -219,14 +214,14 @@ import SwiftData
     }
     private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.verifiedWordIDs)) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
-    private func studyBar(_ target:StudySessionDestination)->some View {
-        HStack(spacing:8) {
-            Button {rememberPosition();dismiss()} label:{Image(systemName:"xmark").frame(width:44,height:40)}.accessibilityLabel("Fermer la séance")
-            Text(target.title).font(.caption.bold()).lineLimit(1).accessibilityIdentifier("mushaf-study-session")
-            Spacer(minLength:0)
-            Button {if let first=target.words.first(where:{$0.page==number}) ?? target.words.first {Task {await voice.stop();countStudyTake();await AudioPlayer.shared.playVerse(chapter:first.chapter,verse:first.verse)}}} label:{Image(systemName:"headphones").frame(width:40,height:40)}.accessibilityLabel("Écouter le verset de la séance")
-            Button("Évaluer") {Task {await voice.stop();countStudyTake();studyEvaluation=true}}.font(.subheadline.bold()).accessibilityIdentifier("study-session-evaluate")
-        }.padding(.horizontal,8).foregroundStyle(Palette.burgundy).background(pageBackground)
+    private func openValidation() {
+        guard !model.loading,!validationChoices,!validationPreparing else {return}
+        validationPreparing=true
+        Task {
+            defer {validationPreparing=false}
+            await voice.stop();countStudyTake();flushReading(Date())
+            validationSeconds=max(workSeconds,studySeconds);validationChoices=true
+        }
     }
     private func removeHighlight(_ word:QuranWord) {
         guard let page=model.page else { return }
@@ -312,14 +307,6 @@ import SwiftData
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
     private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;annotate=true} else {translationOpen=true} }
-    private var readerVerseLabel:String {
-        guard let word=model.activeWord,let chapter=model.navigation?.chapter(word.chapter) else {return "Lecture"}
-        return "Verset \(word.verse) sur \(chapter.verseCount)"
-    }
-    private var readerVerseProgress:Double {
-        guard let word=model.activeWord,let chapter=model.navigation?.chapter(word.chapter) else {return 0}
-        return Double(word.verse)/Double(chapter.verseCount)
-    }
     private func openTranslation() {
         guard !model.loading else {return}
         if model.selected==nil {model.selected=model.page?.words.first(where:{$0.id==trackingID || $0.id==focusID}) ?? model.page?.words.first}
@@ -348,10 +335,10 @@ import SwiftData
     }
     private func flushReading(_ now:Date) {
         defer {lastTick=now}
-        guard model.page != nil,now.timeIntervalSince(lastInteraction)<60 else {return}
+        guard model.page != nil,!validationChoices,validation==nil,now.timeIntervalSince(lastInteraction)<60 else {return}
         let delta=min(15,max(0,now.timeIntervalSince(lastTick)))
         guard delta>0.1 else {return}
-        do {let day=try today();day.activeSeconds+=delta;try context.save();learning.recordReading(id:readingSession,started:sessionStarted,page:number,seconds:delta)} catch {self.error=error.localizedDescription}
+        do {let day=try today();day.activeSeconds+=delta;try context.save();workSeconds+=delta;learning.recordReading(id:readingSession,started:sessionStarted,page:number,seconds:delta)} catch {self.error=error.localizedDescription}
     }
     private func today() throws -> ReadingDay {
         let days=try context.fetch(FetchDescriptor<ReadingDay>())

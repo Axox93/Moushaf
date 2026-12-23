@@ -106,7 +106,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard let sdk else { throw CorpusError.database("Le moteur vocal n’est pas prêt.") }
         if pronunciation && !verifierAssetAvailable {throw CorpusError.database("Le contrôle de prononciation n’a pas pu charger sa ressource. Réessayez le téléchargement ou choisissez le suivi seul.")}
         activePassage=passage
-        let policy=SessionPolicy(confirm:.nextWord,countSelfCorrections:false,pronunciation:pronunciation ? .all : nil)
+        let policy=SessionPolicy(confirm:.nextWord,countSelfCorrections:false,pronunciation:pronunciation ? RecitationCorrectionPolicy.load().pronunciation : nil)
         let current:TilawaSession
         if let passage { current=try await sdk.startMemorization(Passage(surah:passage.chapter,fromAyah:passage.firstVerse,toAyah:passage.lastVerse),policy:policy) }
         else { current=try await sdk.startFreeRecitation(policy:policy) }
@@ -241,15 +241,18 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var unverifiedWords:Set<String>=[]
     private let owner=UUID()
     private let notifications=VoiceNotificationBag()
+    private let correctionOverride:RecitationCorrectionPolicy?
+    private(set) var correctionPolicy:RecitationCorrectionPolicy
     init(engine:(any RecitationEngine)? = nil,requestPermission:@escaping @MainActor ()async->Bool = {
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-deny-microphone") {return false}
         #endif
         return await AVAudioApplication.requestRecordPermission()
-    },notifyError:@escaping @MainActor ()->Void = {RecitationErrorFeedback.play()}) {
+    },notifyError:@escaping @MainActor ()->Void = {RecitationErrorFeedback.play()},correctionPolicy:RecitationCorrectionPolicy?=nil) {
         self.engine=engine ?? OfficialRecitationEngine()
         self.requestPermission=requestPermission
         self.notifyError=notifyError
+        correctionOverride=correctionPolicy;self.correctionPolicy=correctionPolicy ?? .load()
         notifications.add(NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { [weak self] note in
             let type=(note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
             if type==AVAudioSession.InterruptionType.began.rawValue { Task { @MainActor in await self?.pause() } }
@@ -290,7 +293,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard generation==token else { AudioSessionCoordinator.shared.release(owner);return }
         let defaults=UserDefaults.standard
         if defaults.object(forKey:"voicePronunciation.v1")==nil { defaults.set(true,forKey:"voicePronunciation.v1") }
-        pronunciationRequested=defaults.bool(forKey:"voicePronunciation.v1") && !defaults.bool(forKey:"voiceManualProfile.v1")
+        correctionPolicy=correctionOverride ?? .load(defaults)
+        pronunciationRequested=correctionPolicy.verifierEnabled && !defaults.bool(forKey:"voiceManualProfile.v1")
         do {
             try await engine.prepare { [weak self] value in Task { @MainActor in guard self?.generation==token else { return };self?.progress=value } }
             verifierAvailable=engine.verifierAssetAvailable
@@ -325,7 +329,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             relocationCandidate=nil;location=value;state = .listening
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:state = .uncertain
-        case .alert(let value):if (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
+        case .alert(let value):if correctionPolicy.allows(value.rule) && (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {alerts.append(value);if active {notifyError()}}

@@ -176,7 +176,7 @@ struct PersonalArchive: Codable {
 
 enum PersonalPreferenceKeys {
     static func contains(_ key:String)->Bool {
-        return key=="voiceSaveTakes.v1" || key=="annotationColors.v1" || key=="voiceDetailed.v1" || key=="voiceErrorSound.v1" || key=="voiceErrorVibration.v1" || legacyContains(key)
+        return key==RecitationCorrectionPolicy.tajweedKey || key=="mushafEdition.v1" || key=="voiceSaveTakes.v1" || key=="annotationColors.v1" || key=="voiceDetailed.v1" || key=="voiceErrorSound.v1" || key=="voiceErrorVibration.v1" || legacyContains(key)
     }
     private static func legacyContains(_ key:String)->Bool {
         ["lastPage","lastWord","hasRead","dailyGoal","readingTheme","tajweed","showAnnotations","renderMode","unicodeTextSize","unicodeLastReference","tafsirTextSize","recentReadingPositions.v1","preferredName.v1","tafsir-preferred-author.v1","voiceTracking.v1","voicePronunciation.v1","voiceManualProfile.v1","voiceAutoPage.v1","voiceGuidedReader.v1","highlightPalette.v1","highlightOpacity.v1","vocabulary.v1"].contains(key) || key.hasPrefix("tafsir-last-page-") || key.hasPrefix("tafsir-favorites-")

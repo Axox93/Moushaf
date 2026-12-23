@@ -54,7 +54,7 @@ import UIKit
         voice.allowedWordIDs=["1:1:1"]
         voice.consume(.position(.init(chapter:1,verse:1,word:1),stable:true))
         voice.consume(.position(.init(chapter:1,verse:2,word:1),stable:true))
-        voice.consume(.alert(.init(id:"outside",location:.init(chapter:1,verse:2,word:1),rule:"omission",label:"Oubli")))
+        voice.consume(.alert(.init(id:"outside",location:.init(chapter:1,verse:2,word:1),rule:"omitted_word",label:"Oubli")))
         XCTAssertEqual(voice.verifiedWordIDs,["1:1:1"]);XCTAssertTrue(voice.alerts.isEmpty)
     }
     func testSessionValidationDoesNotGrantOtherWordsVisibleOnThePage()async throws {

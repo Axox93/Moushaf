@@ -11,11 +11,13 @@ import SwiftUI
     var onToggleReadingControls:(()->Void)?=nil
     var controlsVisible=true
     var onTranslation:(()->Void)?=nil
+    var onValidation:(()->Void)?=nil
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
     @AppStorage("voiceDetailed.v1") private var detailed=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
+    @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
     private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
     private var alert:RecitationAlert? {voice.alerts.last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
@@ -25,11 +27,12 @@ import SwiftUI
             }
             HStack(spacing:10) {
                 if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(.gray.opacity(0.04),in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
-                if voice.active {
+                if let onValidation {Button(action:onValidation) {Image(systemName:"checkmark").font(.system(size:18,weight:.semibold)).foregroundStyle(.white).frame(width:44,height:44).background(Palette.burgundy,in:Circle())}.accessibilityLabel("Valider ma séance").accessibilityIdentifier("reader-validation").disabled(!startEnabled)}
+                else if voice.active {
                     VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
                 } else {Text(voice.warming ? "Préparation en arrière-plan" : voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
                 Spacer()
-                if let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
+                if onValidation==nil,let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {
                     Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }
@@ -45,7 +48,8 @@ import SwiftUI
         .sheet(isPresented:$details) {
             NavigationStack {
                 ScrollView {VStack {
-                    Toggle("Voyelles, prononciation et Tajweed",isOn:$pronunciation).padding()
+                    Toggle("Vérifier les voyelles",isOn:$pronunciation).padding()
+                    Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).padding(.horizontal).accessibilityIdentifier("voice-tajweed-corrections")
                     Toggle("Analyse approfondie",isOn:$detailed).padding(.horizontal)
                     Text("L’analyse approfondie utilise le modèle complet, plus lourd. Le contrôle des voyelles reste une aide automatique : certaines fautes peuvent passer inaperçues.").font(.caption).foregroundStyle(.secondary).padding()
                     if allowFreeTracking {Toggle("Vérifier le passage affiché",isOn:$guided).padding();Text(guided ? "Détecte les erreurs possibles par rapport au verset de départ." : "Localise librement la récitation ; les sauts ne sont pas jugés contre un passage imposé.").font(.caption).foregroundStyle(.secondary).padding(.horizontal)}
@@ -58,5 +62,6 @@ import SwiftUI
         .onChange(of:guided) {_,_ in if allowFreeTracking {Task {await voice.pause()}}}
         .onChange(of:detailed) {_,_ in Task {await voice.pause()}}
         .onChange(of:pronunciation) {_,_ in Task {await voice.pause()}}
+        .onChange(of:tajweedCorrections) {_,_ in Task {await voice.pause()}}
     }
 }

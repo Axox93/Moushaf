@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor struct VoiceSettingsView:View {
     @AppStorage("voiceTracking.v1") private var tracking=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
+    @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @AppStorage("voiceDetailed.v1") private var detailed=true
@@ -13,7 +14,9 @@ import SwiftUI
         Form {
             Section("Pendant la récitation") {
                 Toggle("Suivi mot par mot",isOn:$tracking)
-                Toggle("Voyelles et prononciation",isOn:$pronunciation)
+                Toggle("Vérifier les voyelles",isOn:$pronunciation)
+                Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).accessibilityIdentifier("voice-tajweed-corrections")
+                Text("Par défaut : oublis de mots, mots incorrects et voyelles. Les prolongations, la nasalisation et les autres règles de Tajweed sont optionnelles.").font(.footnote).foregroundStyle(.secondary)
                 Toggle("Précision renforcée",isOn:$detailed)
                 Toggle("Tourner les pages automatiquement",isOn:$autoPage)
                 Text("Le suivi signale des écarts possibles. Il peut se tromper ou manquer une faute : vérifie les signalements.").font(.footnote).foregroundStyle(.secondary)

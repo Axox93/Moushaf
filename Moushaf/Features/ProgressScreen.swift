@@ -6,6 +6,7 @@ import SwiftData
     @State private var store=LearningProgramStore.shared
     @Query private var days:[ReadingDay]
     @State private var period:ProgressPeriod = .week
+    @State private var display="Statistiques"
     @State private var summary=StudySummary()
     @State private var buckets:[ProgressBucket]=[]
     @State private var learned=0
@@ -14,9 +15,18 @@ import SwiftData
     @State private var streak=0
     @State private var quiz=false
     @State private var challenge=false
-    private var fingerprint:String {"\(store.revision)-\(store.words.count)-\(period.rawValue)-\(days.reduce(0){$0+$1.activeSeconds})"}
+    private var fingerprint:String {"\(display)-\(store.revision)-\(store.words.count)-\(period.rawValue)-\(days.reduce(0){$0+$1.activeSeconds})"}
     var body:some View {
         NavigationStack {
+            VStack(spacing:0) {
+                Picker("Affichage",selection:$display) {ForEach(["Vue pages","Calendrier","Statistiques"],id:\.self) {Text($0).tag($0)}}.pickerStyle(.segmented).font(.caption).padding(.horizontal,18).padding(.vertical,8).accessibilityIdentifier("progress-display")
+                if display=="Statistiques" {statistics} else {PageProgressPanel(store:store,mode:display,open:open)}
+            }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
+                .task(id:fingerprint) {await refresh()}
+                .sheet(isPresented:$quiz) {ProgressQuizView(store:store,challenge:challenge)}
+        }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
+    }
+    private var statistics:some View {
             ScrollView {
                 VStack(alignment:.leading,spacing:15) {
                     Text("Ma progression").font(.system(size:28,weight:.bold,design:.serif))
@@ -29,10 +39,7 @@ import SwiftData
                     NavigationLink {VocabularyView()} label:{Label("Mon vocabulaire",systemImage:"character.book.closed")}.padding(.vertical,5)
                     if let error=store.error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(18)
-            }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
-                .task(id:fingerprint) {await refresh()}
-                .sheet(isPresented:$quiz) {ProgressQuizView(store:store,challenge:challenge)}
-        }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
+            }
     }
     private var globalCard:some View {
         HStack(spacing:18) {
@@ -77,6 +84,7 @@ import SwiftData
         }.studyCard()
     }
     private func refresh()async {
+        guard display=="Statistiques" else {return}
         await store.prepare();guard !Task.isCancelled else {return}
         if let navigation=try? QuranNavigation.bundled() {summary=StudySummary.build(words:store.words,archive:store.archive,now:Date(),navigation:navigation)}
         let data=ProgressStatistics(words:store.words,archive:store.archive,readingDates:days.filter {$0.activeSeconds>0 || !$0.validated.isEmpty}.map(\.date),readPages:Set(days.flatMap(\.consulted)),now:Date())

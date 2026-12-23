@@ -46,17 +46,20 @@ final class ReaderJourneyTests:XCTestCase {
         let recite=app.buttons["planning-recite-learning"]
         XCTAssertTrue(recite.waitForExistence(timeout:20));recite.tap()
         XCTAssertTrue(app.buttons["Menu de lecture"].waitForExistence(timeout:20))
-        XCTAssertTrue(app.staticTexts["mushaf-study-session"].exists)
+        XCTAssertTrue(app.buttons["reader-validation"].exists)
         XCTAssertTrue(app.buttons["quran-word-45:1:1"].exists)
         XCTAssertTrue(app.buttons["quran-word-45:13:1"].exists,"The full page must include verses outside the four-verse assignment")
         XCTAssertTrue(app.buttons["quran-word-45:13:1"].isHittable)
         XCTAssertFalse(app.buttons["Passer au verset suivant"].exists)
         let screen=XCTAttachment(screenshot:app.screenshot());screen.name="Séance-page-entière-499";screen.lifetime = .keepAlways;add(screen)
-        app.buttons["study-session-evaluate"].tap()
-        XCTAssertTrue(app.buttons["study-session-save"].waitForExistence(timeout:8));app.buttons["study-session-save"].tap()
-        XCTAssertTrue(app.staticTexts["Ton programme et ton bilan ont été actualisés."].waitForExistence(timeout:5))
-        app.buttons["Fermer"].firstMatch.tap()
-        app.buttons["Fermer la séance"].tap()
+        app.buttons["reader-validation"].tap()
+        XCTAssertTrue(app.buttons["validation-choose-learning"].waitForExistence(timeout:8));app.buttons["validation-choose-learning"].tap()
+        let save=app.buttons["study-session-save"]
+        XCTAssertTrue(save.waitForExistence(timeout:8))
+        for _ in 0..<4 {if save.isHittable {break};app.swipeUp()}
+        save.tap()
+        XCTAssertTrue(app.buttons["reader-validation"].waitForExistence(timeout:8))
+        app.buttons["Menu de lecture"].tap();app.buttons["Revenir au programme"].tap()
         XCTAssertTrue(app.navigationBars["Mon planning"].waitForExistence(timeout:8))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","4 / 4 versets")).firstMatch.waitForExistence(timeout:8))
     }
@@ -268,7 +271,13 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(menu.isHittable);menu.tap()
         XCTAssertFalse(app.buttons["Valider la page"].exists)
         let menuImage=XCTAttachment(screenshot:app.screenshot());menuImage.name="Menu-lecture";menuImage.lifetime = .keepAlways;add(menuImage)
-        app.buttons["Valider mon apprentissage"].tap()
+        XCTAssertFalse(app.buttons["Valider mon apprentissage"].exists)
+        XCTAssertFalse(app.buttons["Valider ma révision"].exists)
+        menu.tap();app.buttons["Fermer la traduction"].tap()
+        app.buttons["reader-validation"].tap()
+        XCTAssertTrue(app.buttons["validation-choose-learning"].waitForExistence(timeout:8));app.buttons["validation-choose-learning"].tap()
+        XCTAssertTrue(app.buttons["mastery-Correct"].waitForExistence(timeout:8))
+        app.swipeUp();app.buttons["Modifier le passage"].tap()
         XCTAssertTrue(app.segmentedControls["manual-scope"].waitForExistence(timeout:8))
         app.segmentedControls["manual-scope"].buttons["Versets"].tap()
         XCTAssertTrue(app.buttons["manual-verse-51:1"].waitForExistence(timeout:5))
@@ -280,6 +289,33 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout:8));menu.tap();app.buttons["Revenir à l’accueil"].tap()
         XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:8))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","Verset 55 · p. 523")).firstMatch.waitForExistence(timeout:5))
+    }
+    func testValidationUpdatesPageGridAndMonthlySessionHistory() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-1","--uitest-deny-microphone"];app.launch()
+        let check=app.buttons["reader-validation"]
+        XCTAssertTrue(check.waitForExistence(timeout:20));check.tap()
+        XCTAssertTrue(app.buttons["validation-choose-learning"].waitForExistence(timeout:8));app.buttons["validation-choose-learning"].tap()
+        let mastered=app.buttons["mastery-Maîtrisé"]
+        XCTAssertTrue(mastered.waitForExistence(timeout:8));mastered.tap()
+        let save=app.buttons["manual-validation-save"]
+        for _ in 0..<4 {if save.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(save.isHittable);save.tap()
+        XCTAssertTrue(check.waitForExistence(timeout:8))
+        app.buttons["Menu de lecture"].tap();app.buttons["Revenir à l’accueil"].tap()
+        app.tabBars.buttons["Progrès"].tap()
+        let display=app.segmentedControls["progress-display"]
+        XCTAssertTrue(display.waitForExistence(timeout:10));display.buttons["Vue pages"].tap()
+        let page=app.buttons["page-mastery-1"]
+        XCTAssertTrue(page.waitForExistence(timeout:10));XCTAssertEqual(page.value as? String,"Parfaitement maîtrisée");page.tap()
+        XCTAssertTrue(app.navigationBars["Page 1"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts["Parfaitement maîtrisée"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["page-history-open"].exists)
+        app.buttons["Fermer"].firstMatch.tap();display.buttons["Calendrier"].tap()
+        let formatter=DateFormatter();formatter.dateFormat="yyyy-MM-dd"
+        let today=app.buttons["calendar-day-\(formatter.string(from:Date()))"]
+        XCTAssertTrue(today.waitForExistence(timeout:8));XCTAssertNotEqual(today.value as? String,"0 séances");today.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","validated-session-")).firstMatch.waitForExistence(timeout:8))
+        let image=XCTAttachment(screenshot:app.screenshot());image.name="Calendrier-historique-validation";image.lifetime = .keepAlways;add(image)
     }
     func testEyeHidesWordsButKeepsMarkersAndHeader() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()

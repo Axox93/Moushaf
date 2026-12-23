@@ -1,0 +1,103 @@
+import SwiftUI
+
+extension PageMastery {
+    var color:Color {switch self {case .unstarted:Color.gray.opacity(0.10);case .again:Color.red.opacity(0.25);case .fragile:Color.orange.opacity(0.30);case .good:Color.green.opacity(0.24);case .perfect:Color(red:0.31,green:0.59,blue:0.27)}}
+}
+extension LearningGrade {
+    var masteryTitle:String {switch self {case .forgotten:ManualAssessment.again.rawValue;case .difficult:ManualAssessment.hesitant.rawValue;case .correct:ManualAssessment.good.rawValue;case .mastered:ManualAssessment.fluent.rawValue}}
+}
+private struct StudyDaySelection:Identifiable {let id:Date;let results:[LearningResult]}
+@MainActor struct PageProgressPanel:View {
+    let store:LearningProgramStore
+    let mode:String
+    let open:(Int,String?)->Void
+    @State private var data:PageMasteryStatistics?
+    @State private var month=Date()
+    @State private var query=""
+    @State private var selectedPage:PageStudyRecord?
+    @State private var selectedDay:StudyDaySelection?
+    private var calendar:Calendar {var value=store.clock.calendar;value.firstWeekday=2;return value}
+    private var fingerprint:String {"\(store.revision)-\(store.words.count)"}
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14) {
+                Text("Ma progression").font(.system(size:23,weight:.bold,design:.serif))
+                if let data {
+                    if mode=="Calendrier" {calendarCard(data)} else {pageGrid(data)}
+                } else {ProgressView().frame(maxWidth:.infinity).padding(25)}
+            }.padding(18)
+        }.background(Palette.ivory).font(.system(size:13)).foregroundStyle(Palette.burgundy)
+            .task(id:fingerprint) {await store.prepare();guard !Task.isCancelled else {return};data=PageMasteryStatistics(words:store.words,archive:store.archive,calendar:calendar)}
+            .sheet(item:$selectedPage) {page in PageStudyHistoryView(page:page,open:open)}
+            .sheet(item:$selectedDay) {day in NavigationStack {StudyHistoryList(results:day.results,open:open).navigationTitle(day.id.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier:"fr_FR")))).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {selectedDay=nil}}}.tint(Palette.burgundy).presentationDetents([.medium,.large])}
+    }
+    private func pageGrid(_ data:PageMasteryStatistics)->some View {
+        VStack(alignment:.leading,spacing:13) {
+            Text("Mon Coran · 604 pages").font(.system(size:16,weight:.bold,design:.serif))
+            TextField("Rechercher une page (1 à 604)",text:$query).keyboardType(.numberPad).textFieldStyle(.roundedBorder).accessibilityIdentifier("progress-page-search")
+            let filtered=data.pages.filter {query.isEmpty || Int(query)==$0.id}
+            if filtered.isEmpty {Text("Indique un numéro de page entre 1 et 604.").font(.caption).foregroundStyle(.secondary)}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:8),spacing:6) {
+                ForEach(filtered) {page in
+                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
+                }
+            }
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),alignment:.leading,spacing:9) {ForEach(PageMastery.allCases,id:\.rawValue) {status in HStack(spacing:4) {Circle().fill(status.color).frame(width:9,height:9);Text(status.rawValue).font(.system(size:10)).lineLimit(2)}}}
+            Text("Les couleurs reflètent les dernières validations. Une page partiellement travaillée reste fragile.").font(.system(size:11)).foregroundStyle(.secondary)
+        }.studyCard()
+    }
+    private func calendarCard(_ data:PageMasteryStatistics)->some View {
+        let start=calendar.dateInterval(of:.month,for:month)?.start ?? month
+        let offset=(calendar.component(.weekday,from:start)-calendar.firstWeekday+7)%7
+        let count=calendar.range(of:.day,in:.month,for:month)?.count ?? 30
+        return VStack(spacing:15) {
+            HStack {Button {moveMonth(-1)} label:{Image(systemName:"chevron.left").frame(width:34,height:34)};Spacer();Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier:"fr_FR"))).capitalized).font(.system(size:15,weight:.semibold,design:.serif));Spacer();Button {moveMonth(1)} label:{Image(systemName:"chevron.right").frame(width:34,height:34)}}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:7),spacing:7) {
+                ForEach(Array(["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].enumerated()),id:\.offset) {_,name in Text(name).font(.system(size:10)).foregroundStyle(.secondary)}
+                ForEach(0..<(offset+count),id:\.self) {slot in
+                    if slot<offset {Color.clear.frame(height:39)}
+                    else if let date=calendar.date(byAdding:.day,value:slot-offset,to:start) {
+                        let number=data.count(on:date),today=calendar.isDate(date,inSameDayAs:store.clock.now())
+                        Button {selectedDay=StudyDaySelection(id:date,results:data.sessions(on:date,calendar:calendar))} label:{VStack(spacing:2) {Text("\(slot-offset+1)").font(.system(size:12,weight:.medium));if number>0 {Image(systemName:"checkmark.circle.fill").font(.system(size:10)).foregroundStyle(today ? .white : .green)} else {Color.clear.frame(height:10)}}.frame(maxWidth:.infinity,minHeight:39).background(today ? Palette.burgundy : Palette.ivory,in:RoundedRectangle(cornerRadius:8)).foregroundStyle(today ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityLabel(date.formatted(date:.complete,time:.omitted)).accessibilityValue("\(number) séance\(number==1 ? "" : "s")").accessibilityIdentifier("calendar-day-\(dateKey(date))")
+                    }
+                }
+            }
+            Text("Touche une date pour consulter les séances validées.").font(.system(size:11)).foregroundStyle(.secondary)
+        }.studyCard()
+    }
+    private func dateKey(_ date:Date)->String {String(format:"%04d-%02d-%02d",calendar.component(.year,from:date),calendar.component(.month,from:date),calendar.component(.day,from:date))}
+    private func moveMonth(_ value:Int) {if let date=calendar.date(byAdding:.month,value:value,to:calendar.dateInterval(of:.month,for:month)?.start ?? month) {month=date}}
+}
+@MainActor private struct PageStudyHistoryView:View {
+    let page:PageStudyRecord
+    let open:(Int,String?)->Void
+    @Environment(\.dismiss) private var dismiss
+    var body:some View {
+        NavigationStack {
+            VStack(spacing:10) {
+                HStack {Circle().fill(page.status.color).frame(width:12,height:12);Text(page.status.rawValue).font(.system(size:14,weight:.semibold));Spacer()}.padding(.horizontal,18).padding(.top,12)
+                StudyHistoryList(results:page.history,page:page.id,open:open)
+                Button {dismiss();open(page.id,nil)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(12).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.padding(.horizontal,18).padding(.bottom,12).accessibilityIdentifier("page-history-open")
+            }.background(Palette.ivory).navigationTitle("Page \(page.id)").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
+        }.tint(Palette.burgundy).presentationDetents([.medium,.large])
+    }
+}
+@MainActor private struct StudyHistoryList:View {
+    let results:[LearningResult]
+    var page:Int?=nil
+    let open:(Int,String?)->Void
+    @Environment(\.dismiss) private var dismiss
+    var body:some View {
+        List {
+            if results.isEmpty {Text("Aucune séance validée pour le moment.").font(.system(size:13)).foregroundStyle(.secondary)}
+            ForEach(results) {result in
+                Button {if let first=result.passage.words.first(where:{page==nil || $0.page==page}) {dismiss();open(first.page,first.id)}} label:{VStack(alignment:.leading,spacing:5) {
+                    HStack {Text(result.block == .sabaq ? "Apprentissage terminé" : "Révision terminée").font(.system(size:12,weight:.semibold));Spacer();Text(result.completed,format:.dateTime.day().month().hour().minute()).font(.system(size:10)).foregroundStyle(.secondary)}
+                    Text(result.passage.label).font(.system(size:13)).lineLimit(2)
+                    Text(result.grade.masteryTitle).font(.system(size:11)).foregroundStyle(.secondary)
+                    Text("Révision prévue : \(result.due.formatted(date:.abbreviated,time:.omitted))").font(.system(size:10)).foregroundStyle(.secondary)
+                }.padding(.vertical,3).foregroundStyle(Palette.burgundy)}.accessibilityIdentifier("validated-session-\(result.id)")
+            }
+        }.scrollContentBackground(.hidden).background(Palette.ivory)
+    }
+}

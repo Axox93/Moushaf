@@ -12,6 +12,8 @@ import XCTest
         try store.validatePlanning(wordIDs:ids,block:.sabaq,assessment:.good)
         try store.validatePlanning(wordIDs:ids,block:.manzil,assessment:.good)
         XCTAssertTrue(ids.isSubset(of:store.planningCompleted(on:Date(),review:true)))
+        try store.validatePlanning(wordIDs:ids,block:.manzil,assessment:.again)
+        XCTAssertTrue(ids.isSubset(of:store.planningCompleted(on:Date(),review:true)),"A completed revision counts even when it still needs work")
         let first=try XCTUnwrap(words.first)
         try store.undoPlanning(wordIDs:[first.id],review:true,on:Date())
         XCTAssertFalse(store.planningCompleted(on:Date(),review:true).contains(first.id))

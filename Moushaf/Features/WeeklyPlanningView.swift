@@ -36,7 +36,7 @@ struct StudySessionDestination:Identifiable {
         if selected<cal.startOfDay(for:store.clock.now()) {var seen:Set<String>=[];return store.archive.results.filter {$0.profileID==store.archive.profileID && $0.block==block && !$0.wasDeclared && cal.isDate($0.completed,inSameDayAs:selected)}.flatMap(\.passage.words).filter {seen.insert($0.id).inserted}}
         return forecast.filter {$0.block==block && cal.isDate($0.date,inSameDayAs:selected)}.flatMap(\.words)
     }
-    private func completed(_ ids:Set<String>,review:Bool)->Int {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block != .sabaq)==review && $0.grade != .forgotten && store.clock.calendar.isDate($0.completed,inSameDayAs:selected)}.flatMap {$0.passage.words.map(\.id)});let verses=Dictionary(grouping:store.words.filter {ids.contains($0.id)},by:{"\($0.chapter):\($0.verse)"});return verses.values.filter {$0.allSatisfy {done.contains($0.id)}}.count}
+    private func completed(_ ids:Set<String>,review:Bool)->Int {let done=store.planningCompleted(on:selected,review:review);let verses=Dictionary(grouping:store.words.filter {ids.contains($0.id)},by:{"\($0.chapter):\($0.verse)"});return verses.values.filter {$0.allSatisfy {done.contains($0.id)}}.count}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:18) {
             VStack(spacing:16) {

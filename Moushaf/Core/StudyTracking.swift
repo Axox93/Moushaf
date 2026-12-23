@@ -75,7 +75,7 @@ extension PlannedLearning {
     func planningCompleted(on date:Date,review:Bool)->Set<String> {
         Set(archive.results.filter {
             $0.profileID==archive.profileID && !$0.wasDeclared && ($0.block != .sabaq)==review &&
-            $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)
+            (review || $0.grade != .forgotten) && clock.calendar.isDate($0.completed,inSameDayAs:date)
         }.flatMap {$0.passage.words.map(\.id)})
     }
     func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment)throws {
@@ -147,7 +147,7 @@ extension PlannedLearning {
     func ensureCurrentDayPlan() {
         guard error==nil,currentDayPlan==nil,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
-        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
+        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && (review || $0.grade != .forgotten) && clock.calendar.isDate($0.completed,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
         let passage=enabled ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
         let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted(),recent:reviewPassage(.sabqi,on:date)?.words.map(\.id) ?? [],acquired:reviewPassage(.manzil,on:date)?.words.map(\.id) ?? [])
         var next=archive;next.dailyPlans=(next.dailyPlans ?? [])+[plan]

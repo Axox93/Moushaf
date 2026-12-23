@@ -284,7 +284,7 @@ import SwiftData
         if autoPage,voice.active,scenePhase == .active,
            let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse) {
             guard voice.location==location,voice.active,scenePhase == .active else {return}
-            if page != number {rememberPosition();pendingReference=location.wordID;model.adoptPreparedPage(page);number=page}
+            if page>number {rememberPosition();pendingReference=location.wordID;model.adoptPreparedPage(page);number=page}
         }
         model.recitationAnchor=model.page?.words.first {$0.id==location.wordID} ?? model.page?.words.first {$0.verseKey==location.reference}
         if voice.active {focusID=nil}
@@ -319,6 +319,9 @@ import SwiftData
         voice.allowedWordIDs=studySession?.wordIDs
         let resume=lastWord
         await model.load(number)
+        if let first=model.page?.words.first(where:{!$0.isMarker}) {
+            voice.visiblePageStart = .init(chapter:first.chapter,verse:first.verse,word:first.position)
+        }
         guard model.page?.id == number else { return }
         focusID=nil
         if !opened {

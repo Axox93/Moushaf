@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
                 Button { audio.playing ? audio.pause() : audio.play() } label:{ Image(systemName:audio.playing ? "pause.circle.fill" : "play.circle.fill").font(.title).frame(width:44,height:44) }.accessibilityLabel(audio.playing ? "Pause" : "Lecture")
                 VStack(alignment:.leading) { Text(track.reciter).font(.subheadline.bold());Text("\(track.chapter):\(track.verse) · suivi au verset").font(.caption) }
                 Spacer();Text(String(format:"%02d:%02d",Int(audio.progress)/60,Int(audio.progress)%60)).font(.caption.monospacedDigit())
+                Button {audio.close()} label:{Image(systemName:"xmark").font(.system(size:12,weight:.semibold)).frame(width:36,height:36)}.accessibilityLabel("Fermer le lecteur audio").accessibilityIdentifier("close-reciter")
             }.padding(.horizontal,16).background(Palette.ivory)
         }
     }

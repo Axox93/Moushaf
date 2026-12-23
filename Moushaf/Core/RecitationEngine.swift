@@ -212,6 +212,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
 }
 
 @MainActor @Observable final class RecitationController {
+    var visiblePageStart:RecitationLocation?
     /// Optional assignment scope: context visible on the full page is not part of the exercise.
     var allowedWordIDs:Set<String>?
     struct TakeReport:Identifiable {let id:String;let words:Set<String>;let faults:[RecitationAlert];var seconds:Double=0}
@@ -357,6 +358,11 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         case .level(let value):level=value
         case .position(let value,let stable,let start):
             guard stable else { return }
+            if let floor=visiblePageStart,(value.chapter,value.verse)<(floor.chapter,floor.verse) {
+                let expected=location ?? floor
+                consume(.alert(.init(id:"previous-page-\(expected.reference)-\(value.reference)",location:expected,rule:"wrong_word",label:"Retour à un verset précédent · \(value.reference)")))
+                return
+            }
             if let current=location,(value.chapter != current.chapter || abs(value.verse-current.verse)>3) {
                 guard let candidate=relocationCandidate,candidate.chapter==value.chapter,abs(candidate.verse-value.verse)<=1,candidate.word != value.word else { relocationCandidate=value;state = .uncertain;return }
             }

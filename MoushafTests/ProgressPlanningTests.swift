@@ -2,6 +2,18 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ProgressPlanningTests:XCTestCase {
+    func testPreviousPageIsAnAlertWithoutMovingCursor() {
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
+        voice.visiblePageStart = .init(chapter:44,verse:40,word:1)
+        let current=RecitationLocation(chapter:44,verse:43,word:2)
+        voice.consume(.position(current,stable:true))
+        voice.consume(.position(.init(chapter:44,verse:38,word:1),stable:true))
+        XCTAssertEqual(voice.location,current)
+        XCTAssertEqual(voice.alerts.count,1)
+        voice.consume(.position(.init(chapter:44,verse:38,word:2),stable:true))
+        XCTAssertEqual(voice.alerts.count,1)
+        XCTAssertFalse(voice.readableWords.contains("44:38:1"))
+    }
     func testMaskedRecitationRetainsEarlierVerseAndExcludesFaults() {
         let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
         let start=RecitationLocation(chapter:1,verse:1,word:2)

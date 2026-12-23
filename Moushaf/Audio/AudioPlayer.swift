@@ -103,6 +103,13 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         playing=true;player?.playImmediately(atRate:rate);nowPlaying()
     }
     func pause() {downloadGeneration=UUID();downloading=false;continuation?.cancel();continuation=nil;player?.pause();playing=false;nowPlaying() }
+    func close() {
+        pause()
+        if let observer {player?.removeTimeObserver(observer);self.observer=nil}
+        if let endObserver {NotificationCenter.default.removeObserver(endObserver);self.endObserver=nil}
+        player=nil;current=nil;progress=0;duration=0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo=nil
+    }
     /// Verse files are downloaded only on explicit listening, never bundled in a public release.
     func playVerse(chapter:Int,verse:Int)async {
         guard let navigation=try? QuranNavigation.bundled(),let item=navigation.chapter(chapter),(1...item.verseCount).contains(verse) else {error="Verset indisponible.";return}

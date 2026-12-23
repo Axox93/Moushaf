@@ -134,7 +134,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -237,7 +237,7 @@ import SwiftData
         return state.reviewedToday ? .green : state.due ? .orange : state.learned ? .green : Palette.burgundy
     }
     private var pageStudySymbol:String {
-        pageEvidence.reviewedToday ? "checkmark.seal.fill" : pageEvidence.due ? "clock" : "checkmark"
+        pageEvidence.due && !pageEvidence.reviewedToday ? "clock" : "checkmark"
     }
     private var pageStudyLabel:String {
         let state=pageEvidence

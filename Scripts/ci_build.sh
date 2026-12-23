@@ -24,10 +24,10 @@ if [[ "${1:-test}" == "test" ]]; then
     test_arguments+=(test)
   fi
   xcodebuild -project Moushaf.xcodeproj -scheme Moushaf \
-    -destination "platform=iOS Simulator,id=$simulator_id,arch=arm64" \
+    -destination "platform=iOS Simulator,id=$simulator_id,arch=$(uname -m)" \
     -derivedDataPath build/SimulatorDerivedData \
     -resultBundlePath build/TestResults.xcresult \
-    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES "${test_arguments[@]}" 2>&1 | tee build/simulator-tests.log
+    CODE_SIGNING_ALLOWED=NO ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES "${test_arguments[@]}" 2>&1 | tee build/simulator-tests.log
   ditto -c -k --sequesterRsrc --keepParent \
     build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app \
     build/Moushaf-Simulator.zip

@@ -66,11 +66,10 @@ enum ManualValidationKind:String,Identifiable {
                 Section {
                     HStack {Image(systemName:"calendar");VStack(alignment:.leading,spacing:4) {Text("Prochaine révision").font(.caption).foregroundStyle(.secondary);Text(interval==0 ? "Aujourd’hui" : "Dans \(interval) jour\(interval>1 ? "s" : "") (J+\(interval))").font(.system(size:14,weight:.semibold))}}.accessibilityIdentifier("manual-next-review")
                     if kind == .learning,assessment == .again {Text("Ce passage reste à retravailler, sans être ajouté aux nouveaux acquis.").font(.caption).foregroundStyle(.secondary)}
-                    Button(action:validate) {Text("Valider").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(.vertical,11).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.buttonStyle(.plain).disabled(selected.isEmpty || submitting).accessibilityIdentifier(assignment == nil ? "manual-validation-save" : "study-session-save")
                 }
                 if assignment==nil {Section {DisclosureGroup("Modifier le passage",isExpanded:$editing) {selection}}}
                 if let message {Section {Text(message).font(.caption).foregroundStyle(.red)}}
-            }.font(.system(size:14)).scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle(kind.rawValue).navigationBarTitleDisplayMode(.inline)
+            }.font(.system(size:14)).scrollContentBackground(.hidden).background(Palette.ivory).safeAreaInset(edge:.bottom) {saveButton.padding(.horizontal,20).padding(.vertical,10).background(Palette.ivory)}.navigationTitle(kind.rawValue).navigationBarTitleDisplayMode(.inline)
                 .toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {dismiss()}.font(.system(size:14))}}
                 .task {await store.prepare();guard !loaded else {return};loaded=true;first=page;last=page;if let assignment {validationID=assignment.id};if let word=store.words.first(where:{$0.page==page}) {chapter=word.chapter;references=[reference ?? "\(word.chapter):\(word.verse)"]};updateSelection()}
                 .task(id:fingerprint) {updateSelection()}
@@ -78,6 +77,9 @@ enum ManualValidationKind:String,Identifiable {
                 .onChange(of:assessment) {_,_ in updateInterval()}
                 .onChange(of:editing) {_,value in if value {detent = .large}}
         }.tint(Palette.burgundy).presentationDetents([.height(580),.large],selection:$detent).presentationDragIndicator(.visible)
+    }
+    private var saveButton:some View {
+        Button(action:validate) {Text("Valider").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(.vertical,11).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.buttonStyle(.plain).disabled(selected.isEmpty || submitting).accessibilityIdentifier(assignment == nil ? "manual-validation-save" : "study-session-save")
     }
     private var selection:some View {
         Group {

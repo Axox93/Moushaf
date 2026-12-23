@@ -85,8 +85,8 @@ import SwiftData
                         voice.consume(.position(.init(chapter:51,verse:verse,word:1),stable:true))
                         voice.consume(.position(.init(chapter:51,verse:verse,word:2),stable:true))
                     }.accessibilityIdentifier("debug-voice-next-position")
-                    Toggle("Suivi mot par mot",isOn:$voiceTracking).accessibilityIdentifier("debug-voice-highlights")
-                }.font(.caption).padding(.horizontal)
+                    Button(voiceTracking ? "Masquer le suivi" : "Afficher le suivi") {voiceTracking.toggle()}.accessibilityIdentifier("debug-voice-highlights").accessibilityValue(voiceTracking ? "1" : "0")
+                }.font(.caption).buttonStyle(.bordered).padding(.horizontal).padding(.vertical,4)
             }
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
@@ -103,7 +103,7 @@ import SwiftData
                     if wordByWord {FrenchWordTranslation(units:FrenchTranslation.units(selected.verseKey),activeID:selected.id).frame(height:72).padding(.horizontal,14).accessibilityIdentifier("reader-translation-text")}
                     else {ScrollView {Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible").font(.system(size:18,design:.serif)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16)}.frame(height:72).accessibilityIdentifier("reader-translation-text")}
                     HStack {
-                        Button {translationOpen=false;model.selected=nil;focusID=nil} label:{Image(systemName:"xmark").frame(width:44,height:44)}.accessibilityLabel("Fermer la traduction")
+                        Button {model.recitationAnchor=model.selected ?? model.recitationAnchor;translationOpen=false;model.selected=nil;focusID=nil} label:{Image(systemName:"xmark").frame(width:44,height:44)}.accessibilityLabel("Fermer la traduction")
                         Spacer()
                         Button {adjacentTranslation(-1)} label:{Image(systemName:"chevron.left").frame(width:44,height:44).background(Palette.ivory,in:RoundedRectangle(cornerRadius:12))}.accessibilityLabel("Verset précédent")
                         Text(selected.verseKey).font(.subheadline.bold()).monospacedDigit().frame(minWidth:55)
@@ -190,7 +190,7 @@ import SwiftData
             return chapter.flatMap {studySession.passage(chapter:$0)}
         }
         guard let page=model.page else {return nil}
-        let word=model.selected ?? page.words.first(where:{$0.id==voice.location?.wordID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first
+        let word=model.selected ?? page.words.first(where:{$0.id==voice.location?.wordID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first(where:{$0.id==model.recitationAnchor?.id}) ?? page.words.first
         guard let word,let chapter=model.navigation?.chapter(word.chapter) else {return nil}
         if model.selected==nil,voice.state == .paused,word.id==voice.location?.wordID,VerifiedVoiceWords.words[word.id] != nil {
             if VerifiedVoiceWords.words["\(word.verseKey):\(word.position+1)"] != nil {return .init(chapter:chapter.id,firstVerse:word.verse,lastVerse:chapter.verseCount,firstWord:word.position+1)}
@@ -325,7 +325,7 @@ import SwiftData
     }
     private func rememberPosition() {
         guard let page=model.page,page.id==number,
-              let word=model.selected ?? page.words.first(where:{$0.id==trackingID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first else { return }
+              let word=model.selected ?? page.words.first(where:{$0.id==trackingID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first(where:{$0.id==model.recitationAnchor?.id}) ?? page.words.first else { return }
         lastWord=word.id
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }

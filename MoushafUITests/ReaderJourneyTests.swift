@@ -32,8 +32,8 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.buttons["quran-word-51:7:2"].waitForExistence(timeout:8))
         next.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 522 ·")).firstMatch.waitForExistence(timeout:8))
-        let highlights=app.switches["debug-voice-highlights"]
-        highlights.tap();XCTAssertEqual(highlights.value as? String,"0")
+        let highlights=app.buttons["debug-voice-highlights"]
+        highlights.tap();let disabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","0"),object:highlights);XCTAssertEqual(XCTWaiter.wait(for:[disabled],timeout:5),.completed)
         next.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 523 ·")).firstMatch.waitForExistence(timeout:8))
         XCTAssertTrue(app.buttons["quran-word-51:52:2"].waitForExistence(timeout:8))

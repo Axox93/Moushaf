@@ -86,7 +86,7 @@ import SwiftData
                         voice.consume(.position(.init(chapter:51,verse:verse,word:2),stable:true))
                     }.accessibilityIdentifier("debug-voice-next-position")
                     Button(voiceTracking ? "Masquer le suivi" : "Afficher le suivi") {voiceTracking.toggle()}.accessibilityIdentifier("debug-voice-highlights").accessibilityValue(voiceTracking ? "1" : "0")
-                }.font(.caption).buttonStyle(.bordered).padding(.horizontal).padding(.vertical,4)
+                }.font(.caption).buttonStyle(.bordered).padding(.horizontal).padding(.vertical,4).fixedSize(horizontal:false,vertical:true).zIndex(2)
             }
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }

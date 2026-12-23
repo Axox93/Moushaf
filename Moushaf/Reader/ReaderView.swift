@@ -31,6 +31,7 @@ import SwiftData
     @State private var textMasked=false
     @State private var revealed:Set<String>=[]
     @State private var validation:ManualValidationKind?
+    @State private var pageEvidence:(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) = (false,false,false,nil)
     @State private var wordByWord=true
     @State private var sessionStarted=Date()
     @State private var annotate=false
@@ -143,6 +144,9 @@ import SwiftData
         .background(pageBackground)
         .preferredColorScheme(isDark ? .dark : .light)
         .task(id:number) { await load() }
+        .task(id:"\(number)-\(model.page?.id ?? 0)-\(LearningProgramStore.shared.revision)") {
+            pageEvidence=calculatePageEvidence()
+        }
         .onChange(of:annotate) {_,showing in if !showing {model.selected=nil;focusID=nil;translationOpen=false}}
         .onReceive(ticker) { now in
             defer { lastTick=now }
@@ -220,7 +224,7 @@ import SwiftData
     }
     private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
-    private var pageEvidence:(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) {
+    private func calculatePageEvidence()->(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) {
         let archive=LearningProgramStore.shared.archive
         let index=StudyWordIndex(archive)
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])

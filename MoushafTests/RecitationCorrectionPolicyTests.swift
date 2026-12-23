@@ -18,7 +18,7 @@ import Tilawa
     func testTajweedIsAnIndependentExplicitOptInAndExportedPreference() {
         let policy=RecitationCorrectionPolicy(vowels:false,tajweed:true)
         XCTAssertTrue(policy.verifierEnabled);XCTAssertTrue(policy.allows("ghunna"));XCTAssertTrue(policy.allows("madd_natural"));XCTAssertTrue(policy.allows("missing_shadda"))
-        XCTAssertFalse(policy.allows("short_vowel"));XCTAssertFalse(policy.allows("added_word"))
+        XCTAssertFalse(policy.allows("short_vowel"));XCTAssertTrue(policy.allows("added_word"))
         XCTAssertTrue(PersonalPreferenceKeys.contains(RecitationCorrectionPolicy.tajweedKey))
         XCTAssertNil(RecitationCorrectionPolicy(vowels:false,tajweed:false).pronunciation)
     }

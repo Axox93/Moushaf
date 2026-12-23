@@ -2,6 +2,24 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ProgressPlanningTests:XCTestCase {
+    func testPlanningValidationUndoPreservesOtherWordsAndSurvivesReload()async throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("planning-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let store=LearningProgramStore(url:url)
+        await store.prepare()
+        let words=Array(store.words.prefix(3)),ids=Set(words.map(\.id))
+        XCTAssertEqual(ids.count,3)
+        try store.validatePlanning(wordIDs:ids,block:.sabaq,assessment:.good)
+        try store.validatePlanning(wordIDs:ids,block:.manzil,assessment:.good)
+        XCTAssertTrue(ids.isSubset(of:store.planningCompleted(on:Date(),review:true)))
+        let first=try XCTUnwrap(words.first)
+        try store.undoPlanning(wordIDs:[first.id],review:true,on:Date())
+        XCTAssertFalse(store.planningCompleted(on:Date(),review:true).contains(first.id))
+        XCTAssertTrue(Set(words.dropFirst().map(\.id)).isSubset(of:store.planningCompleted(on:Date(),review:true)))
+        XCTAssertTrue(ids.isSubset(of:store.planningCompleted(on:Date(),review:false)))
+        let reloaded=LearningProgramStore(url:url)
+        XCTAssertEqual(reloaded.planningCompleted(on:Date(),review:true),store.planningCompleted(on:Date(),review:true))
+    }
     func testPreviousPageIsAnAlertWithoutMovingCursor() {
         let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
         voice.visiblePageStart = .init(chapter:44,verse:40,word:1)

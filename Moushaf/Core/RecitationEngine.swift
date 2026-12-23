@@ -106,7 +106,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard let sdk else { throw CorpusError.database("Le moteur vocal n’est pas prêt.") }
         if pronunciation && !verifierAssetAvailable {throw CorpusError.database("Le contrôle de prononciation n’a pas pu charger sa ressource. Réessayez le téléchargement ou choisissez le suivi seul.")}
         activePassage=passage
-        let policy=SessionPolicy(confirm:.nextWord,countSelfCorrections:false,pronunciation:pronunciation ? RecitationCorrectionPolicy.load().pronunciation : nil)
+        let policy=SessionPolicy(confirm:.delay(ms:750),countSelfCorrections:true,pronunciation:pronunciation ? RecitationCorrectionPolicy.load().pronunciation : nil)
         let current:TilawaSession
         if let passage { current=try await sdk.startMemorization(Passage(surah:passage.chapter,fromAyah:passage.firstVerse,toAyah:passage.lastVerse),policy:policy) }
         else { current=try await sdk.startFreeRecitation(policy:policy) }

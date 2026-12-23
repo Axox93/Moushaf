@@ -72,6 +72,34 @@ extension PlannedLearning {
     }
 }
 @MainActor extension LearningProgramStore {
+    func planningCompleted(on date:Date,review:Bool)->Set<String> {
+        Set(archive.results.filter {
+            $0.profileID==archive.profileID && !$0.wasDeclared && ($0.block != .sabaq)==review &&
+            $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)
+        }.flatMap {$0.passage.words.map(\.id)})
+    }
+    func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment)throws {
+        let selected=words.filter {wordIDs.contains($0.id)}
+        guard !selected.isEmpty,selected.count==wordIDs.count else {throw CocoaError(.fileReadCorruptFile)}
+        ensureCurrentDayPlan()
+        var next=archive
+        let interval=manualReviewInterval(wordIDs:wordIDs,assessment:assessment)
+        next.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:0,hints:[],note:"Validation depuis le planning",manualValidation:true))
+        try commit(next)
+    }
+    func undoPlanning(wordIDs:Set<String>,review:Bool,on date:Date)throws {
+        var next=archive
+        next.results=archive.results.compactMap {result in
+            guard result.profileID==archive.profileID,!result.wasDeclared,(result.block != .sabaq)==review,
+                  clock.calendar.isDate(result.completed,inSameDayAs:date),
+                  result.passage.words.contains(where:{wordIDs.contains($0.id)}) else {return result}
+            let remaining=result.passage.words.filter {!wordIDs.contains($0.id)}
+            guard !remaining.isEmpty else {return nil}
+            let fraction=Double(remaining.count)/Double(max(1,result.passage.words.count))
+            return LearningResult(id:result.id,profileID:result.profileID,passage:.init(words:remaining),block:result.block,grade:result.grade,completed:result.completed,due:result.due,interval:result.interval,activeSeconds:result.activeSeconds*fraction,hints:result.hints,note:result.note,localizedWords:result.localizedWords?.filter {!wordIDs.contains($0)},declared:result.declared,manualValidation:result.manualValidation)
+        }
+        try commit(next)
+    }
     func manualReviewInterval(wordIDs:Set<String>,assessment:ManualAssessment)->Int {
         let index=reviewWordIndex
         let previous=wordIDs.compactMap {index.latest[$0]?.interval}

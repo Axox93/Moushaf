@@ -75,6 +75,7 @@ jobs:
             build/*.zip
             build/*.ipa
             build/TestResults.xcresult
+            build/attachments/
 
   preview:
     if: github.ref_name == 'tilawa-v0.8-preview'

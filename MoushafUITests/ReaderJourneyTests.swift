@@ -63,6 +63,24 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.navigationBars["Mon planning"].waitForExistence(timeout:8))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","4 / 4 versets")).firstMatch.waitForExistence(timeout:8))
     }
+    func testPlanningDirectValidationAndUndo() {
+        let app=XCUIApplication()
+        app.launchArguments=["--uitest-screen-Planning","--uitest-planning-session","--uitest-deny-microphone"]
+        app.launch()
+        let validation=app.buttons["planning-validate-Sabaq-45:1:1"]
+        XCTAssertTrue(validation.waitForExistence(timeout:25))
+        validation.tap()
+        let grade=app.buttons["Bien maîtrisée"]
+        XCTAssertTrue(grade.waitForExistence(timeout:8));grade.tap()
+        XCTAssertTrue(app.staticTexts["Apprentissage terminé"].waitForExistence(timeout:8))
+        let screen=XCTAttachment(screenshot:app.screenshot())
+        screen.name="Planning-validation-directe";screen.lifetime = .keepAlways;add(screen)
+        validation.tap()
+        let undo=app.buttons.matching(NSPredicate(format:"label == %@", "Annuler la validation"))
+        XCTAssertTrue(undo.firstMatch.waitForExistence(timeout:8))
+        undo.allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.staticTexts["Validation annulée"].waitForExistence(timeout:8))
+    }
     func testNativeBookCurlMovesInArabicDirectionAndPreservesWordSelectionAndZoom() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-520"];app.launch()
         XCTAssertTrue(app.buttons["quran-word-50:36:1"].waitForExistence(timeout:20))

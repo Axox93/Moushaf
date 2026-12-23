@@ -15,6 +15,7 @@ import SwiftUI
     var validationColor:Color = Palette.burgundy
     var validationSymbol:String = "checkmark"
     var validationDouble=false
+    var pageFaultCount:Int?=nil
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
@@ -39,6 +40,11 @@ import SwiftUI
                 else if voice.active {
                     VStack(alignment:.leading,spacing:4) {Text(voice.state.rawValue).font(.caption).foregroundStyle(.secondary).lineLimit(1);ProgressView(value:voice.level).tint(Palette.burgundy).frame(width:60)}
                 } else {Text(voice.warming ? "Préparation en arrière-plan" : voice.state == .paused ? "Suivi en pause" : voice.error != nil ? "Micro indisponible" : "Suivi de récitation").font(.caption).foregroundStyle(.secondary)}
+                if let pageFaultCount {
+                    Text("\(pageFaultCount)").font(.system(size:12,weight:.semibold)).monospacedDigit()
+                        .foregroundStyle(pageFaultCount>0 ? Color.red : Color.secondary)
+                        .accessibilityLabel("\(pageFaultCount) faute(s) signalée(s) sur cette page").accessibilityIdentifier("reader-page-fault-count")
+                }
                 Spacer()
                 if onValidation==nil,let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {

@@ -20,6 +20,14 @@ struct StudySessionDestination:Identifiable {
     @State private var week=Calendar.current.dateInterval(of:.weekOfYear,for:Date())?.start ?? Date()
     @State private var forecast:[DailyStudyGroup]=[]
     @State private var session:StudySessionDestination?
+    @State private var learningFilter=0
+    @State private var reviewFilter=0
+    @State private var validationPart:StudySessionDestination?
+    @State private var undoPart:StudySessionDestination?
+    @State private var undoPresented=false
+    @State private var actionError:String?
+    @State private var message:String?
+
     private var fingerprint:String {"\(store.revision)-\(store.words.count)-\(store.dayKey(store.clock.now()))"}
     private var days:[Date] {(0..<7).compactMap {Calendar.current.date(byAdding:.day,value:$0,to:week)}}
     private func words(_ block:LearningBlock)->[LearningWord] {
@@ -43,6 +51,25 @@ struct StudySessionDestination:Identifiable {
         }.padding(18)}.background(Palette.ivory).navigationTitle("Mon planning").navigationBarTitleDisplayMode(.inline)
         .task(id:fingerprint) {await store.prepare();store.ensureCurrentDayPlan();forecast=PlannedLearning.grouped(store.forecast(days:31))}
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
+        .sheet(item:$validationPart) {part in
+            VStack(alignment:.leading,spacing:12) {
+                Text(part.block == .sabaq ? "Valider mon apprentissage" : "Valider ma révision").font(.headline)
+                ForEach(ManualAssessment.allCases) {assessment in
+                    Button(assessment.rawValue) {
+                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment);message="Validation enregistrée";validationPart=nil}
+                        catch {actionError=error.localizedDescription;validationPart=nil}
+                    }.font(.subheadline).padding(10)
+                }
+            }.padding(20).presentationDetents([.height(310)]).presentationDragIndicator(.visible)
+        }
+        .confirmationDialog("Annuler la validation de cette partie ?",isPresented:$undoPresented,titleVisibility:.visible) {
+            Button("Annuler la validation",role:.destructive) {
+                guard let part=undoPart else {return}
+                do {try store.undoPlanning(wordIDs:part.wordIDs,review:part.block != .sabaq,on:selected);message="Validation annulée"} catch {actionError=error.localizedDescription}
+                undoPart=nil
+            }
+        }
+        .alert("Validation impossible",isPresented:Binding(get:{actionError != nil},set:{if !$0 {actionError=nil}})) {Button("Fermer") {actionError=nil}} message:{Text(actionError ?? "")}
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("TilawaReturnHome"))) {_ in session=nil;dismiss()}
     }
     private func moveWeek(_ amount:Int) {if let next=Calendar.current.date(byAdding:.day,value:amount,to:week) {week=next;selected=next}}
@@ -53,16 +80,80 @@ struct StudySessionDestination:Identifiable {
         return VStack(alignment:.leading,spacing:14) {
             Label("RÃ©viser",systemImage:"arrow.triangle.2.circlepath").font(.system(size:22,weight:.bold,design:.serif))
             totals(all,review:true)
+            filters(all,review:true)
             if all.isEmpty {Text("Aucune rÃ©vision prÃ©vue ce jour.").foregroundStyle(.secondary)}
-            if !recent.isEmpty {Text("RÃ©vision rÃ©cente").font(.headline);passages(recent)}
-            if !acquired.isEmpty {Text("RÃ©vision des acquis").font(.headline);passages(acquired)}
+            if !recent.isEmpty {Text("RÃ©vision rÃ©cente").font(.headline);passages(recent,block:.sabqi)}
+            if !acquired.isEmpty {Text("RÃ©vision des acquis").font(.headline);passages(acquired,block:.manzil)}
             sessionButton(all,block:.manzil)
         }.studyCard().accessibilityIdentifier("daily-revision-card")
     }
     private func dayCard(title:String,block:LearningBlock,items:[LearningWord])->some View {
-        VStack(alignment:.leading,spacing:14) {Label(title,systemImage:"book").font(.system(size:22,weight:.bold,design:.serif));totals(items,review:false);if items.isEmpty {Text("Aucun nouvel apprentissage prÃ©vu ce jour.").foregroundStyle(.secondary)};passages(items);sessionButton(items,block:block)}.studyCard()
+        VStack(alignment:.leading,spacing:14) {Label(title,systemImage:"book").font(.system(size:22,weight:.bold,design:.serif));totals(items,review:false);filters(items,review:false);if items.isEmpty {Text("Aucun nouvel apprentissage prÃ©vu ce jour.").foregroundStyle(.secondary)};passages(items,block:block);sessionButton(items,block:block)}.studyCard()
     }
-    private func totals(_ items:[LearningWord],review:Bool)->some View {let total=Set(items.map {"\($0.chapter):\($0.verse)"}).count;let done=completed(Set(items.map(\.id)),review:review);return VStack(alignment:.leading,spacing:8) {Text("\(done) / \(total) versets Â· \(Set(items.map(\.page)).count) page(s)").font(.caption).foregroundStyle(.secondary);ProgressView(value:Double(done),total:Double(max(1,total))).tint(Palette.burgundy)}}
-    private func passages(_ items:[LearningWord])->some View {let chapters=Dictionary(grouping:items,by:\.chapter);return ForEach(chapters.keys.sorted(),id:\.self) {chapter in if let first=chapters[chapter]?.first,let last=chapters[chapter]?.last {Button {open(first.page)} label:{HStack {VStack(alignment:.leading,spacing:5) {Text(ChapterNames.name(chapter)).font(.subheadline.bold());Text("Versets \(first.verse)â€“\(last.verse) Â· p. \(first.page)").font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right")}.padding(.vertical,7)};Divider()}}}
+    private func totals(_ items:[LearningWord],review:Bool)->some View {
+        let total=Set(items.map {"\($0.chapter):\($0.verse)"}).count
+        let done=completed(Set(items.map(\.id)),review:review)
+        let ids=store.planningCompleted(on:selected,review:review)
+        let pages=Dictionary(grouping:items,by:\.page)
+        let count=pages.values.filter {$0.allSatisfy {ids.contains($0.id)}}.count
+        return VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text("\(count) / \(pages.count) pages").font(.caption.bold()).foregroundStyle(.green).padding(6).background(.green.opacity(0.08),in:Capsule())
+            }
+            ProgressView(value:Double(done),total:Double(max(1,total))).tint(Palette.burgundy)
+            if let message {Text(message).font(.caption).foregroundStyle(.green)}
+        }
+    }
+    private func parts(_ items:[LearningWord],block:LearningBlock)->[StudySessionDestination] {
+        var keys:[String]=[],groups:[String:[LearningWord]]=[:]
+        for word in items {
+            let key="\(word.chapter):\(word.page)"
+            if groups[key]==nil {keys.append(key)}
+            groups[key,default:[]].append(word)
+        }
+        return keys.compactMap {key in groups[key].map {StudySessionDestination(words:$0,block:block)}}
+    }
+    private func filters(_ items:[LearningWord],review:Bool)->some View {
+        let done=store.planningCompleted(on:selected,review:review)
+        let groups=parts(items,block:review ? .manzil : .sabaq)
+        let finished=groups.filter {$0.wordIDs.isSubset(of:done)}.count
+        let titles=["Toutes (\(groups.count))",review ? "À réviser (\(groups.count-finished))" : "À apprendre (\(groups.count-finished))",review ? "Révisées (\(finished))" : "Apprises (\(finished))"]
+        let binding=review ? $reviewFilter : $learningFilter
+        return Picker("Afficher",selection:binding) {ForEach(0..<3,id:\.self) {Text(titles[$0]).tag($0)}}.pickerStyle(.segmented)
+    }
+    private func passages(_ items:[LearningWord],block:LearningBlock)->some View {
+        let review=block != .sabaq
+        let ids=store.planningCompleted(on:selected,review:review)
+        let filter=review ? reviewFilter : learningFilter
+        let groups=parts(items,block:block)
+        return ForEach(groups.indices,id:\.self) {index in
+            let part=groups[index]
+            let done=part.wordIDs.isSubset(of:ids)
+            if filter==0 || (filter==1 && !done) || (filter==2 && done) {
+                if let first=part.words.first,let last=part.words.last {
+                    HStack(spacing:8) {
+                        Button {open(first.page)} label:{
+                            VStack(alignment:.leading,spacing:5) {
+                                Text(ChapterNames.name(first.chapter)).font(.subheadline.bold())
+                                Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
+                                Label(done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
+                            }.frame(maxWidth:.infinity,alignment:.leading)
+                        }.buttonStyle(.plain)
+                        Button {
+                            if done {undoPart=part;undoPresented=true} else {validationPart=part}
+                        } label:{
+                            HStack(spacing:-6) {Image(systemName:done ? "checkmark" : "checkmark");if done && review {Image(systemName:"checkmark")}}
+                                .font(.system(size:16,weight:.semibold)).foregroundStyle(done ? .green : .white).frame(width:40,height:38).background(done ? Color.green.opacity(0.08) : Palette.burgundy,in:RoundedRectangle(cornerRadius:11))
+                        }.buttonStyle(.plain).disabled(!store.clock.calendar.isDateInToday(selected))
+                        .accessibilityLabel(done ? "Annuler la validation" : "Valider cette partie")
+                        .accessibilityIdentifier("planning-validate-\(block.rawValue)-\(first.id)")
+                    }.padding(8).background(done ? Color.green.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:11))
+                    Divider()
+                }
+            }
+        }
+    }
     @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("RÃ©citer la sÃ©ance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
 }

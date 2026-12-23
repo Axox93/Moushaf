@@ -28,6 +28,10 @@ if [[ "${1:-test}" == "test" ]]; then
     -derivedDataPath build/SimulatorDerivedData \
     -resultBundlePath build/TestResults.xcresult \
     CODE_SIGNING_ALLOWED=NO ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES "${test_arguments[@]}" 2>&1 | tee build/simulator-tests.log
+  if [[ -n "${XCODE_TEST_FILTER:-}" ]]; then
+    xcrun xcresulttool export attachments --path build/TestResults.xcresult --output-path build/attachments || true
+    exit 0
+  fi
   ditto -c -k --sequesterRsrc --keepParent \
     build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/Moushaf.app \
     build/Moushaf-Simulator.zip

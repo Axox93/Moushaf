@@ -53,10 +53,10 @@ struct StudySessionDestination:Identifiable {
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
         .sheet(item:$validationPart) {part in
             VStack(alignment:.leading,spacing:12) {
-                Text(part.block == .sabaq ? "Valider mon apprentissage" : "Valider ma révision").font(.headline)
+                Text(part.block == .sabaq ? "Valider mon apprentissage" : "Valider ma rÃ©vision").font(.headline)
                 ForEach(ManualAssessment.allCases) {assessment in
                     Button(assessment.rawValue) {
-                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment);message="Validation enregistrée";validationPart=nil}
+                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment);message="Validation enregistrÃ©e";validationPart=nil}
                         catch {actionError=error.localizedDescription;validationPart=nil}
                     }.font(.subheadline).padding(10)
                 }
@@ -65,7 +65,7 @@ struct StudySessionDestination:Identifiable {
         .confirmationDialog("Annuler la validation de cette partie ?",isPresented:$undoPresented,titleVisibility:.visible) {
             Button("Annuler la validation",role:.destructive) {
                 guard let part=undoPart else {return}
-                do {try store.undoPlanning(wordIDs:part.wordIDs,review:part.block != .sabaq,on:selected);message="Validation annulée"} catch {actionError=error.localizedDescription}
+                do {try store.undoPlanning(wordIDs:part.wordIDs,review:part.block != .sabaq,on:selected);message="Validation annulÃ©e"} catch {actionError=error.localizedDescription}
                 undoPart=nil
             }
         }
@@ -119,7 +119,7 @@ struct StudySessionDestination:Identifiable {
         let done=store.planningCompleted(on:selected,review:review)
         let groups=parts(items,block:review ? .manzil : .sabaq)
         let finished=groups.filter {$0.wordIDs.isSubset(of:done)}.count
-        let titles=["Toutes (\(groups.count))",review ? "À réviser (\(groups.count-finished))" : "À apprendre (\(groups.count-finished))",review ? "Révisées (\(finished))" : "Apprises (\(finished))"]
+        let titles=["Toutes (\(groups.count))",review ? "Ã€ rÃ©viser (\(groups.count-finished))" : "Ã€ apprendre (\(groups.count-finished))",review ? "RÃ©visÃ©es (\(finished))" : "Apprises (\(finished))"]
         let binding=review ? $reviewFilter : $learningFilter
         return Picker("Afficher",selection:binding) {ForEach(0..<3,id:\.self) {Text(titles[$0]).tag($0)}}.pickerStyle(.segmented)
     }
@@ -137,8 +137,8 @@ struct StudySessionDestination:Identifiable {
                         Button {open(first.page)} label:{
                             VStack(alignment:.leading,spacing:5) {
                                 Text(ChapterNames.name(first.chapter)).font(.subheadline.bold())
-                                Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
-                                Label(done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
+                                Text("Versets \(first.verse)â€“\(last.verse) Â· p. \(first.page)").font(.caption).foregroundStyle(.secondary)
+                                Label(done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "RÃ©visÃ©e aujourdâ€™hui" : "RÃ©visÃ©e") : "Apprentissage terminÃ©") : (review ? "Ã€ rÃ©viser" : "Ã€ apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                         }.buttonStyle(.plain)
                         Button {

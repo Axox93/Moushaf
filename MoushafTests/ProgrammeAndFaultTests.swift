@@ -3,6 +3,20 @@ import Tilawa
 @testable import Moushaf
 
 @MainActor final class ProgrammeAndFaultTests:XCTestCase {
+    func testAddedRabbAlAlaminIsCountedWithoutTajweed() {
+        var feedback=0
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{feedback+=1},correctionPolicy:.init(vowels:true,tajweed:false))
+        voice.consume(.position(.init(chapter:74,verse:56,word:7),stable:true))
+        let event=TilawaEvent(json:"""
+        {"type":"checker","v":1,"id":"addition","timeMs":1000,"state":"confirmed","errorClass":"added_word","location":{"surah":74,"ayah":56,"word":7},"expected":"هuوa","observed":"عAلaمIنa","confidence":0.95}
+        """)
+        guard let signal=OfficialRecitationEngine.normalized(event,namespace:"test:") else {XCTFail("Missing insertion");return}
+        voice.consume(signal);voice.consume(signal)
+        XCTAssertEqual(voice.alerts.count,1)
+        XCTAssertEqual(voice.alerts.first?.rule,"added_word")
+        XCTAssertEqual(voice.alerts.first?.location.reference,"74:56")
+        XCTAssertEqual(feedback,1)
+    }
     func testAlInsAlJinnSwapIsVisibleAtBothWords() {
         let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
         for word in [5,9] {

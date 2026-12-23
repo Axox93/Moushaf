@@ -9,7 +9,7 @@ struct RecitationCorrectionPolicy:Equatable,Sendable {
     static func load(_ defaults:UserDefaults = .standard)->Self {
         .init(vowels:defaults.object(forKey:"voicePronunciation.v1") as? Bool ?? true,tajweed:defaults.bool(forKey:tajweedKey))
     }
-    static let wordRules:Set<String>=["wrong_word","omitted_word","skipped_passage"]
+    static let wordRules:Set<String>=["wrong_word","omitted_word","added_word","skipped_passage"]
     static let vowelRules:Set<String>=["short_vowel","long_vowel"]
     static let tajweedRules:Set<String>=["vowel_length","missing_shadda","tafkheem","ghunna","qalqalah","idgham","ikhfa","iqlab","izhar"]
     var verifierEnabled:Bool {vowels || tajweed}

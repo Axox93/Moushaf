@@ -8,8 +8,8 @@ import Tilawa
         defer {defaults.removePersistentDomain(forName:suite)}
         let policy=RecitationCorrectionPolicy.load(defaults)
         XCTAssertTrue(policy.vowels);XCTAssertFalse(policy.tajweed)
-        for rule in ["wrong_word","omitted_word","skipped_passage","short_vowel","long_vowel"] {XCTAssertTrue(policy.allows(rule),rule)}
-        for rule in ["added_word","vowel_length","missing_shadda","madd_natural","ghunna","qalqalah","tafkheem","consonant_place","unknown"] {XCTAssertFalse(policy.allows(rule),rule)}
+        for rule in ["wrong_word","omitted_word","added_word","skipped_passage","short_vowel","long_vowel"] {XCTAssertTrue(policy.allows(rule),rule)}
+        for rule in ["vowel_length","missing_shadda","madd_natural","ghunna","qalqalah","tafkheem","consonant_place","unknown"] {XCTAssertFalse(policy.allows(rule),rule)}
         let encoded=try JSONEncoder().encode(SessionPolicy(pronunciation:policy.pronunciation))
         let json=try XCTUnwrap(JSONSerialization.jsonObject(with:encoded) as? [String:Any])
         let pronunciation=try XCTUnwrap(json["pronunciation"] as? [String:Any])
@@ -28,13 +28,14 @@ import Tilawa
         let location=RecitationLocation(chapter:1,verse:1,word:1)
         voice.consume(.position(location,stable:true))
         voice.consume(.alert(.init(id:"advanced",location:location,rule:"ghunna",label:"Nasalisation")))
-        voice.consume(.alert(.init(id:"added",location:location,rule:"added_word",label:"Ajout")))
         XCTAssertTrue(voice.alerts.isEmpty);XCTAssertEqual(feedback,0)
+        voice.consume(.alert(.init(id:"added",location:location,rule:"added_word",label:"Ajout")))
+        XCTAssertEqual(voice.alerts.map(\.id),["added"]);XCTAssertEqual(feedback,1)
         voice.consume(.alert(.init(id:"vowel",location:location,rule:"short_vowel",label:"Voyelle")))
-        XCTAssertEqual(voice.alerts.map(\.id),["vowel"]);XCTAssertEqual(feedback,1)
+        XCTAssertEqual(voice.alerts.map(\.id),["added","vowel"]);XCTAssertEqual(feedback,2)
         let advanced=RecitationController(requestPermission:{false},notifyError:{feedback+=1},correctionPolicy:.init(vowels:true,tajweed:true))
         advanced.consume(.position(location,stable:true))
         advanced.consume(.alert(.init(id:"enabled",location:location,rule:"ghunna",label:"Nasalisation")))
-        XCTAssertEqual(advanced.alerts.map(\.id),["enabled"]);XCTAssertEqual(feedback,2)
+        XCTAssertEqual(advanced.alerts.map(\.id),["enabled"]);XCTAssertEqual(feedback,3)
     }
 }

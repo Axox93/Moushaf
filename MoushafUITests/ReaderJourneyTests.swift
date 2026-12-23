@@ -279,10 +279,10 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.buttons["mastery-Correct"].waitForExistence(timeout:8))
         app.swipeUp();app.buttons["Modifier le passage"].tap()
         XCTAssertTrue(app.segmentedControls["manual-scope"].waitForExistence(timeout:8))
-        app.segmentedControls["manual-scope"].buttons["Versets"].tap()
+        tapValidationScope("Versets",app:app)
         XCTAssertTrue(app.buttons["manual-verse-51:1"].waitForExistence(timeout:5))
         let scopeImage=XCTAttachment(screenshot:app.screenshot());scopeImage.name="Validation-versets";scopeImage.lifetime = .keepAlways;add(scopeImage)
-        app.segmentedControls["manual-scope"].buttons["Une page"].tap()
+        tapValidationScope("Une page",app:app)
         let save=app.buttons["manual-validation-save"]
         for _ in 0..<8 {if save.isHittable {break};app.swipeUp()}
         XCTAssertTrue(save.isHittable);save.tap()
@@ -325,6 +325,25 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(app.buttons["Menu de lecture"].exists)
         app.buttons["reader-toggle-controls"].tap()
         XCTAssertFalse(word.label.hasPrefix("Mot masqué"))
+    }
+    private func tapValidationScope(_ name:String,app:XCUIApplication,file:StaticString=#filePath,line:UInt=#line) {
+        let choice=app.segmentedControls["manual-scope"].buttons[name]
+        let save=app.buttons["manual-validation-save"]
+        let header=app.navigationBars["Apprentissage terminé"]
+        for _ in 0..<6 {
+            if choice.exists,choice.isHittable,choice.frame.minY>header.frame.maxY+8,choice.frame.maxY<save.frame.minY-12 {break}
+            if choice.exists,choice.frame.minY<header.frame.maxY+8 {app.swipeDown()} else {app.swipeUp()}
+        }
+        var previous=CGRect.zero,stableSince=Date()
+        let settled=XCTNSPredicateExpectation(predicate:NSPredicate {_,_ in
+            guard choice.exists,choice.isHittable else {return false}
+            let frame=choice.frame
+            guard frame.minY>header.frame.maxY+8,frame.maxY<save.frame.minY-12 else {return false}
+            if frame != previous {previous=frame;stableSince=Date();return false}
+            return Date().timeIntervalSince(stableSince)>0.5
+        },object:choice)
+        XCTAssertEqual(XCTWaiter.wait(for:[settled],timeout:6),.completed,"Scope must settle inside the visible form, above the fixed validation button",file:file,line:line)
+        choice.tap()
     }
     private func assertNoteText(_ note:XCUIElement,_ expected:String,stage:String,file:StaticString=#filePath,line:UInt=#line) {
         // SwiftUI can expose the editor before its restored binding reaches AX.

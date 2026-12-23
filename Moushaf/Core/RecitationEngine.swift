@@ -146,8 +146,16 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             }
             return .uncertain
         case .checker(let m):
-            if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
             if let passage,!passage.contains(chapter:m.location.surah,verse:m.location.ayah,word:m.location.word) {return nil}
+            // A clear lexical alternative can be vetoed by the SDK's posterior
+            // check in repeated phrases. Keep it as an unverified report,
+            // without treating weak or missing acoustic evidence as a fault.
+            let lexicalAlternative=m.errorClass.rawValue=="wrong_word" && m.confidence>=0.85 &&
+                m.expected?.isEmpty==false && m.observed?.isEmpty==false && m.expected != m.observed
+            if lexicalAlternative && (m.state == .suspected || m.state == .uncertain) {
+                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:"wrong_word",label:"Mot différent à vérifier"))
+            }
+            if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
             if m.state == .confirmed || (m.state == .suspected && m.due == true) {
                 return .alert(.init(id:namespace+m.id,location:location(m.location),rule:m.errorClass.rawValue,label:ruleLabel(m.errorClass.rawValue)))
             }

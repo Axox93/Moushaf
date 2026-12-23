@@ -3,6 +3,26 @@ import Tilawa
 @testable import Moushaf
 
 @MainActor final class ProgrammeAndFaultTests:XCTestCase {
+    func testAlInsAlJinnSwapIsVisibleAtBothWords() {
+        let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false})
+        for word in [5,9] {
+            let expected=word==5 ? "لءiںسi" : "لجiنi"
+            let observed=word==5 ? "لجiنi" : "لءiںسi"
+            let event=TilawaEvent(json:"""
+            {"type":"checker","v":1,"id":"swap-\(word)","timeMs":1000,"state":"uncertain","errorClass":"wrong_word","location":{"surah":72,"ayah":6,"word":\(word)},"expected":"\(expected)","observed":"\(observed)","confidence":0.9159}
+            """)
+            guard let signal=OfficialRecitationEngine.normalized(event,namespace:"test:") else {XCTFail("Missing lexical warning");return}
+            voice.consume(signal)
+        }
+        XCTAssertEqual(Set(voice.alerts.map {$0.location.wordID}),["72:6:5","72:6:9"])
+        XCTAssertTrue(voice.alerts.allSatisfy {$0.label=="Mot différent à vérifier"})
+    }
+    func testWeakLexicalEvidenceIsNotPresentedAsFault() {
+        let event=TilawaEvent(json:"""
+        {"type":"checker","v":1,"id":"weak","timeMs":1000,"state":"uncertain","errorClass":"wrong_word","location":{"surah":72,"ayah":6,"word":5},"expected":"لءiںسi","observed":"لجiنi","confidence":0.4}
+        """)
+        guard case .withdrawn?=OfficialRecitationEngine.normalized(event,namespace:"test:") else {XCTFail("Weak evidence must remain unverified");return}
+    }
     func testKnowledgeAndReviewCyclePreserveHistoryAndSelectedDays()async throws {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("knowledge-\(UUID()).json")
         defer {try? FileManager.default.removeItem(at:url)}

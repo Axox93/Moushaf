@@ -151,6 +151,7 @@ import SwiftUI
         endTask=Task {
             try? await Task.sleep(for:.milliseconds(1200))
             guard !Task.isCancelled,token==generation,!busy else {return}
+            endTask=nil
             if segment+1<segments.count {
                 busy=true;await stopAndCollect();segment+=1
                 await voice.start(passage:currentPassage());busy=false

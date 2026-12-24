@@ -15,6 +15,7 @@ import Tilawa
                 XCTAssertTrue(alert.label.hasPrefix("Ajout avant ce mot"))
                 var feedback=0
                 let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{feedback+=1},correctionPolicy:.init(vowels:true,tajweed:false))
+                voice.consume(.position(.init(chapter:chapter,verse:verse,word:word),stable:true))
                 voice.consume(.alert(alert));voice.consume(.alert(alert))
                 XCTAssertEqual(voice.alerts.count,1);XCTAssertEqual(feedback,1)
             }

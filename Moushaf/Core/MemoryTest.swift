@@ -17,6 +17,16 @@ struct MemoryTestQuestion:Codable,Identifiable,Sendable {
     var reference:String {prompt.first.map {"\($0.chapter):\($0.verse)"} ?? ""}
     var wordIDs:Set<String> {Set(target.map(\.id))}
     var title:String {prompt.first.map {"\(ChapterNames.name($0.chapter)) · \($0.chapter):\($0.verse)"} ?? ""}
+    /// Word identities survive an edition change; stored page numbers do not.
+    func displayWords()async throws->[QuranWord] {
+        let corpus=CorpusRepository.shared,ids=wordIDs
+        let catalogue=try await corpus.learningWords()
+        let pages=Set(catalogue.filter {ids.contains($0.id)}.map(\.page))
+        var result:[QuranWord]=[]
+        for page in pages.sorted() {result += try await corpus.page(page).words.filter {ids.contains($0.id)}}
+        guard Set(result.map(\.id))==ids else {throw CorpusError.missing}
+        return result.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+    }
 }
 enum MemoryAnswerGrade:String,Codable,Sendable {
     case clean="Sans faute",aided="Avec aide ou reprise",failed="À retravailler",unverified="À vérifier"

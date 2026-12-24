@@ -79,6 +79,18 @@ import XCTest
         let result=MemoryTestResult(id:UUID(),profileID:UUID(),completed:Date(),requested:5,finished:false,answers:answers)
         XCTAssertEqual(result.assessed,3);XCTAssertEqual(result.percent,33);XCTAssertEqual(result.assistedPercent,67)
     }
+    func testStoredQuestionResolvesWordIdentitiesAfterChangingMoushafEdition()async throws {
+        let defaults=UserDefaults.standard,previous=defaults.object(forKey:"madina1405")
+        defer {defaults.set(previous,forKey:"madina1405")}
+        defaults.set(false,forKey:"madina1405")
+        let catalogue=try await CorpusRepository.shared.learningWords()
+        let target=catalogue.filter {$0.chapter==5 && $0.verse==77}
+        let question=MemoryTestQuestion(prompt:target,target:target)
+        defaults.set(true,forKey:"madina1405")
+        let rendered=try await question.displayWords()
+        XCTAssertEqual(rendered.map(\.id),target.map(\.id))
+        XCTAssertEqual(rendered.first?.page,121);XCTAssertEqual(target.first?.page,120)
+    }
     func testArchiveBackwardsCompatibilityPersistenceAndIdempotentRestore()async throws {
         let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
         let legacy=try JSONSerialization.jsonObject(with:store.exportData()) as! [String:Any]

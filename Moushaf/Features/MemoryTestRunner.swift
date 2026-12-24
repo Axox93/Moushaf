@@ -106,11 +106,9 @@ import SwiftUI
             let verse=try await OfflineLibrary.shared.verse(chapter:start.chapter,verse:start.verse)
             guard token==generation,!Task.isCancelled else {return}
             prompt=verse?.text ?? ""
-            for page in Set(question.target.map(\.page)).sorted() {
-                let source=try await CorpusRepository.shared.page(page)
-                guard token==generation,!Task.isCancelled else {return}
-                for word in source.words where question.wordIDs.contains(word.id) {rendered[word.id]=word}
-            }
+            let words=try await question.displayWords()
+            guard token==generation,!Task.isCancelled else {return}
+            rendered=Dictionary(uniqueKeysWithValues:words.map {($0.id,$0)})
             voice.allowedWordIDs=question.wordIDs
             await voice.prepareAhead()
         } catch {unavailable=true;message="Le passage n’a pas pu être chargé : \(error.localizedDescription)"}
@@ -171,6 +169,7 @@ import SwiftUI
     }
     private func finishQuestion(skipped:Bool)async {
         guard !busy,let question,result==nil else {return};busy=true
+        if answers.contains(where:{$0.question.id==question.id}) {await finishTest(finished:index+1==questions.count);busy=false;return}
         endTask?.cancel();endTask=nil
         await stopAndCollect();AudioPlayer.shared.close()
         let answer=MemoryTestAnswer.assess(question:question,correct:correct,faults:Array(faults.values),hint:hint,earlierFault:earlierFault,skipped:skipped,unavailable:unavailable)

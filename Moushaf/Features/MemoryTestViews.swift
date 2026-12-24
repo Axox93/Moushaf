@@ -55,7 +55,9 @@ import Charts
         }.padding(18)}.background(Palette.ivory).navigationTitle("Test de mémorisation").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
         .task(id:fingerprint) {
             await store.prepare()
-            pool=MemoryQuestionPool(words:store.words,archive:store.archive,scope:scope,length:length,custom:custom,now:store.clock.now(),calendar:store.clock.calendar)
+            let catalogue=(try? await CorpusRepository.shared.learningWords()) ?? store.words
+            guard !Task.isCancelled else {return}
+            pool=MemoryQuestionPool(words:catalogue,archive:store.archive,scope:scope,length:length,custom:custom,now:store.clock.now(),calendar:store.clock.calendar)
         }
         .fullScreenCover(item:$session) {target in MemoryTestRunner(store:store,questions:target.questions)}
     }

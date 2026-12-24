@@ -159,10 +159,11 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             // A clear lexical alternative can be vetoed by the SDK's posterior
             // check in repeated phrases. Keep it as an unverified report,
             // without treating weak or missing acoustic evidence as a fault.
-            let lexicalAlternative=m.errorClass.rawValue=="wrong_word" && m.confidence>=0.85 &&
-                m.expected?.isEmpty==false && m.observed?.isEmpty==false && m.expected != m.observed
+            let insertion=m.errorClass.rawValue=="added_word"
+            let lexicalAlternative=m.confidence>=0.85 && m.observed?.isEmpty==false &&
+                (insertion || (m.errorClass.rawValue=="wrong_word" && m.expected?.isEmpty==false && m.expected != m.observed))
             if lexicalAlternative && (m.state == .suspected || m.state == .uncertain) {
-                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:"wrong_word",label:"Mot différent à vérifier",provisional:true))
+                return .alert(.init(id:namespace+m.id,location:location(m.location),rule:m.errorClass.rawValue,label:insertion ? "Ajout avant ce mot · à vérifier" : "Mot différent à vérifier",provisional:true))
             }
             if m.state == .resolved || m.state == .uncertain {return .withdrawn(namespace+m.id)}
             if m.state == .confirmed || (m.state == .suspected && m.due == true) {
@@ -207,7 +208,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         switch rule {
         case "wrong_word":"Substitution possible"
         case "omitted_word":"Oubli possible"
-        case "added_word":"Ajout possible"
+        case "added_word":"Ajout avant ce mot"
         case "skipped_passage":"Saut de passage possible"
         case "short_vowel":"Voyelle courte à vérifier"
         case "long_vowel":"Voyelle longue à vérifier"

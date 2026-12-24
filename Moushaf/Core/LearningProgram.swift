@@ -161,6 +161,7 @@ struct LearningArchive:Codable {
     var progressGoalIDs:[String]?=nil
     var readingSessions:[ReadingSessionRecord]?=nil
     var dailyPlans:[DailyStudyPlan]?=nil
+    var memoryTests:[MemoryTestResult]?=nil
 }
 struct LearningClock {
     var now:()->Date=Date.init
@@ -227,12 +228,18 @@ enum LearningSchedule {
         let incoming=try JSONDecoder().decode(LearningArchive.self,from:data)
         guard incoming.version==1,incoming.results.count<100_000,incoming.results.allSatisfy({$0.activeSeconds>=0 && $0.passage.words.allSatisfy {(1...604).contains($0.page)}}) else { throw CocoaError(.fileReadCorruptFile) }
         guard error==nil else { throw CocoaError(.fileWriteUnknown) }
+        guard (incoming.memoryTests ?? []).count<100_000,(incoming.memoryTests ?? []).allSatisfy({test in
+            (1...20).contains(test.requested) && !test.answers.isEmpty && test.answers.count<=test.requested &&
+            test.answers.allSatisfy {!$0.question.prompt.isEmpty && !$0.question.target.isEmpty && ($0.question.prompt+$0.question.target).allSatisfy {(1...604).contains($0.page) && (1...114).contains($0.chapter) && $0.verse>0 && $0.position>0}}
+        }) else {throw CocoaError(.fileReadCorruptFile)}
         if archive.configuration==nil && archive.results.isEmpty { archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
         var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
         var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
         var practiceIDs=Set((archive.recitationPractices ?? []).map(\.id))
         var quizIDs=Set((archive.quizResults ?? []).map(\.id))
         archive.quizResults=(archive.quizResults ?? [])+(incoming.quizResults ?? []).filter {quizIDs.insert($0.id).inserted}
+        var memoryIDs=Set((archive.memoryTests ?? []).map(\.id))
+        archive.memoryTests=(archive.memoryTests ?? [])+(incoming.memoryTests ?? []).filter {memoryIDs.insert($0.id).inserted}
         if archive.progressGoalIDs==nil {archive.progressGoalIDs=incoming.progressGoalIDs}
         var readingIDs=Set((archive.readingSessions ?? []).map(\.id))
         archive.readingSessions=(archive.readingSessions ?? [])+(incoming.readingSessions ?? []).filter {readingIDs.insert($0.id).inserted}

@@ -1,0 +1,138 @@
+import Foundation
+
+enum MemoryTestScope:String,CaseIterable,Identifiable,Codable {
+    case all="Tous mes acquis",recent="Apprentissages récents",weak="À consolider",custom="Sélection personnalisée"
+    var id:String {rawValue}
+}
+enum MemoryTestLength:Int,CaseIterable,Identifiable,Codable {
+    case one=1,three=3,five=5,page=0
+    var id:Int {rawValue}
+    var title:String {self == .page ? "Jusqu’à la fin de la page" : "\(rawValue) verset\(rawValue>1 ? "s" : "")"}
+}
+struct MemoryTestQuestion:Codable,Identifiable,Sendable {
+    let id:UUID
+    let prompt:[LearningWord]
+    let target:[LearningWord]
+    init(prompt:[LearningWord],target:[LearningWord]) {id=UUID();self.prompt=prompt;self.target=target}
+    var reference:String {prompt.first.map {"\($0.chapter):\($0.verse)"} ?? ""}
+    var wordIDs:Set<String> {Set(target.map(\.id))}
+    var title:String {prompt.first.map {"\(ChapterNames.name($0.chapter)) · \($0.chapter):\($0.verse)"} ?? ""}
+}
+enum MemoryAnswerGrade:String,Codable,Sendable {
+    case clean="Sans faute",aided="Avec aide ou reprise",failed="À retravailler",unverified="À vérifier"
+}
+struct MemoryReportedFault:Codable,Identifiable,Sendable {
+    let id:String
+    let wordID:String
+    let rule:String
+    let label:String
+    let provisional:Bool
+    init(_ alert:RecitationAlert) {id=alert.id;wordID=alert.location.wordID;rule=alert.rule;label=alert.label;provisional=alert.provisional}
+}
+struct MemoryTestAnswer:Codable,Identifiable,Sendable {
+    let question:MemoryTestQuestion
+    let grade:MemoryAnswerGrade
+    let usedHint:Bool
+    let selfCorrected:Bool
+    let skipped:Bool
+    let faults:[MemoryReportedFault]
+    var id:UUID {question.id}
+    static func assess(question:MemoryTestQuestion,correct:Set<String>,faults:[RecitationAlert],hint:Bool,earlierFault:Bool,skipped:Bool,unavailable:Bool)->Self {
+        let grade:MemoryAnswerGrade
+        if unavailable {grade = .unverified}
+        else if skipped {grade = .failed}
+        else if faults.contains(where:{!$0.provisional}) {grade = .failed}
+        else if !faults.isEmpty || !question.wordIDs.isSubset(of:correct) {grade = .unverified}
+        else {grade = hint || earlierFault ? .aided : .clean}
+        return .init(question:question,grade:grade,usedHint:hint,selfCorrected:earlierFault && faults.isEmpty,skipped:skipped,faults:faults.map(MemoryReportedFault.init))
+    }
+}
+struct MemoryTestResult:Codable,Identifiable,Sendable {
+    let id:UUID
+    let profileID:UUID
+    let completed:Date
+    let requested:Int
+    let finished:Bool
+    let answers:[MemoryTestAnswer]
+    var assessed:Int {answers.filter {$0.grade != .unverified}.count}
+    var clean:Int {answers.filter {$0.grade == .clean}.count}
+    var aided:Int {answers.filter {$0.grade == .aided}.count}
+    var failed:Int {answers.filter {$0.grade == .failed}.count}
+    var uncertain:Int {answers.filter {$0.grade == .unverified}.count}
+    var percent:Int? {assessed>0 ? Int((100*Double(clean)/Double(assessed)).rounded()) : nil}
+    var assistedPercent:Int? {assessed>0 ? Int((100*Double(clean+aided)/Double(assessed)).rounded()) : nil}
+}
+struct MemoryQuestionPool {
+    let candidates:[MemoryTestQuestion]
+    let weights:[Double]
+    init(words:[LearningWord],archive:LearningArchive,scope:MemoryTestScope,length:MemoryTestLength,custom:Set<String>=[],now:Date=Date(),calendar:Calendar = .current) {
+        let index=StudyWordIndex(archive)
+        let grouped=Dictionary(grouping:words.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)},by:{"\($0.chapter):\($0.verse)"})
+        let learned=Set(grouped.filter {!$0.value.isEmpty && $0.value.allSatisfy {index.known.contains($0.id)}}.keys)
+        let errors=Set(archive.errors.filter {$0.profileID==archive.profileID && !$0.corrected && $0.recognitionError != true}.map(\.wordID))
+        let recent=calendar.date(byAdding:.day,value:-7,to:now) ?? now
+        var historical:[String:Double]=[:]
+        for test in (archive.memoryTests ?? []).filter({$0.profileID==archive.profileID}).sorted(by:{$0.completed<$1.completed}).suffix(20) {
+            for answer in test.answers {
+                let extra:Double = answer.grade == .failed ? 3 : answer.grade == .unverified ? 2 : answer.grade == .aided ? 1 : 0
+                for word in answer.question.target {historical[word.id,default:0]+=extra}
+            }
+        }
+        var candidates:[MemoryTestQuestion]=[],weights:[Double]=[]
+        let references=grouped.keys.sorted(by:{a,b in
+            let x=a.split(separator:":").compactMap {Int($0)},y=b.split(separator:":").compactMap {Int($0)}
+            return (x[0],x[1])<(y[0],y[1])
+        })
+        for (position,reference) in references.enumerated() where learned.contains(reference) {
+            guard let prompt=grouped[reference],let last=prompt.last else {continue}
+            var target:[LearningWord]=[]
+            if length == .page {
+                for key in references.dropFirst(position+1) {
+                    guard let next=grouped[key],next.allSatisfy({$0.page==last.page}) else {break}
+                    guard learned.contains(key) else {target=[];break}
+                    target+=next
+                }
+            } else {
+                guard position+length.rawValue<references.count else {continue}
+                for offset in 1...length.rawValue {
+                    let key=references[position+offset]
+                    guard learned.contains(key),let next=grouped[key] else {target=[];break}
+                    target+=next
+                }
+            }
+            guard !target.isEmpty else {continue}
+            let block=prompt+target
+            if scope == .custom && !Set(block.map {"\($0.chapter):\($0.verse)"}).isSubset(of:custom) {continue}
+            if scope == .recent && !block.contains(where:{(index.acquired[$0.id] ?? .distantPast)>=recent}) {continue}
+            let difficult=block.contains {errors.contains($0.id) || historical[$0.id,default:0]>0 || index.latest[$0.id]?.grade == .difficult || index.latest[$0.id]?.grade == .forgotten}
+            if scope == .weak && !difficult {continue}
+            candidates.append(.init(prompt:prompt,target:target))
+            weights.append(min(12,1+target.reduce(0) {$0+historical[$1.id,default:0]+(errors.contains($1.id) ? 2 : 0)}))
+        }
+        self.candidates=candidates;self.weights=weights
+    }
+    func questions(count:Int,draw:()->Double = {Double.random(in:0..<1)})->[MemoryTestQuestion] {
+        guard [5,10,20].contains(count),!candidates.isEmpty else {return []}
+        var remaining=Array(candidates.indices),result:[MemoryTestQuestion]=[]
+        for _ in 0..<count {
+            if remaining.isEmpty {remaining=Array(candidates.indices)}
+            let total=remaining.reduce(0) {$0+weights[$1]}
+            var point=min(0.999999,max(0,draw()))*total
+            var chosen=remaining.last!
+            for index in remaining {point-=weights[index];if point<0 {chosen=index;break}}
+            let candidate=candidates[chosen]
+            result.append(.init(prompt:candidate.prompt,target:candidate.target))
+            remaining.removeAll {$0==chosen}
+        }
+        return result
+    }
+}
+@MainActor extension LearningProgramStore {
+    func saveMemoryTest(_ result:MemoryTestResult)throws {
+        guard result.profileID==archive.profileID,(1...20).contains(result.answers.count),(1...20).contains(result.requested),
+              result.answers.count<=result.requested,!result.answers.contains(where:{$0.question.prompt.isEmpty || $0.question.target.isEmpty}) else {throw CocoaError(.fileReadCorruptFile)}
+        var next=archive,tests=next.memoryTests ?? []
+        guard !tests.contains(where:{$0.id==result.id}) else {return}
+        tests.append(result);next.memoryTests=tests;try commit(next)
+    }
+}

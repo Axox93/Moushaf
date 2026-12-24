@@ -39,6 +39,7 @@ struct StudySessionDestination:Identifiable {
     private func completed(_ ids:Set<String>,review:Bool)->Int {let done=store.planningCompleted(on:selected,review:review);let verses=Dictionary(grouping:store.words.filter {ids.contains($0.id)},by:{"\($0.chapter):\($0.verse)"});return verses.values.filter {$0.allSatisfy {done.contains($0.id)}}.count}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:18) {
+            MemoryTestEntry(store:store)
             VStack(spacing:16) {
                 HStack {Button {moveWeek(-7)} label:{Image(systemName:"chevron.left").frame(width:40,height:36)};Spacer();Text(week.formatted(.dateTime.month(.wide).year())).font(.headline);Spacer();Button {moveWeek(7)} label:{Image(systemName:"chevron.right").frame(width:40,height:36)}}
                 HStack(spacing:4) {ForEach(days,id:\.self) {date in let active=Calendar.current.isDate(date,inSameDayAs:selected);Button {selected=date} label:{VStack(spacing:10) {Text(date,format:.dateTime.weekday(.narrow)).font(.caption);Text(date,format:.dateTime.day()).font(.headline)}.frame(maxWidth:.infinity).padding(.vertical,10).background(active ? .white.opacity(0.18) : Color.clear,in:RoundedRectangle(cornerRadius:13))}.accessibilityLabel(date.formatted(date:.complete,time:.omitted))}}

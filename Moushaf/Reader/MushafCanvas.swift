@@ -237,8 +237,6 @@ enum MushafPageGeometry {
                 }
             }
             if maskedIDs.contains(word.id),!word.isMarker {
-                UIColor.secondaryLabel.withAlphaComponent(0.22).setFill()
-                UIBezierPath(roundedRect:hitRect.insetBy(dx:2,dy:height*0.27),cornerRadius:5).fill()
                 x -= gap
                 continue
             }

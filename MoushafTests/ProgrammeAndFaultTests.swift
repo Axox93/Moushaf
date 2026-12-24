@@ -3,6 +3,29 @@ import Tilawa
 @testable import Moushaf
 
 @MainActor final class ProgrammeAndFaultTests:XCTestCase {
+    func testInsertionsAnchorNextExpectedWordAcrossUnrelatedVerses() {
+        for (chapter,verse,word) in [(1,5,2),(2,286,9),(44,12,3),(50,40,4),(74,56,7),(114,6,2)] {
+            for state in ["confirmed","suspected","uncertain"] {
+                let event=TilawaEvent(json:"""
+                {"type":"checker","v":1,"id":"insert","timeMs":1000,"state":"\(state)","errorClass":"added_word","location":{"surah":\(chapter),"ayah":\(verse),"word":\(word)},"expected":"expected","observed":"extra","confidence":0.95}
+                """)
+                guard case .alert(let alert)?=OfficialRecitationEngine.normalized(event,namespace:"test:") else {XCTFail("Missing generic insertion at \(chapter):\(verse):\(word), \(state)");continue}
+                XCTAssertEqual(alert.location.wordID,"\(chapter):\(verse):\(word)")
+                XCTAssertEqual(alert.provisional,state != "confirmed")
+                XCTAssertTrue(alert.label.hasPrefix("Ajout avant ce mot"))
+                var feedback=0
+                let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{feedback+=1},correctionPolicy:.init(vowels:true,tajweed:false))
+                voice.consume(.alert(alert));voice.consume(.alert(alert))
+                XCTAssertEqual(voice.alerts.count,1);XCTAssertEqual(feedback,1)
+            }
+        }
+    }
+    func testUncertainLowConfidenceInsertionRemainsUnverified() {
+        let event=TilawaEvent(json:"""
+        {"type":"checker","v":1,"id":"weak-addition","timeMs":1000,"state":"uncertain","errorClass":"added_word","location":{"surah":2,"ayah":10,"word":3},"observed":"extra","confidence":0.4}
+        """)
+        guard case .withdrawn?=OfficialRecitationEngine.normalized(event,namespace:"test:") else {XCTFail("No invented fault from weak evidence");return}
+    }
     func testAddedRabbAlAlaminIsCountedWithoutTajweed() {
         var feedback=0
         let voice=RecitationController(engine:PrewarmProbe(),requestPermission:{false},notifyError:{feedback+=1},correctionPolicy:.init(vowels:true,tajweed:false))

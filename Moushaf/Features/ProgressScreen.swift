@@ -35,6 +35,7 @@ import SwiftData
                     metrics
                     StudyActivityChart(buckets:buckets,title:period == .total ? "Toute mon activité" : "Activité · \(period.rawValue.lowercased())")
                     juzCard
+                    NavigationLink {MemoryTestHistoryView(store:store)} label:{Label("Mes tests de mémorisation",systemImage:"graduationcap")}.font(.subheadline).studyCard()
                     quizCard
                     NavigationLink {VocabularyView()} label:{Label("Mon vocabulaire",systemImage:"character.book.closed")}.padding(.vertical,5)
                     if let error=store.error {Text(error).font(.footnote).foregroundStyle(.red)}

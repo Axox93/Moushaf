@@ -1,6 +1,18 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testMemoryConfigurationDoesNotOfferTestWithoutLearnedContinuation() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning"];app.launch()
+        let entry=app.buttons["memory-test-entry"]
+        XCTAssertTrue(entry.waitForExistence(timeout:20));entry.tap()
+        XCTAssertTrue(app.navigationBars["Test de mémorisation"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.segmentedControls["memory-question-count"].exists)
+        app.segmentedControls["memory-question-count"].buttons["5"].tap()
+        let start=app.buttons["memory-test-start"]
+        for _ in 0..<4 {if start.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(start.exists);XCTAssertFalse(start.isEnabled)
+        let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Test-memorisation-configuration";screenshot.lifetime = .keepAlways;add(screenshot)
+    }
     func testLongPressSelectsTouchedWordAndPickerOnlyShowsItsVerse() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
         let word=app.buttons["quran-word-2:4:2"]

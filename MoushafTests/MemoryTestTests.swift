@@ -1,0 +1,85 @@
+import XCTest
+@testable import Moushaf
+
+@MainActor final class MemoryTestTests:XCTestCase {
+    private func temporaryStore()async->(LearningProgramStore,URL) {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
+        let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
+    }
+    func testPoolUsesOnlyFullyLearnedConsecutiveVersesAndRequestedLength()async throws {
+        let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
+        let words=store.words.filter {$0.chapter==1}
+        store.declareAcquired(wordIDs:Set(words.map(\.id)))
+        let pool=MemoryQuestionPool(words:store.words,archive:store.archive,scope:.all,length:.three)
+        XCTAssertEqual(pool.candidates.count,4)
+        for item in pool.candidates {
+            XCTAssertEqual(Set(item.target.map(\.verse)).count,3)
+            XCTAssertTrue(item.target.allSatisfy {$0.chapter==1})
+            XCTAssertEqual(item.target.first?.verse,(item.prompt.first?.verse ?? 0)+1)
+        }
+        let selected=pool.questions(count:5,draw:{0})
+        XCTAssertEqual(selected.count,5);XCTAssertEqual(Set(selected.prefix(4).map(\.reference)).count,4)
+        XCTAssertEqual(Set(selected.map(\.id)).count,5)
+        XCTAssertTrue(pool.questions(count:3).isEmpty)
+    }
+    func testPartialVerseDoesNotBecomeEligibleAndCustomSelectionRestrictsContinuation()async throws {
+        let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
+        store.declareAcquired(wordIDs:Set(store.words.filter {$0.chapter==1 && ($0.verse<=2 || ($0.verse==3 && $0.position==1))}.map(\.id)))
+        let pool=MemoryQuestionPool(words:store.words,archive:store.archive,scope:.all,length:.one)
+        XCTAssertEqual(pool.candidates.map(\.reference),["1:1"])
+        XCTAssertTrue(MemoryQuestionPool(words:store.words,archive:store.archive,scope:.custom,length:.one,custom:["1:1"]).candidates.isEmpty)
+        XCTAssertEqual(MemoryQuestionPool(words:store.words,archive:store.archive,scope:.custom,length:.one,custom:["1:1","1:2"]).candidates.count,1)
+    }
+    func testEndOfPageUsesActualPageBoundaryAndCanCrossChapter()async throws {
+        let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
+        let words=store.words.filter {$0.page==604}
+        store.declareAcquired(wordIDs:Set(words.map(\.id)))
+        let pool=MemoryQuestionPool(words:store.words,archive:store.archive,scope:.all,length:.page)
+        let question=try XCTUnwrap(pool.candidates.first {$0.reference=="112:4"})
+        XCTAssertEqual(question.target.first?.chapter,113)
+        XCTAssertEqual(question.target.last?.id,words.last?.id)
+        XCTAssertTrue(question.target.allSatisfy {$0.page==604})
+    }
+    func testNoAcquiredWordsMeansNoTestInsteadOfFabricatedQuestions()async {
+        let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
+        for scope in MemoryTestScope.allCases {XCTAssertTrue(MemoryQuestionPool(words:store.words,archive:store.archive,scope:scope,length:.one).questions(count:5).isEmpty)}
+    }
+    func testAssessmentRequiresRealCoverageAndSeparatesHintAndUncertainFault() {
+        let word=LearningWord(id:"1:2:1",page:1,line:2,chapter:1,verse:2,position:1)
+        let question=MemoryTestQuestion(prompt:[word],target:[word])
+        func assess(_ ids:Set<String>,_ faults:[RecitationAlert]=[],hint:Bool=false,earlier:Bool=false,unavailable:Bool=false)->MemoryTestAnswer {
+            .assess(question:question,correct:ids,faults:faults,hint:hint,earlierFault:earlier,skipped:false,unavailable:unavailable)
+        }
+        XCTAssertEqual(assess([]).grade,.unverified)
+        XCTAssertEqual(assess([word.id]).grade,.clean)
+        XCTAssertEqual(assess([word.id],hint:true).grade,.aided)
+        XCTAssertEqual(assess([word.id],earlier:true).grade,.aided)
+        XCTAssertEqual(assess([word.id],unavailable:true).grade,.unverified)
+        let fault=RecitationAlert(id:"addition",location:.init(chapter:1,verse:2,word:1),rule:"added_word",label:"Ajout avant ce mot")
+        XCTAssertEqual(assess([word.id],[fault]).grade,.failed)
+        var provisional=fault;provisional.provisional=true
+        XCTAssertEqual(assess([word.id],[provisional]).grade,.unverified)
+    }
+    func testStrictAndAssistedScoresExcludeUnverifiedAnswers() {
+        let word=LearningWord(id:"1:2:1",page:1,line:2,chapter:1,verse:2,position:1)
+        let question=MemoryTestQuestion(prompt:[word],target:[word])
+        let answers:[MemoryTestAnswer]=[MemoryAnswerGrade.clean,.aided,.failed,.unverified].map {grade in .init(question:question,grade:grade,usedHint:grade == .aided,selfCorrected:false,skipped:false,faults:[])}
+        let result=MemoryTestResult(id:UUID(),profileID:UUID(),completed:Date(),requested:5,finished:false,answers:answers)
+        XCTAssertEqual(result.assessed,3);XCTAssertEqual(result.percent,33);XCTAssertEqual(result.assistedPercent,67)
+    }
+    func testArchiveBackwardsCompatibilityPersistenceAndIdempotentRestore()async throws {
+        let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
+        let legacy=try JSONSerialization.jsonObject(with:store.exportData()) as! [String:Any]
+        var old=legacy;old.removeValue(forKey:"memoryTests")
+        XCTAssertNil(try JSONDecoder().decode(LearningArchive.self,from:JSONSerialization.data(withJSONObject:old)).memoryTests)
+        let word=try XCTUnwrap(store.words.first)
+        let answer=MemoryTestAnswer(question:.init(prompt:[word],target:[word]),grade:.unverified,usedHint:false,selfCorrected:false,skipped:false,faults:[])
+        let result=MemoryTestResult(id:UUID(),profileID:store.archive.profileID,completed:Date(),requested:1,finished:true,answers:[answer])
+        try store.saveMemoryTest(result);try store.saveMemoryTest(result)
+        let data=try store.exportData();try store.restoreData(data)
+        XCTAssertEqual(store.archive.memoryTests?.count,1)
+        XCTAssertEqual(LearningProgramStore(url:url).archive.memoryTests?.first?.id,result.id)
+        let foreign=MemoryTestResult(id:UUID(),profileID:UUID(),completed:Date(),requested:1,finished:true,answers:[answer])
+        XCTAssertThrowsError(try store.saveMemoryTest(foreign))
+    }
+}

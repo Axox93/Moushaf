@@ -38,7 +38,7 @@ import SwiftUI
             Group {
                 if let result {MemoryTestResultView(result:result,store:store,finish:{dismiss()})}
                 else {exercise}
-            }.background(Palette.ivory).navigationTitle("Test de mémorisation").navigationBarTitleDisplayMode(.inline)
+            }.background(Palette.ivory).navigationTitle(result == nil ? "Test de mémorisation" : "Résultat du test").navigationBarTitleDisplayMode(.inline)
             .toolbar {ToolbarItem(placement:.topBarTrailing) {Button("Fermer") {closing=true}.font(.caption)}}
         }.tint(Palette.burgundy)
         .confirmationDialog("Terminer ce test ?",isPresented:$closing,titleVisibility:.visible) {
@@ -175,7 +175,7 @@ import SwiftUI
         await stopAndCollect();AudioPlayer.shared.close()
         let answer=MemoryTestAnswer.assess(question:question,correct:correct,faults:Array(faults.values),hint:hint,earlierFault:earlierFault,skipped:skipped,unavailable:unavailable)
         answers.append(answer)
-        if index+1<questions.count {index+=1;busy=false}
+        if index+1<questions.count {correct=[];visible=[];hinted=[];faults=[:];rendered=[:];prompt="";index+=1;busy=false}
         else {await finishTest(finished:true);busy=false}
     }
     private func finishTest(finished:Bool)async {

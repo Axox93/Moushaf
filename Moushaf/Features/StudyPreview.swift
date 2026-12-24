@@ -15,6 +15,7 @@ import SwiftUI
                 case "Errors":ErrorsScreen()
                 case "Signal":if let signal=store.archive.errors.first {SignalDetailView(signalID:signal.id,open:{_,_ in})}
                 case "Planning":WeeklyPlanningView(store:store,open:{_ in})
+                case "MemorySetup":MemoryTestSetup(store:store)
                 case "Bilan-Memorisation":BilanView(initialSection:"Mémorisation")
                 case "Bilan-Revisions":BilanView(initialSection:"Révisions")
                 default:BilanView()
@@ -22,6 +23,12 @@ import SwiftUI
             }
         }.tint(Palette.burgundy).task {
             await store.prepare()
+            if (CommandLine.arguments.contains("--uitest-memory-learned") || CommandLine.arguments.contains("--uitest-memory-empty")),!seededSession {
+                seededSession=true
+                var testProfile=store.archive;testProfile.profileID=UUID();try? store.commit(testProfile)
+                if CommandLine.arguments.contains("--uitest-memory-learned") {store.declareAcquired(wordIDs:Set(store.words.filter {$0.chapter==1}.map(\.id)))}
+                return
+            }
             if CommandLine.arguments.contains("--uitest-planning-session"),!seededSession {
                 seededSession=true
                 var testProfile=store.archive;testProfile.profileID=UUID();try? store.commit(testProfile)

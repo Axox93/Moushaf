@@ -2,7 +2,7 @@ import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
     func testMemoryConfigurationDoesNotOfferTestWithoutLearnedContinuation() {
-        let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning"];app.launch()
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-memory-empty"];app.launch()
         let entry=app.buttons["memory-test-entry"]
         XCTAssertTrue(entry.waitForExistence(timeout:20));entry.tap()
         XCTAssertTrue(app.navigationBars["Test de mémorisation"].waitForExistence(timeout:8))
@@ -12,6 +12,27 @@ final class ReaderJourneyTests:XCTestCase {
         for _ in 0..<4 {if start.isHittable {break};app.swipeUp()}
         XCTAssertTrue(start.exists);XCTAssertFalse(start.isEnabled)
         let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Test-memorisation-configuration";screenshot.lifetime = .keepAlways;add(screenshot)
+    }
+    func testMemoryMicrophoneDenialNeverProducesSuccessfulScore() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-MemorySetup","--uitest-memory-learned","--uitest-deny-microphone"];app.launch()
+        let count=app.segmentedControls["memory-question-count"]
+        XCTAssertTrue(count.waitForExistence(timeout:20));count.buttons["5"].tap()
+        let start=app.buttons["memory-test-start"]
+        for _ in 0..<4 {if start.isHittable {break};app.swipeUp()}
+        let enabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"enabled == true"),object:start)
+        XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:15),.completed);start.tap()
+        let microphone=app.buttons["memory-microphone"]
+        XCTAssertTrue(microphone.waitForExistence(timeout:15));microphone.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","microphone est désactivé")).firstMatch.waitForExistence(timeout:8))
+        let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Test-memorisation-microphone-indisponible";screenshot.lifetime = .keepAlways;add(screenshot)
+        for _ in 0..<5 {
+            let verify=app.buttons["Terminer et vérifier"]
+            for _ in 0..<3 {if verify.isHittable {break};app.swipeUp()}
+            XCTAssertTrue(verify.waitForExistence(timeout:8));verify.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Résultat du test"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["5 question(s) à vérifier, exclue(s) du score."].exists)
+        XCTAssertFalse(app.staticTexts["100 %"].exists)
     }
     func testLongPressSelectsTouchedWordAndPickerOnlyShowsItsVerse() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()

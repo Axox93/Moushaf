@@ -88,9 +88,10 @@ struct MemoryQuestionPool {
             var target:[LearningWord]=[]
             if length == .page {
                 for key in references.dropFirst(position+1) {
-                    guard let next=grouped[key],next.allSatisfy({$0.page==last.page}) else {break}
+                    guard let next=grouped[key],next.first?.page==last.page else {break}
                     guard learned.contains(key) else {target=[];break}
-                    target+=next
+                    target+=next.prefix(while:{$0.page==last.page})
+                    if next.last?.page != last.page {break}
                 }
             } else {
                 guard position+length.rawValue<references.count else {continue}

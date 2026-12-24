@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      validation_only:
+        description: Run simulator validation without rebuilding an unchanged device app
+        required: false
+        type: boolean
+        default: false
       test_filter:
         description: Optional comma-separated XCTest identifiers; empty runs the full suite
         required: false
@@ -55,12 +60,14 @@ jobs:
           python3 Scripts/verify_offline_library.py --require-complete
           python3 Scripts/verify_corpus.py
       - name: Build unsigned iPhone app
+        if: ${{ inputs.validation_only != true }}
         run: bash Scripts/ci_build.sh device
       - name: Prepare official acoustic test assets
         run: python3 Scripts/prepare_voice_test_assets.py
       - name: Compile and run simulator tests
         run: bash Scripts/ci_build.sh test
       - name: Verify resources inside the IPA
+        if: ${{ inputs.validation_only != true }}
         run: python3 Scripts/verify_ipa.py build/Moushaf-unsigned.ipa
       - name: Build artifacts and test reports
         if: always()

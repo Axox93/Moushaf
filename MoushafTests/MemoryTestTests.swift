@@ -46,15 +46,15 @@ import XCTest
     }
     func testPageLengthIncludesOnlyVisiblePartOfVerseContinuingOnNextPage()async throws {
         let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
-        let verses=Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"}).values.sorted {($0[0].chapter,$0[0].verse)<($1[0].chapter,$1[0].verse)}
-        let candidate=try XCTUnwrap(verses.indices.dropFirst().first {i in
-            Set(verses[i].map(\.page)).count>1 && verses[i-1].last?.page==verses[i].first?.page
-        })
-        let prompt=verses[candidate-1],next=verses[candidate]
-        store.declareAcquired(wordIDs:Set((prompt+next).map(\.id)))
-        let pool=MemoryQuestionPool(words:store.words,archive:store.archive,scope:.all,length:.page)
-        let question=try XCTUnwrap(pool.candidates.first {$0.reference=="\(prompt[0].chapter):\(prompt[0].verse)"})
-        XCTAssertEqual(question.target.map(\.id),next.prefix(while:{$0.page==prompt.last!.page}).map(\.id))
+        // The bundled Madani editions end pages at verse boundaries. A layout
+        // fixture checks the boundary algorithm without assuming a split exists.
+        let originals=store.words.filter {$0.chapter==1 && $0.verse<=2}
+        store.declareAcquired(wordIDs:Set(originals.map(\.id)))
+        let last=try XCTUnwrap(originals.last)
+        let layout=originals.map {word in LearningWord(id:word.id,page:word.id==last.id ? 2 : 1,line:word.line,chapter:word.chapter,verse:word.verse,position:word.position)}
+        let pool=MemoryQuestionPool(words:layout,archive:store.archive,scope:.all,length:.page)
+        let question=try XCTUnwrap(pool.candidates.first {$0.reference=="1:1"})
+        XCTAssertEqual(question.target.map(\.id),layout.filter {$0.verse==2 && $0.page==1}.map(\.id))
     }
     func testAssessmentRequiresRealCoverageAndSeparatesHintAndUncertainFault() {
         let word=LearningWord(id:"1:2:1",page:1,line:2,chapter:1,verse:2,position:1)

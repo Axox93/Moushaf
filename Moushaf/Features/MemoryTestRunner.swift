@@ -135,7 +135,7 @@ import SwiftUI
         }
     }
     private func updateEvidence() {
-        guard let question,result==nil else {return}
+        guard voice.active,let question,result==nil else {return}
         let recognized=voice.verifiedWordIDs.intersection(question.wordIDs)
         correct.formUnion(recognized);visible.formUnion(voice.readableWords.intersection(question.wordIDs))
         for alert in voice.alerts where question.wordIDs.contains(alert.location.wordID) {faults[alert.id]=alert;earlierFault=true}

@@ -16,6 +16,8 @@ import SwiftUI
                 case "Signal":if let signal=store.archive.errors.first {SignalDetailView(signalID:signal.id,open:{_,_ in})}
                 case "Planning":WeeklyPlanningView(store:store,open:{_ in})
                 case "MemorySetup":MemoryTestSetup(store:store)
+                case "Progress":ProgressScreen()
+                case "Recordings":RecordingsScreen(store:store)
                 case "Bilan-Memorisation":BilanView(initialSection:"Mémorisation")
                 case "Bilan-Revisions":BilanView(initialSection:"Révisions")
                 default:BilanView()

@@ -277,7 +277,6 @@ import SwiftData
                 if reminder { Button("Désactiver ce rappel",role:.destructive) { reminder=false } }
                 else { Button("Activer ce rappel") { Task { do { reminder=try await LearningReminders.activate();if !reminder { validation="Les notifications sont désactivées dans les réglages iOS." } } catch { validation=error.localizedDescription } } } }
             }
-            estimation
             Section { Text("Les modifications gardent vos acquis et vos bilans. Aucun rappel n’est activé sans votre choix.").font(.caption) }
             if let validation { Text(validation).foregroundStyle(.red) }
         }.navigationTitle("Mon programme").toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fermer") { dismiss() } };ToolbarItem(placement:.confirmationAction) { Button("Enregistrer") { save() } } }.onAppear { config=store.archive.configuration ?? .init();if let day=config.days?[config.dayType.rawValue],let hour=day.reminderHour,let minute=day.reminderMinute { reminder=true;reminderTime=Calendar.current.date(bySettingHour:hour,minute:minute,second:0,of:Date()) ?? Date() } } }
@@ -294,24 +293,6 @@ import SwiftData
         let time=Calendar.current.dateComponents([.hour,.minute],from:reminderTime)
         days[config.dayType.rawValue] = .init(lines:config.dailyLines,reviewMinutes:config.reviewMinutes,reminderHour:reminder ? time.hour : nil,reminderMinute:reminder ? time.minute : nil)
         config.days=days;store.configure(config);if acquired { store.declareAcquired(before:config.startPage) };dismiss()
-    }
-    private var estimation:some View {
-        Section("Durée disponible et estimation") {
-            Stepper("Temps disponible : \(config.availableMinutes ?? 30) min",value:Binding(get:{config.availableMinutes ?? 30},set:{config.availableMinutes=$0}),in:5...180,step:5)
-            Toggle("Définir une date cible",isOn:Binding(get:{config.targetDate != nil},set:{config.targetDate=$0 ? Calendar.current.date(byAdding:.month,value:1,to:Date()) : nil}))
-            if config.targetDate != nil { DatePicker("Date cible",selection:Binding(get:{config.targetDate ?? Date()},set:{config.targetDate=$0}),in:Date()...,displayedComponents:.date) }
-            Text("Estimation indicative : \(estimatedDays) journées d’apprentissage à ce rythme. La quantité reste votre choix et la maîtrise reste manuelle.").font(.caption)
-            if let target=config.targetDate { Text("Environ \(targetLines(target)) lignes par jour d’apprentissage pour cette date.").font(.caption);Button("Appliquer cette quantité") { config.quantityMode="Lignes";config.dailyLines=min(30,max(1,targetLines(target))) } }
-        }
-    }
-    private var remainingLines:Int { let known=store.learned,navigation=try? QuranNavigation.bundled();return Set(store.words.filter { config.contains($0,navigation:navigation) && !known.contains($0.id) }.map(\.lineKey)).count }
-    private var estimatedDays:Int { Int(ceil(Double(remainingLines)/Double(max(1,config.dailyLines)))) }
-    private func targetLines(_ date:Date)->Int {
-        let calendar=Calendar.current;let today=calendar.startOfDay(for:Date())
-        let days=max(1,(calendar.dateComponents([.day],from:today,to:date).day ?? 0)+1)
-        var available=(days/7)*Set(config.weekdays).count
-        for offset in 0..<(days%7) { if let day=calendar.date(byAdding:.day,value:offset,to:today),config.weekdays.contains(calendar.component(.weekday,from:day)) { available+=1 } }
-        return Int(ceil(Double(remainingLines)/Double(max(1,available))))
     }
     private func changeDay(from old:LearningDayType,to type:LearningDayType) {
         var days=config.days ?? [:];let time=Calendar.current.dateComponents([.hour,.minute],from:reminderTime)

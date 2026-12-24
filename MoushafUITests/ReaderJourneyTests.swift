@@ -148,21 +148,33 @@ final class ReaderJourneyTests:XCTestCase {
         app.buttons["Accueil"].tap()
         XCTAssertTrue(app.buttons["Réglages"].waitForExistence(timeout:5))
     }
-    func testProgressQuizRecordsACompletedAttempt() {
+    func testProgressSimplificationAndRecordingsLibrary() {
         let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()
         XCTAssertTrue(app.navigationBars["Progrès"].waitForExistence(timeout:20))
-        let quiz=app.buttons["progress-start-quiz"]
-        for _ in 0..<5 {if quiz.isHittable {break};app.swipeUp()}
-        XCTAssertTrue(quiz.isHittable);quiz.tap()
-        for _ in 0..<5 {
-            let option=app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","quiz-option-")).firstMatch
-            XCTAssertTrue(option.waitForExistence(timeout:10));option.tap()
-            let next=app.buttons["quiz-next"]
-            for _ in 0..<3 {if next.isHittable {break};app.swipeUp()}
-            XCTAssertTrue(next.isHittable);next.tap()
-        }
-        XCTAssertTrue(app.staticTexts["progress-quiz-result"].waitForExistence(timeout:5))
-        app.buttons["Terminer"].tap()
+        let recordings=app.buttons["progress-recordings"]
+        for _ in 0..<5 {if recordings.isHittable {break};app.swipeUp()}
+        XCTAssertFalse(app.staticTexts["Quiz"].exists)
+        XCTAssertFalse(app.staticTexts["Activité · semaine"].exists)
+        XCTAssertTrue(recordings.isHittable);recordings.tap()
+        XCTAssertTrue(app.navigationBars["Mes récitations enregistrées"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.switches["Conserver mes prochaines récitations"].exists)
+        let image=XCTAttachment(screenshot:app.screenshot());image.name="Mes-recitations-enregistrees";image.lifetime = .keepAlways;add(image)
+    }
+    func testMemoryUsesRealMushafAndOnlyRevealsNextVerseOnHint() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-MemorySetup","--uitest-memory-learned","--uitest-deny-microphone"];app.launch()
+        let start=app.buttons["memory-test-start"]
+        XCTAssertTrue(start.waitForExistence(timeout:20))
+        for _ in 0..<4 {if start.isHittable {break};app.swipeUp()}
+        XCTAssertTrue(start.isEnabled);start.tap()
+        XCTAssertTrue(app.buttons["memory-hint"].waitForExistence(timeout:20))
+        func visibleVerses()->Set<String> {Set(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","quran-word-")).allElementsBoundByIndex.map {$0.identifier.split(separator:":").prefix(2).joined(separator:":")})}
+        let single=XCTNSPredicateExpectation(predicate:NSPredicate {_ ,_ in visibleVerses().count==1},object:app)
+        XCTAssertEqual(XCTWaiter.wait(for:[single],timeout:15),.completed)
+        let before=XCTAttachment(screenshot:app.screenshot());before.name="Test-page-reelle-depart";before.lifetime = .keepAlways;add(before)
+        app.buttons["memory-hint"].tap()
+        let revealed=XCTNSPredicateExpectation(predicate:NSPredicate {_ ,_ in visibleVerses().count==2},object:app)
+        XCTAssertEqual(XCTWaiter.wait(for:[revealed],timeout:8),.completed)
+        let after=XCTAttachment(screenshot:app.screenshot());after.name="Test-page-reelle-indice";after.lifetime = .keepAlways;add(after)
     }
     func testProgressPeriodsAndJuzDetailsRemainResponsive() {
         let app=XCUIApplication();app.launchArguments=["--uitest-progress"];app.launch()

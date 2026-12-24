@@ -8,13 +8,10 @@ import SwiftData
     @State private var period:ProgressPeriod = .week
     @State private var display="Statistiques"
     @State private var summary=StudySummary()
-    @State private var buckets:[ProgressBucket]=[]
     @State private var learned=0
     @State private var reviews=0
     @State private var pages=0
     @State private var streak=0
-    @State private var quiz=false
-    @State private var challenge=false
     private var fingerprint:String {"\(display)-\(store.revision)-\(store.words.count)-\(period.rawValue)-\(days.reduce(0){$0+$1.activeSeconds})"}
     var body:some View {
         NavigationStack {
@@ -23,7 +20,6 @@ import SwiftData
                 if display=="Statistiques" {statistics} else {PageProgressPanel(store:store,mode:display,open:open)}
             }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
                 .task(id:fingerprint) {await refresh()}
-                .sheet(isPresented:$quiz) {ProgressQuizView(store:store,challenge:challenge)}
         }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
     }
     private var statistics:some View {
@@ -33,10 +29,9 @@ import SwiftData
                     globalCard
                     Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")
                     metrics
-                    StudyActivityChart(buckets:buckets,title:period == .total ? "Toute mon activité" : "Activité · \(period.rawValue.lowercased())")
                     juzCard
                     NavigationLink {MemoryTestHistoryView(store:store)} label:{Label("Mes tests de mémorisation",systemImage:"graduationcap")}.font(.subheadline).studyCard()
-                    quizCard
+                    NavigationLink {RecordingsScreen(store:store)} label:{Label("Mes récitations enregistrées",systemImage:"waveform")}.font(.subheadline).studyCard().accessibilityIdentifier("progress-recordings")
                     NavigationLink {VocabularyView()} label:{Label("Mon vocabulaire",systemImage:"character.book.closed")}.padding(.vertical,5)
                     if let error=store.error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(18)
@@ -76,20 +71,12 @@ import SwiftData
             }
         }.studyCard()
     }
-    private var quizCard:some View {
-        let values=(store.archive.quizResults ?? []).filter {$0.profileID==store.archive.profileID && !$0.challenge && Calendar.current.isDateInToday($0.date)}
-        let correct=values.reduce(0){$0+$1.correct},total=values.reduce(0){$0+$1.total}
-        return VStack(alignment:.leading,spacing:10) {
-            HStack {Text("Quiz").font(.system(size:20,weight:.bold,design:.serif));Spacer();Text("\(correct) / \(total) · \(total==0 ? 0 : correct*100/total) %").font(.caption)}
-            HStack {Button("Questions du jour") {challenge=false;quiz=true}.accessibilityIdentifier("progress-start-quiz");Spacer();Button("Défi personnel") {challenge=true;quiz=true}}.font(.subheadline)
-        }.studyCard()
-    }
     private func refresh()async {
         guard display=="Statistiques" else {return}
         await store.prepare();guard !Task.isCancelled else {return}
         if let navigation=try? QuranNavigation.bundled() {summary=StudySummary.build(words:store.words,archive:store.archive,now:Date(),navigation:navigation)}
         let data=ProgressStatistics(words:store.words,archive:store.archive,readingDates:days.filter {$0.activeSeconds>0 || !$0.validated.isEmpty}.map(\.date),readPages:Set(days.flatMap(\.consulted)),now:Date())
-        learned=data.learned(in:period);reviews=data.reviews(in:period);pages=data.pagesLearned(in:period);streak=data.streak;buckets=data.buckets(period)
+        learned=data.learned(in:period);reviews=data.reviews(in:period);pages=data.pagesLearned(in:period);streak=data.streak
     }
 }
 

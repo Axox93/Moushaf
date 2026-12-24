@@ -1,0 +1,73 @@
+import XCTest
+import UIKit
+@testable import Moushaf
+
+@MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testRealMushafOnlyShowsPromptThenRevealedWordsWithoutReflow()async throws {
+        let defaults=UserDefaults.standard,old=defaults.object(forKey:"madina1405")
+        defer {defaults.set(old,forKey:"madina1405")}
+        for madina in [false,true] {
+            defaults.set(madina,forKey:"madina1405")
+            let catalogue=try await CorpusRepository.shared.learningWords()
+            let prompt=catalogue.filter {$0.chapter==44 && $0.verse==10}
+            let target=catalogue.filter {$0.chapter==44 && (11...13).contains($0.verse)}
+            let question=MemoryTestQuestion(prompt:prompt,target:target)
+            let page=try await CorpusRepository.shared.page(try XCTUnwrap(prompt.first?.page))
+            let canvas=MushafCanvas(frame:CGRect(x:0,y:0,width:390,height:650))
+            canvas.page=page;canvas.vectors=try FontStore.shared.vectors(page.id)
+            canvas.headings=[44:"سورة الدخان"]
+            func draw()->UIImage {UIGraphicsImageRenderer(bounds:canvas.bounds).image {context in UIColor.white.setFill();context.fill(canvas.bounds);canvas.draw(canvas.bounds)}}
+            _=draw();let frames=Dictionary(uniqueKeysWithValues:canvas.regions.map {($0.word.id,$0.rect)})
+            let initial=MemoryPageVisibility.ids(page:page,question:question,revealed:[],hinted:[])
+            XCTAssertTrue(Set(prompt.map(\.id)).isSubset(of:initial))
+            XCTAssertFalse(page.words.filter {$0.verse != 10}.contains {initial.contains($0.id)})
+            canvas.visibleWordIDs=initial
+            let image=draw()
+            XCTAssertEqual(Set(canvas.regions.map {$0.word.verse}),[10])
+            for region in canvas.regions {XCTAssertEqual(region.rect,frames[region.word.id])}
+            let attachment=XCTAttachment(image:image);attachment.name=madina ? "Test-Moushaf-1405" : "Test-Moushaf-QPC";attachment.lifetime = .keepAlways;add(attachment)
+            let revealed=Set(target.prefix(2).map(\.id))
+            canvas.visibleWordIDs=MemoryPageVisibility.ids(page:page,question:question,revealed:revealed,hinted:[])
+            _=draw()
+            XCTAssertTrue(revealed.isSubset(of:Set(canvas.regions.map {$0.word.id})))
+            for region in canvas.regions {XCTAssertEqual(region.rect,frames[region.word.id])}
+            XCTAssertFalse(canvas.regions.contains {$0.word.isMarker && $0.word.verse==11})
+            let complete=Set(target.filter {$0.verse==11}.map(\.id))
+            let shown=MemoryPageVisibility.ids(page:page,question:question,revealed:complete.union(["44:9:1"]),hinted:[])
+            XCTAssertTrue(page.words.filter {$0.verse==11 && $0.isMarker}.allSatisfy {shown.contains($0.id)})
+            XCTAssertFalse(shown.contains("44:9:1"))
+        }
+    }
+    func testRecordingsDeduplicateRecoverOrphansAndRespectProfiles()throws {
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        defer {try? FileManager.default.removeItem(at:directory)}
+        var archive=LearningArchive()
+        let own=UUID().uuidString+".m4a",foreign=UUID().uuidString+".m4a",orphan=UUID().uuidString+".m4a"
+        for name in [own,foreign,orphan] {try Data([0]).write(to:directory.appending(path:name))}
+        let take=RecordedTake(filename:own,created:Date(),seconds:12)
+        archive.recitationPractices=[.init(id:"one",profileID:archive.profileID,date:Date(),wordIDs:["44:11:1","44:2:1"],recording:take),.init(id:"two",profileID:archive.profileID,date:Date(),wordIDs:["44:11:1","44:2:1"],recording:take),.init(id:"other",profileID:UUID(),date:Date(),wordIDs:[],recording:.init(filename:foreign,created:Date(),seconds:1))]
+        let entries=RecitationLibrary.entries(archive:archive,directory:directory)
+        XCTAssertEqual(Set(entries.map(\.id)),[own,orphan]);XCTAssertTrue(entries.allSatisfy(\.available))
+        XCTAssertEqual(entries.first {$0.id==own}?.passage,"44:2 – 44:11")
+    }
+    func testDeletingAudioPreservesPracticeStatisticsAndErrorHistory()throws {
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        defer {try? FileManager.default.removeItem(at:directory)}
+        let store=LearningProgramStore(url:directory.appending(path:"learning.json"))
+        let filename=UUID().uuidString+".m4a",other=UUID().uuidString+".m4a"
+        try Data([0]).write(to:directory.appending(path:filename));try Data([1]).write(to:directory.appending(path:other))
+        var archive=store.archive
+        archive.recitationPractices=[.init(id:"saved",profileID:archive.profileID,date:Date(),wordIDs:["44:10:1"],seconds:14,recording:.init(filename:filename,created:Date(),seconds:14))]
+        archive.errors=[.init(profileID:archive.profileID,wordID:"44:10:1",page:496,category:"Mot différent",dates:[Date()],recordingFile:filename)]
+        try store.commit(archive)
+        try store.deleteRecording(filename,directory:directory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:directory.appending(path:filename).path));XCTAssertTrue(FileManager.default.fileExists(atPath:directory.appending(path:other).path))
+        XCTAssertEqual(store.archive.recitationPractices?.first?.wordIDs,["44:10:1"]);XCTAssertEqual(store.archive.recitationPractices?.first?.seconds,14)
+        XCTAssertNil(store.archive.recitationPractices?.first?.recording);XCTAssertNil(store.archive.errors.first?.recordingFile)
+        XCTAssertEqual(store.archive.errors.first?.dates.count,1)
+        XCTAssertThrowsError(try store.deleteRecording("../outside.m4a",directory:directory))
+        XCTAssertEqual(LearningProgramStore(url:directory.appending(path:"learning.json")).archive.recitationPractices?.count,1)
+    }
+}

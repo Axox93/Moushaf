@@ -52,6 +52,7 @@ enum MushafPageGeometry {
     var selectedID: String?
     var trackingID:String?
     var maskedIDs:Set<String>=[]
+    var visibleWordIDs:Set<String>?=nil
     var errorWordIDs:Set<String>=[]
     var annotations: [String:WordHighlight] = [:]
     var monochrome = false
@@ -204,6 +205,7 @@ enum MushafPageGeometry {
             }
             }
             let hitRect = CGRect(x:x-gap/2,y:y,width:advances[index]+gap,height:height).union(ink).intersection(bounds)
+            if let visibleWordIDs,!visibleWordIDs.contains(word.id) {x -= gap;continue}
             if touchable {
                 regions.append(WordRegion(word:word,rect:hitRect,inkRect:ink))
                 if let annotation=annotations[word.id] {
@@ -340,6 +342,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let selectedID: String?
     var trackingID:String?=nil
     var maskedIDs:Set<String>=[]
+    var visibleWordIDs:Set<String>?=nil
     var errorWordIDs:Set<String>=[]
     let annotations: [String:WordHighlight]
     let monochrome: Bool
@@ -369,11 +372,12 @@ struct ZoomableMushaf: UIViewRepresentable {
         context.coordinator.bookPaging=bookPaging;context.coordinator.onZoomChanged=onZoomChanged
         scroll.panGestureRecognizer.isEnabled = !bookPaging || scroll.zoomScale>1.01
         for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {recognizer.isEnabled = !bookPaging && scroll.zoomScale<=1.01}
-        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
+        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
         let animate = !bookPaging && canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         let apply = {
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
+        canvas.visibleWordIDs=visibleWordIDs
         canvas.headings=headings
         canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
         if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }

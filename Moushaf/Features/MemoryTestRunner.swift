@@ -9,8 +9,12 @@ import SwiftUI
     @State private var index=0
     @State private var answers:[MemoryTestAnswer]=[]
     @State private var result:MemoryTestResult?
-    @State private var prompt=""
-    @State private var rendered:[String:QuranWord]=[:]
+    @State private var pageModel=ReaderModel()
+    @State private var activePage=1
+    @State private var wordPages:[String:Int]=[:]
+    @State private var ready=false
+    @AppStorage("tajweed") private var tajweed=true
+    @AppStorage("readingTheme") private var theme="Blanc"
     @State private var correct:Set<String>=[]
     @State private var visible:Set<String>=[]
     @State private var hinted:Set<String>=[]
@@ -39,8 +43,9 @@ import SwiftUI
                 if let result {MemoryTestResultView(result:result,store:store,finish:{dismiss()})}
                 else {exercise}
             }.background(Palette.ivory).navigationTitle(result == nil ? "Test de mémorisation" : "Résultat du test").navigationBarTitleDisplayMode(.inline)
-            .toolbar {ToolbarItem(placement:.topBarTrailing) {Button("Fermer") {closing=true}.font(.caption)}}
-        }.tint(Palette.burgundy)
+            .toolbar(result == nil ? .hidden : .visible,for:.navigationBar)
+            .toolbar {ToolbarItem(placement:.topBarTrailing) {if result != nil {Button("Fermer") {dismiss()}.font(.caption)}}}
+        }.tint(Palette.burgundy).preferredColorScheme(theme=="Nuit" || theme=="OLED" ? .dark : .light)
         .confirmationDialog("Terminer ce test ?",isPresented:$closing,titleVisibility:.visible) {
             Button("Enregistrer et terminer") {Task {await finishTest(finished:false)}}
             Button("Continuer",role:.cancel) {}
@@ -51,64 +56,82 @@ import SwiftUI
         .onChange(of:voice.state) {_,state in if state == .failed {unavailable=true;message=voice.error ?? "Le moteur vocal est indisponible. Cette réponse ne sera pas notée."}}
         .onDisappear {endTask?.cancel();generation=UUID();Task {await voice.dispose();AudioPlayer.shared.close()}}
     }
+    private var paper:Color {
+        switch theme {case "Nuit":Color(red:0.10,green:0.075,blue:0.10);case "OLED":.black;case "Papier":Color(red:0.97,green:0.94,blue:0.85);case "Sépia":Color(red:0.95,green:0.88,blue:0.76);case "Crème":Color(red:1,green:0.98,blue:0.93);default:.white}
+    }
     private var exercise:some View {
-        ScrollView {VStack(spacing:18) {
-            Text("Question \(min(index+1,questions.count)) sur \(questions.count)").font(.caption).foregroundStyle(.secondary)
-            ProgressView(value:Double(index),total:Double(max(1,questions.count))).tint(Palette.burgundy)
-            VStack(spacing:12) {
-                Label("Continue la récitation",systemImage:"book").font(.subheadline.bold())
-                Text(prompt.isEmpty ? "Chargement du verset…" : prompt).font(.system(size:29)).multilineTextAlignment(.center).environment(\.layoutDirection,.rightToLeft)
-                Text(question?.title ?? "").font(.caption).foregroundStyle(.secondary)
-                Button("Écouter le verset",systemImage:"speaker.wave.2") {Task {await listen()}}.font(.caption).buttonStyle(.bordered).disabled(busy)
-            }.frame(maxWidth:.infinity).studyCard()
-            if let question {
-                MemoryWordFlow {
-                    ForEach(question.target,id:\.id) {word in targetWord(word)}
-                }.frame(minHeight:110).padding(10).background(.white,in:RoundedRectangle(cornerRadius:15)).accessibilityIdentifier("memory-hidden-continuation")
-            }
-            Button {Task {await toggleMicrophone()}} label:{
-                Image(systemName:voice.active ? "stop.fill" : "mic.fill").font(.system(size:30)).foregroundStyle(.white).frame(width:76,height:76).background(Palette.burgundy,in:Circle()).overlay(Circle().stroke(Palette.burgundy.opacity(0.13),lineWidth:10))
-            }.disabled(busy).accessibilityLabel(voice.active ? "Mettre la récitation en pause" : "Réciter la suite").accessibilityIdentifier("memory-microphone")
-            Text(voice.active ? voice.state.rawValue : "Récite la suite sans regarder").font(.caption).foregroundStyle(.secondary)
-            if let message {Text(message).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)}
+        VStack(spacing:0) {
             HStack {
-                Button("Indice",systemImage:"lightbulb") {showHint()}.buttonStyle(.bordered)
+                Image(systemName:"graduationcap").font(.subheadline)
                 Spacer()
-                Button("Passer",systemImage:"forward.end") {Task {await finishQuestion(skipped:true)}}.buttonStyle(.bordered)
-            }.font(.caption).disabled(busy)
-            Button("Terminer et vérifier") {Task {await finishQuestion(skipped:false)}}.font(.caption).disabled(busy)
-            VStack(alignment:.leading,spacing:7) {
-                Label("Mots reconnus",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
-                Label("Oubli détecté",systemImage:"exclamationmark.circle.fill").foregroundStyle(.orange)
-                Label("Erreur détectée",systemImage:"xmark.circle.fill").foregroundStyle(.red)
-                Text("Un signalement incertain reste à vérifier. Tu peux reprendre le passage pour te corriger.").foregroundStyle(.secondary)
-            }.font(.system(size:11)).frame(maxWidth:.infinity,alignment:.leading).studyCard()
-        }.padding(18)}
+                VStack(spacing:3) {
+                    Text(ChapterNames.name(voice.location?.chapter ?? question?.prompt.first?.chapter ?? 1)).font(.system(size:22,weight:.bold,design:.serif))
+                    Text("Page \(activePage) · \(division)").font(.system(size:11)).foregroundStyle(.secondary)
+                }
+                Spacer();Button("Fermer") {closing=true}.font(.caption)
+            }.padding(.horizontal,16).padding(.top,8)
+            Text("Test · Question \(min(index+1,questions.count))/\(questions.count)").font(.system(size:11,weight:.medium)).padding(.horizontal,10).padding(.vertical,4).background(Palette.burgundy.opacity(0.06),in:Capsule()).padding(.top,7)
+            Text("Continue après le verset \(question?.prompt.first?.verse ?? 1)").font(.system(size:12,weight:.semibold)).padding(.vertical,7)
+            if ready,let page=pageModel.page,let vectors=pageModel.vectors,let question {
+                let shown=MemoryPageVisibility.ids(page:page,question:question,revealed:visible,hinted:hinted)
+                let bad=Set(faults.values.map {$0.location.wordID}).intersection(question.wordIDs)
+                MushafBookView(page:page,requestedPage:activePage,pages:pageModel.bookPages,bismillah:[],bismillahVectors:nil,headings:Dictionary(uniqueKeysWithValues:(pageModel.navigation?.chapters ?? []).map {($0.id,$0.arabicName)}),selectedID:nil,maskedIDs:bad.subtracting(shown),visibleWordIDs:allShownIDs.union(bad),errorWordIDs:bad,annotations:pageHighlights(page),monochrome:!tajweed,dark:theme=="Nuit" || theme=="OLED",sepia:theme=="Sépia",mode:.vector,onWord:{_,_ in},onBlank:{},onPage:turnPage,allowedPages:Set(pageModel.bookPages.keys),paper:paper)
+                    .background(paper).accessibilityIdentifier("memory-mushaf-page")
+            } else {ProgressView("Chargement du Moushaf…").font(.caption).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            if let message {Text(message).font(.system(size:11)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal,14).padding(.vertical,5)}
+            else if let fault=faults.values.sorted(by:{$0.id<$1.id}).last {Text(fault.label+" · "+fault.location.reference).font(.system(size:11)).foregroundStyle(.red).padding(5)}
+            else if voice.active {Text(voice.state.rawValue).font(.system(size:10)).foregroundStyle(.secondary).padding(4)}
+            HStack(spacing:0) {
+                control("Écouter","book",id:"memory-listen") {Task {await listen()}}
+                control("Indice","lightbulb",id:"memory-hint",action:showHint)
+                control("Passer","forward.end",id:"memory-skip") {Task {await finishQuestion(skipped:true)}}
+                control("Révéler la suite","eye.slash",id:"memory-reveal") {if let question {hint=true;hinted.formUnion(question.wordIDs)}}
+                control("Terminer et vérifier","checkmark.circle",id:"memory-finish") {Task {await finishQuestion(skipped:false)}}
+                Button {Task {await toggleMicrophone()}} label:{Image(systemName:voice.active ? "waveform" : "mic.fill").font(.system(size:23)).foregroundStyle(.white).frame(width:48,height:48).background(voice.active ? Palette.burgundy : Color.orange,in:Circle())}.accessibilityLabel(voice.active ? "Mettre la récitation en pause" : "Réciter la suite").accessibilityIdentifier("memory-microphone")
+            }.disabled(busy || !ready).padding(.horizontal,12).padding(.vertical,10)
+        }.background(paper)
     }
-    @ViewBuilder private func targetWord(_ word:LearningWord)->some View {
-        let fault=faults.values.first {$0.location.wordID==word.id}
-        let shown=visible.contains(word.id) || hinted.contains(word.id)
-        let color:Color = fault == nil ? (visible.contains(word.id) ? .green : Palette.burgundy) : (fault?.rule=="omitted_word" || fault?.rule=="skipped_passage" ? .orange : .red)
-        if let source=rendered[word.id] {
-            ArabicWordLabel(word:source,size:27).opacity(shown ? 1 : 0)
-                .padding(.horizontal,2).background(fault == nil ? Color.clear : color.opacity(0.14),in:RoundedRectangle(cornerRadius:4))
-                .overlay(alignment:.bottom) {if fault != nil {Rectangle().fill(color).frame(height:2)}}
-                .foregroundStyle(color).accessibilityHidden(!shown)
+    private var division:String {
+        guard let word=voice.location ?? question?.prompt.first.map({RecitationLocation(chapter:$0.chapter,verse:$0.verse,word:$0.position)}),let value=pageModel.navigation?.divisions(chapter:word.chapter,verse:word.verse) else {return ""}
+        return "Juz \(value.juz) · Hizb \(value.hizb)"
+    }
+    private var allShownIDs:Set<String> {
+        guard let question else {return []}
+        return pageModel.bookPages.values.reduce(into:Set<String>()) {$0.formUnion(MemoryPageVisibility.ids(page:$1.page,question:question,revealed:visible,hinted:hinted))}
+    }
+    private func pageHighlights(_ page:QuranPage)->[String:WordHighlight] {
+        guard let question else {return [:]}
+        let promptIDs=Set(question.prompt.map(\.id))
+        var result:[String:WordHighlight]=[:]
+        for word in page.words where !word.isMarker {
+            if promptIDs.contains(word.id) {result[word.id] = .init(category:5,opacity:0.08,selectionID:"prompt")}
+            else if visible.contains(word.id) {result[word.id] = .init(category:3,opacity:0.16,selectionID:"recognized")}
+            else if hinted.contains(word.id) {result[word.id] = .init(category:2,opacity:0.15,selectionID:"hint")}
         }
+        return result
     }
+    private func control(_ title:String,_ symbol:String,id:String,action:@escaping ()->Void)->some View {
+        Button(action:action) {Image(systemName:symbol).font(.system(size:18)).frame(maxWidth:.infinity,minHeight:44)}.accessibilityLabel(title).accessibilityIdentifier(id)
+    }
+    private func turnPage(_ number:Int) {guard pageModel.bookPages[number] != nil else {return};activePage=number;pageModel.adoptPreparedPage(number)}
     private func loadQuestion()async {
         generation=UUID();endTask?.cancel();endTask=nil
-        correct=[];visible=[];hinted=[];faults=[:];hint=false;earlierFault=false;unavailable=false;segment=0;message=nil;rendered=[:];prompt=""
+        correct=[];visible=[];hinted=[];faults=[:];hint=false;earlierFault=false;unavailable=false;segment=0;message=nil;ready=false;wordPages=[:]
         voice.location=nil;voice.alerts=[];voice.visiblePageStart=nil
         guard let question,let start=question.prompt.first else {return}
         let token=generation
         do {
-            let verse=try await OfflineLibrary.shared.verse(chapter:start.chapter,verse:start.verse)
+            let catalogue=try await CorpusRepository.shared.learningWords()
             guard token==generation,!Task.isCancelled else {return}
-            prompt=verse?.text ?? ""
-            let words=try await question.displayWords()
+            let needed=question.wordIDs.union(question.prompt.map(\.id))
+            wordPages=Dictionary(uniqueKeysWithValues:catalogue.filter {needed.contains($0.id)}.map {($0.id,$0.page)})
+            guard wordPages.count==needed.count else {throw CorpusError.missing}
+            guard let page=wordPages[start.id] else {throw CorpusError.missing}
+            activePage=page
+            await pageModel.load(page,neighbors:Array(Set(wordPages.values)).sorted())
             guard token==generation,!Task.isCancelled else {return}
-            rendered=Dictionary(uniqueKeysWithValues:words.map {($0.id,$0)})
+            guard pageModel.page != nil else {throw CorpusError.missing}
+            ready=true
             voice.allowedWordIDs=question.wordIDs
             await voice.prepareAhead()
         } catch {unavailable=true;message="Le passage n’a pas pu être chargé : \(error.localizedDescription)"}
@@ -138,6 +161,7 @@ import SwiftUI
         guard voice.active,let question,result==nil else {return}
         let recognized=voice.verifiedWordIDs.intersection(question.wordIDs)
         correct.formUnion(recognized);visible.formUnion(voice.readableWords.intersection(question.wordIDs))
+        if let location=voice.location,question.wordIDs.contains(location.wordID),let page=wordPages[location.wordID],page != activePage {turnPage(page)}
         for alert in voice.alerts where question.wordIDs.contains(alert.location.wordID) {faults[alert.id]=alert;earlierFault=true}
         let activeIDs=Set(voice.alerts.map(\.id))
         faults=faults.filter {activeIDs.contains($0.key) || !recognized.contains($0.value.location.wordID)}
@@ -174,7 +198,7 @@ import SwiftUI
         await stopAndCollect();AudioPlayer.shared.close()
         let answer=MemoryTestAnswer.assess(question:question,correct:correct,faults:Array(faults.values),hint:hint,earlierFault:earlierFault,skipped:skipped,unavailable:unavailable)
         answers.append(answer)
-        if index+1<questions.count {correct=[];visible=[];hinted=[];faults=[:];rendered=[:];prompt="";index+=1;busy=false}
+        if index+1<questions.count {correct=[];visible=[];hinted=[];faults=[:];ready=false;index+=1;busy=false}
         else {await finishTest(finished:true);busy=false}
     }
     private func finishTest(finished:Bool)async {
@@ -184,25 +208,5 @@ import SwiftUI
         let value=MemoryTestResult(id:UUID(),profileID:store.archive.profileID,completed:store.clock.now(),requested:questions.count,finished:finished,answers:answers)
         do {try store.saveMemoryTest(value);result=value}
         catch {message="Enregistrement impossible : \(error.localizedDescription)";busy=false}
-    }
-}
-
-/// Preserves real Arabic word widths, without drawing placeholders for hidden words.
-private struct MemoryWordFlow:Layout {
-    func sizeThatFits(proposal:ProposedViewSize,subviews:Subviews,cache:inout ())->CGSize {
-        arrange(width:proposal.width ?? 320,subviews:subviews).size
-    }
-    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()) {
-        let layout=arrange(width:bounds.width,subviews:subviews)
-        for (index,point) in layout.points.enumerated() {subviews[index].place(at:CGPoint(x:bounds.minX+point.x,y:bounds.minY+point.y),anchor:.topLeading,proposal:.unspecified)}
-    }
-    private func arrange(width:CGFloat,subviews:Subviews)->(size:CGSize,points:[CGPoint]) {
-        var x=width,y:CGFloat=0,row:CGFloat=0,points:[CGPoint]=[]
-        for view in subviews {
-            let size=view.sizeThatFits(.unspecified)
-            if x<size.width && x<width {y+=row+9;x=width;row=0}
-            x-=size.width;points.append(CGPoint(x:max(0,x),y:y));x-=6;row=max(row,size.height)
-        }
-        return (CGSize(width:width,height:y+row),points)
     }
 }

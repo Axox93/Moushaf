@@ -1,5 +1,16 @@
 import Foundation
 
+enum MemoryPageVisibility {
+    static func ids(page:QuranPage,question:MemoryTestQuestion,revealed:Set<String>,hinted:Set<String>)->Set<String> {
+        var ids=Set(question.prompt.map(\.id)).union(revealed.union(hinted).intersection(question.wordIDs))
+        let verses=Dictionary(grouping:page.words.filter {!$0.isMarker},by:\.verseKey)
+        for marker in page.words where marker.isMarker {
+            if let words=verses[marker.verseKey],!words.isEmpty,words.allSatisfy({ids.contains($0.id)}) {ids.insert(marker.id)}
+        }
+        return ids.intersection(page.words.map(\.id))
+    }
+}
+
 enum MemoryTestScope:String,CaseIterable,Identifiable,Codable {
     case all="Tous mes acquis",recent="Apprentissages récents",weak="À consolider",custom="Sélection personnalisée"
     var id:String {rawValue}

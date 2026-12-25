@@ -54,7 +54,7 @@ import SwiftUI
                 Button {
                     if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
-                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
+                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.brand).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
                 }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.frame(minHeight:54)
         }.padding(.horizontal,16).padding(.vertical,4)

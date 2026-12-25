@@ -39,7 +39,7 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             if filtered.isEmpty {Text("Indique un numéro de page entre 1 et 604.").font(.caption).foregroundStyle(.secondary)}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:8),spacing:6) {
                 ForEach(filtered) {page in
-                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.brand)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
+                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
                 }
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),alignment:.leading,spacing:9) {ForEach(PageMastery.allCases,id:\.rawValue) {status in HStack(spacing:4) {Circle().fill(status.color).frame(width:9,height:9);Text(status.rawValue).font(.system(size:10)).lineLimit(2)}}}

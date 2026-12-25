@@ -48,7 +48,7 @@ import SwiftData
             VStack(alignment:.leading,spacing:9) {
                 Text("\(summary.acquiredVerses) / 6 236").font(.system(size:22,weight:.bold)).minimumScaleFactor(0.8).lineLimit(1)
                 Text("versets mémorisés").font(.subheadline)
-                Text("\(summary.completedJuzs) juz mémorisés").font(.caption.bold()).foregroundStyle(Palette.burgundy).padding(.horizontal,10).padding(.vertical,6).background(Color(red:1,green:0.77,blue:0.43),in:Capsule())
+                Text("\(summary.completedJuzs) juz mémorisés").font(.caption.bold()).foregroundStyle(Palette.brand).padding(.horizontal,10).padding(.vertical,6).background(Color(red:1,green:0.77,blue:0.43),in:Capsule())
             }
         }.padding(20).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).accessibilityIdentifier("progress-global-card")
     }

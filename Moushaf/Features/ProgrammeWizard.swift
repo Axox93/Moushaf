@@ -17,7 +17,7 @@ import SwiftUI
     @State private var cycle=1
     @State private var message:String?
     @State private var loaded=false
-    private let accent=Color(red:0.68,green:0.12,blue:0.32)
+    private let accent=Palette.burgundy
     var body:some View {
         NavigationStack {
             VStack(spacing:0) {

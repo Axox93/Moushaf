@@ -24,7 +24,7 @@ import SwiftUI
                         Text(block.explanation).font(.caption).foregroundStyle(.secondary)
                         if let passage=store.today(block) {
                             Text(passage.label).font(.subheadline)
-                            Button {start(block,passage)} label:{Label("Ouvrir cette séance",systemImage:"play.fill").foregroundStyle(.white)}.buttonStyle(.borderedProminent)
+                            Button {start(block,passage)} label:{Label("Ouvrir cette séance",systemImage:"play.fill").foregroundStyle(.white)}.buttonStyle(.borderedProminent).tint(Palette.brand)
                         } else {Text(block == .sabaq ? "Aucun nouveau passage prévu aujourd’hui." : "Aucun passage dû dans cette catégorie.").font(.subheadline).foregroundStyle(.secondary)}
                         if block != .manzil {Divider()}
                     }

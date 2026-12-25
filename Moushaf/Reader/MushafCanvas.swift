@@ -171,7 +171,7 @@ enum MushafPageGeometry {
     }
     private func drawWords(_ words: [QuranWord], vectors: PageVectors, scale: CGFloat,y:CGFloat,height:CGFloat,width:CGFloat,margin:CGFloat,centered:Bool,touchable:Bool,metrics:(top:CGFloat,bottom:CGFloat),overhang:(left:CGFloat,right:CGFloat,total:CGFloat)?=nil,context ctx:CGContext) {
         guard !words.isEmpty else { return }
-        let nativeLines = CorpusRepository.preview1405 ? words.map(madinaLine) : []
+        let nativeLines = CorpusRepository.preview1405 ? words.map {madinaLine($0,paint:vectors.paint)} : []
         let boxes = nativeLines.map { CTLineGetBoundsWithOptions($0, [.useGlyphPathBounds]) }
         // Ink bounds omit side bearings. Using them as advances can overlap
         // adjacent Arabic words and their vowel marks.
@@ -284,7 +284,8 @@ enum MushafPageGeometry {
             x -= gap
         }
     }
-    private func madinaLine(_ word:QuranWord) -> CTLine {
+    private func madinaLine(_ word:QuranWord,paint:QPCPaint?) -> CTLine {
+        let palette=dark ? 1 : sepia ? 2 : 0
         let font = Self.madinaFont ?? CTFontCreateWithName("AmiriQuran-Regular" as CFString,32,nil)
         let digits=String(word.verse).compactMap { $0.wholeNumberValue }.map {String(Array("٠١٢٣٤٥٦٧٨٩")[$0])}.joined()
         let content = word.isMarker ? "\u{06DD}"+digits : word.unicode ?? ""
@@ -294,7 +295,7 @@ enum MushafPageGeometry {
         if !monochrome && !word.isMarker {
             for (index,code) in word.glyph.split(separator:",",omittingEmptySubsequences:false).enumerated() {
                 guard index < text.length,code.first=="#",let rgb=UInt32(code.dropFirst(),radix:16) else { continue }
-                let color = UIColor(red:CGFloat(rgb>>16)/255,green:CGFloat((rgb>>8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+                let color = MadinaTajweedPalette.color(source:rgb,paint:paint,palette:palette)
                 text.addAttribute(.foregroundColor,value:color,range:NSRange(location:index,length:1))
             }
         }

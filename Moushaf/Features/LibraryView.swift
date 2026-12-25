@@ -84,7 +84,7 @@ import SwiftData
                                 VStack(alignment:.leading,spacing:9) {
                                     HStack { Text(catalog?.chapter(position.chapter)?.name ?? ChapterNames.name(position.chapter)).font(.subheadline.bold()).lineLimit(1);Spacer(minLength:8);Image(systemName:"arrow.up.right").font(.caption.bold()).foregroundStyle(index==0 ? Palette.gold : .secondary) }
                                     Text("\(position.reference) · Page \(position.page)").font(.caption).foregroundStyle(index==0 ? Palette.ivory.opacity(0.85) : .secondary)
-                                }.padding(14).frame(width:148,alignment:.leading).background(index==0 ? Palette.burgundy : Color.white.opacity(0.65),in:RoundedRectangle(cornerRadius:18)).foregroundStyle(index==0 ? .white : Palette.burgundy)
+                                }.padding(14).frame(width:148,alignment:.leading).background(index==0 ? Palette.brand : Palette.surface,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(index==0 ? .white : Palette.burgundy)
                             }.buttonStyle(.plain).accessibilityLabel("Reprendre \(position.reference), page \(position.page)").contextMenu { Button("Retirer de Reprendre",role:.destructive) { history.remove(position.id) } }
                         }
                     }.padding(.horizontal,inset)
@@ -121,7 +121,7 @@ import SwiftData
                 VStack(alignment:.leading,spacing:6) { Text(chapter.name).font(.subheadline.bold());Text("\(chapter.frenchName) · \(chapter.verseCount) versets").font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                 Spacer(minLength:10)
                 Text(chapter.arabicName).font(.custom("AmiriQuran-Regular",size:23)).lineLimit(1)
-            }.padding(.horizontal,12).padding(.vertical,13).frame(maxWidth:.infinity,alignment:.leading).background(current ? Color(red:1,green:0.92,blue:0.89) : .clear,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(Palette.burgundy)
+            }.padding(.horizontal,12).padding(.vertical,13).frame(maxWidth:.infinity,alignment:.leading).background(current ? Palette.burgundy.opacity(0.07) : .clear,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(Palette.burgundy)
         }.buttonStyle(.plain).padding(.horizontal,12).contextMenu { Button("Début de la sourate") { openReference(chapter.id,1) };Button("Choisir un verset") { preciseVerse="1";preciseChapter=chapter } }
     }
     private var divisionList:some View {

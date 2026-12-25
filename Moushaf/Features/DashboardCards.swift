@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     func dashboardCard()->some View {
-        padding(18).background(Color.white,in:RoundedRectangle(cornerRadius:20))
+        padding(18).background(Palette.surface,in:RoundedRectangle(cornerRadius:20))
             .overlay(RoundedRectangle(cornerRadius:20).stroke(.gray.opacity(0.10)))
             .shadow(color:.black.opacity(0.025),radius:12,y:4)
     }

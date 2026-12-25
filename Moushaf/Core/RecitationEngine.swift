@@ -52,7 +52,7 @@ struct RecitationPassage:Equatable,Sendable {
 extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAssetAvailable:Bool { false };func finish() async -> [RecitationSignal] { await stop();return [] };func dispose() async { await stop() } }
 
 @MainActor final class OfficialRecitationEngine:RecitationEngine {
-    static let revision="dd54b48e923428b26e937e6808cf79f616ecd205"
+    static let revision="303064c98f3e0035a935f7eb7883effc75db336b"
     private var sdk:Tilawa?
     private static var warmSDK:(sdk:Tilawa,detailed:Bool,verifier:Bool)?
     private var preparationTask:Task<Void,Error>?
@@ -80,7 +80,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         try await pending.value
     }
     private func loadSDK(progress:@escaping @Sendable (Double)->Void)async throws {
-        let detailed=UserDefaults.standard.object(forKey:"voiceDetailed.v1") as? Bool ?? true
+        let detailed=true // v6 has one streaming tier and a mandatory verifier.
         if sdk != nil,detailedModel != detailed {await sdk?.dispose();sdk=nil}
         guard sdk==nil else { return }
         if let warm=Self.warmSDK {
@@ -89,8 +89,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             await warm.sdk.dispose()
         }
         let token=preparation
-        var options=TilawaOptions(tier:detailed ? .full : .lite,telemetry:false,onProgress:{ progress($0.fraction) })
-        options.models="v3";options.recordEvidence=false
+        var options=TilawaOptions(tier:.lite,telemetry:false,onProgress:{ progress($0.fraction) })
+        options.recordEvidence=false
         let directory=options.cacheDirectory
         _=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:true) }.value
         let loaded=try await Tilawa.create(options)
@@ -99,7 +99,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             let verified=try await Task.detached { try VoiceAssets.verifyCache(root:directory,discardCorrupt:false) }.value
             guard preparation==token,!Task.isCancelled else {throw CancellationError()}
             sdk=loaded;detailedModel=detailed
-            verifierAssetAvailable=verified.contains("tilawa-v5-word-microscope-int8@1/model.onnx")
+            verifierAssetAvailable=verified.contains("tilawa-v6-verifier-int8@2/verifier.onnx")
         } catch {await loaded.dispose();throw error}
     }
     func start(passage:RecitationPassage?,pronunciation:Bool) async throws -> AsyncThrowingStream<RecitationSignal,Error> {

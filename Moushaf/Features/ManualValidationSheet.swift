@@ -19,7 +19,7 @@ enum ManualValidationKind:String,Identifiable {
                 VStack(alignment:.leading,spacing:12) {
                     Text(assignment == nil ? "Valider la page \(page)" : "Valider ma séance").font(.system(size:18,weight:.bold,design:.serif))
                     ForEach([ManualValidationKind.learning,.review]) {value in
-                        Button {kind=value} label:{HStack(spacing:12) {Image(systemName:value == .learning ? "graduationcap" : "arrow.triangle.2.circlepath").font(.system(size:20)).foregroundStyle(value == .learning ? Palette.gold : Palette.burgundy);Text(value.rawValue).font(.system(size:14,weight:.semibold));Spacer();Image(systemName:"chevron.right").font(.caption)}.padding(14).background(.white,in:RoundedRectangle(cornerRadius:13))}.buttonStyle(.plain).accessibilityIdentifier(value == .learning ? "validation-choose-learning" : "validation-choose-review")
+                        Button {kind=value} label:{HStack(spacing:12) {Image(systemName:value == .learning ? "graduationcap" : "arrow.triangle.2.circlepath").font(.system(size:20)).foregroundStyle(value == .learning ? Palette.gold : Palette.burgundy);Text(value.rawValue).font(.system(size:14,weight:.semibold));Spacer();Image(systemName:"chevron.right").font(.caption)}.padding(14).background(Palette.surface,in:RoundedRectangle(cornerRadius:13))}.buttonStyle(.plain).accessibilityIdentifier(value == .learning ? "validation-choose-learning" : "validation-choose-review")
                     }
                 }.padding(20).foregroundStyle(Palette.burgundy).background(Palette.ivory).presentationDetents([.height(230)])
             }
@@ -79,7 +79,7 @@ enum ManualValidationKind:String,Identifiable {
         }.tint(Palette.burgundy).presentationDetents([.height(580),.large],selection:$detent).presentationDragIndicator(.visible)
     }
     private var saveButton:some View {
-        Button(action:validate) {Text("Valider").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(.vertical,11).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.buttonStyle(.plain).disabled(selected.isEmpty || submitting).accessibilityIdentifier(assignment == nil ? "manual-validation-save" : "study-session-save")
+        Button(action:validate) {Text("Valider").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(.vertical,11).background(Palette.brand,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.buttonStyle(.plain).disabled(selected.isEmpty || submitting).accessibilityIdentifier(assignment == nil ? "manual-validation-save" : "study-session-save")
     }
     private var selection:some View {
         Group {

@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 @main @MainActor struct MoushafApp: App {
     @State private var startup=PersonalStoreStartup()
@@ -40,9 +41,20 @@ import SwiftData
 }
 
 enum Palette {
-    static let burgundy=Color(red:0.35,green:0.035,blue:0.16)
-    static let ivory=Color(red:0.99,green:0.97,blue:0.94)
-    static let gold=Color(red:0.73,green:0.48,blue:0.16)
+    /// Filled controls retain the original brand; text and surfaces follow iOS.
+    static let brand=Color(red:0.35,green:0.035,blue:0.16)
+    static let burgundy=adaptive(light:0x590929,dark:0xF2B7CD)
+    static let ivory=adaptive(light:0xFCF7F0,dark:0x191519)
+    static let surface=adaptive(light:0xFFFFFF,dark:0x292329)
+    static let gold=adaptive(light:0xA56C18,dark:0xF1C677)
+    static let heroStart=adaptive(light:0xFFF5DB,dark:0x382730)
+    static let heroEnd=adaptive(light:0xFFC9AB,dark:0x56313E)
+    static func adaptive(light:UInt32,dark:UInt32)->Color {
+        Color(UIColor { traits in
+            let rgb=traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red:CGFloat(rgb>>16)/255,green:CGFloat((rgb>>8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+        })
+    }
     @MainActor static var categories:[Color] { (0..<7).map { HighlightPalette.shared.color($0) } }
     static let categoryNames=["Erreur","Hésitation","Révision","Maîtrise","Remarque","Mémorisation","Méditation"]
 }
@@ -86,6 +98,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
         }
         #if DEBUG
+        .preferredColorScheme(CommandLine.arguments.contains("--uitest-dark") ? .dark : nil)
         .sheet(isPresented:Binding(get:{studyPreview != nil},set:{if !$0 {studyPreview=nil}})) {if let studyPreview {StudyPreview(screen:studyPreview)}}
         .task {if let argument=CommandLine.arguments.first(where:{$0.hasPrefix("--uitest-screen-")}) {studyPreview=String(argument.dropFirst("--uitest-screen-".count))}}
         #endif

@@ -17,7 +17,7 @@ import SwiftUI
                 Toggle("Vérifier les voyelles",isOn:$pronunciation)
                 Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).accessibilityIdentifier("voice-tajweed-corrections")
                 Text("Par défaut : oublis de mots, mots incorrects et voyelles. Les prolongations, la nasalisation et les autres règles de Tajweed sont optionnelles.").font(.footnote).foregroundStyle(.secondary)
-                Toggle("Précision renforcée",isOn:$detailed)
+                Text("Moteur Tilawa v6 · vérification acoustique locale").font(.footnote).foregroundStyle(.secondary)
                 Toggle("Tourner les pages automatiquement",isOn:$autoPage)
                 Text("Le suivi signale des écarts possibles. Il peut se tromper ou manquer une faute : vérifie les signalements.").font(.footnote).foregroundStyle(.secondary)
             }
@@ -54,7 +54,7 @@ import SwiftUI
                     Button { Task { await voice.pause() } } label:{ Image(systemName:"pause.fill").frame(width:44,height:44) }.accessibilityLabel("Mettre le micro en pause")
                     Button { Task { await voice.stop() } } label:{ Image(systemName:"stop.fill").frame(width:44,height:44) }.accessibilityLabel("Arrêter le micro")
                 } else {
-                    Button {Task {await voice.startOrResume(passage:passage)}} label:{ Label(voice.state == .paused ? "Reprendre" : "Micro",systemImage:"mic.fill").padding(10).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white) }
+                    Button {Task {await voice.startOrResume(passage:passage)}} label:{ Label(voice.state == .paused ? "Reprendre" : "Micro",systemImage:"mic.fill").padding(10).background(Palette.brand,in:Capsule()).foregroundStyle(.white) }
                 }
             }
             if voice.state == .preparing { ProgressView(value:voice.progress) }

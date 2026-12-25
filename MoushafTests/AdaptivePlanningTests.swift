@@ -1,0 +1,98 @@
+import XCTest
+import SwiftUI
+import UIKit
+@testable import Moushaf
+
+@MainActor final class AdaptivePlanningTests:XCTestCase {
+    private func snapshot<T:Encodable>(_ value:T)throws->Data {let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];return try encoder.encode(value)}
+    func testWeeklyCycleSpreadsNinetyTwoPagesAndForecastDoesNotWriteHistory()async throws {
+        var cal=Calendar(identifier:.gregorian);cal.timeZone=TimeZone(secondsFromGMT:0)!
+        var now=try XCTUnwrap(ISO8601DateFormatter().date(from:"2026-12-21T12:00:00Z"))
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("cycle-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let store=LearningProgramStore(url:url,clock:.init(now:{now},calendar:cal));await store.prepare()
+        var config=LearningConfiguration();config.weekdays=[2,3,4,5,6];config.reviewCycleDays=7
+        store.configure(config);store.declareAcquired(wordIDs:Set(store.words.filter {$0.page<=92}.map(\.id)))
+        let before=try snapshot(store.archive.results)
+        store.distributeReviewCycle(days:7)
+        XCTAssertEqual(try snapshot(store.archive.results),before,"Cycle changes must not rewrite actual history or due dates")
+        XCTAssertEqual(store.reviewDailyPages,19)
+        now=cal.date(byAdding:.day,value:7,to:now)!
+        store.ensureCurrentDayPlan()
+        let plan=try XCTUnwrap(store.currentDayPlan)
+        let plannedIDs=Set(plan.recent+plan.acquired)
+        XCTAssertLessThanOrEqual(Set(store.words.filter {plannedIDs.contains($0.id)}.map(\.page)).count,19)
+        let archived=try snapshot(store.archive)
+        let forecast=store.forecast(days:7).filter {$0.block != .sabaq}
+        let days=Dictionary(grouping:forecast,by:{$0.date})
+        XCTAssertEqual(days.count,5)
+        XCTAssertTrue(days.values.allSatisfy {Set($0.flatMap { $0.passage.words.map(\.page) }).count<=19})
+        let ids=forecast.flatMap {$0.passage.words.map(\.id)}
+        XCTAssertEqual(Set(ids),store.learned);XCTAssertEqual(ids.count,Set(ids).count)
+        XCTAssertEqual(try snapshot(store.archive),archived)
+    }
+    func testMissedDaysResumeSameTwentyPagesWithoutCatchupAndPreserveUndo()async throws {
+        var now=Date(timeIntervalSince1970:1_798_000_000)
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("missed-\(UUID()).json")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let store=LearningProgramStore(url:url,clock:.init(now:{now}));await store.prepare()
+        var config=LearningConfiguration();config.reviewPagesPerDay=20;config.reviewCycleDays=7
+        store.configure(config);store.declareAcquired(wordIDs:Set(store.words.filter {$0.page<=60}.map(\.id)))
+        now=store.clock.adding(4,to:now);store.ensureCurrentDayPlan()
+        let first=try XCTUnwrap(store.currentDayPlan),expected=Set(first.recent+first.acquired)
+        let history=try snapshot(store.archive.results)
+        now=store.clock.adding(2,to:now);store.ensureCurrentDayPlan()
+        let resumed=try XCTUnwrap(store.currentDayPlan)
+        XCTAssertEqual(Set(resumed.recent+resumed.acquired),expected)
+        XCTAssertEqual(try snapshot(store.archive.results),history)
+        XCTAssertEqual(Set(store.words.filter {expected.contains($0.id)}.map(\.page)).count,20)
+        let page=try XCTUnwrap(store.words.first {expected.contains($0.id)}?.page)
+        let ids=Set(store.words.filter {$0.page==page && expected.contains($0.id)}.map(\.id))
+        try store.validatePlanning(wordIDs:ids,block:.manzil,assessment:.again)
+        XCTAssertTrue(store.remainingWords(in:resumed,block:.manzil).allSatisfy {!ids.contains($0.id)})
+        try store.undoPlanning(wordIDs:ids,review:true,on:now)
+        XCTAssertTrue(ids.isDisjoint(with:store.planningCompleted(on:now,review:true)))
+        let reloaded=LearningProgramStore(url:url,clock:store.clock)
+        XCTAssertEqual(reloaded.archive.dailyPlans?.count,store.archive.dailyPlans?.count)
+    }
+    func testObjectiveCountsOnlyConfiguredGoalAndDeduplicatesKnownWords()throws {
+        let words=(1...3).flatMap {page in (1...2).map {LearningWord(id:"1:\(page):\($0)",page:page,line:1,chapter:1,verse:page,position:$0)}}
+        var config=LearningConfiguration();config.startPage=2;config.endPage=3;config.quantityMode="Pages";config.quantity=1
+        let known=Set(words.filter {$0.page<=2}.map(\.id))
+        let a=LearningObjectiveSummary.make(configuration:config,words:words,known:known,clock:.init(),navigation:nil)
+        XCTAssertEqual(a.pages,1);XCTAssertEqual(a.totalPages,2);XCTAssertEqual(a.fraction,0.5)
+        let now=Date(),clock=LearningClock(now:{now})
+        let b=LearningObjectiveSummary.make(configuration:config,words:words,known:known,clock:clock,navigation:nil)
+        let c=LearningObjectiveSummary.make(configuration:config,words:words,known:known,clock:.init(now:{clock.adding(2,to:now)}),navigation:nil)
+        XCTAssertEqual(c.estimatedEnd,clock.adding(2,to:try XCTUnwrap(b.estimatedEnd)))
+    }
+    func test1405RulesMatchExistingLegendAndNightSepiaUseOfficialPalettes()throws {
+        let colors:[UInt32:UInt32]=[0xAAAAAA:0xA5A5A5,0x537FFF:0xCE9E00,0x4050FF:0xFF7B00,0x2144C1:0xF40000,0x000EBC:0xB50000,0x9400A8:0x09B000,0xDD0008:0x2FADFF]
+        for (source,expected) in colors {
+            let color=MadinaTajweedPalette.color(source:source,paint:nil,palette:0)
+            var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0;color.getRed(&r,green:&g,blue:&b,alpha:&a)
+            XCTAssertEqual(UInt32(round(r*255))<<16 | UInt32(round(g*255))<<8 | UInt32(round(b*255)),expected)
+        }
+        let file=try XCTUnwrap(Bundle.main.url(forResource:"p2-palettes",withExtension:"json",subdirectory:"Corpus"))
+        let paint=try JSONDecoder().decode(QPCPaint.self,from:Data(contentsOf:file))
+        for palette in 0...2 {for (source,role) in MadinaTajweedPalette.sourceRoles {
+            let values=paint.palettes[palette][role]
+            XCTAssertEqual(MadinaTajweedPalette.color(source:source,paint:paint,palette:palette),UIColor(red:values[0],green:values[1],blue:values[2],alpha:values[3]))
+        }}
+    }
+    func testBrandAndSemanticSurfacesRemainLegibleInBothSchemes() {
+        func luminance(_ color:Color,_ style:UIUserInterfaceStyle)->Double {
+            let resolved=UIColor(color).resolvedColor(with:.init(userInterfaceStyle:style))
+            var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0;resolved.getRed(&r,green:&g,blue:&b,alpha:&a)
+            func linear(_ v:CGFloat)->Double {let x=Double(v);return x<=0.04045 ? x/12.92 : pow((x+0.055)/1.055,2.4)}
+            return 0.2126*linear(r)+0.7152*linear(g)+0.0722*linear(b)
+        }
+        for style in [UIUserInterfaceStyle.light,.dark] {
+            for background in [Palette.surface,Palette.ivory] {
+                let a=luminance(Palette.burgundy,style),b=luminance(background,style)
+                XCTAssertGreaterThan((max(a,b)+0.05)/(min(a,b)+0.05),4.5)
+            }
+            XCTAssertGreaterThan(1.05/(luminance(Palette.brand,style)+0.05),4.5)
+        }
+    }
+}

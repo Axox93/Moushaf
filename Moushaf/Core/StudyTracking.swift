@@ -20,6 +20,7 @@ struct DailyStudyPlan:Codable,Identifiable {
     let learning:[String]
     let recent:[String]
     let acquired:[String]
+    var schedulerVersion:Int?=nil
     var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
     func ids(_ block:LearningBlock)->[String] {switch block {case .sabaq:learning;case .sabqi:recent;case .manzil:acquired}}
 }
@@ -141,21 +142,29 @@ extension PlannedLearning {
     func remainingWords(in plan:DailyStudyPlan,block:LearningBlock)->[LearningWord] {
         let all=Set(plan.ids(block)),done:Set<String>
         if block == .sabaq {done=learned}
-        else {done=Set(archive.results.filter {$0.profileID==archive.profileID && $0.block != .sabaq && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:plan.date)}.flatMap {$0.passage.words.map(\.id)})}
+        else {done=planningCompleted(on:plan.date,review:true)}
         return words.filter {all.contains($0.id) && !done.contains($0.id)}
     }
     func ensureCurrentDayPlan() {
-        guard error==nil,currentDayPlan==nil,!words.isEmpty,let config=archive.configuration else {return}
+        guard error==nil,currentDayPlan?.schedulerVersion != 2,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
+        let previousLearning=currentDayPlan?.learning
         let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
         let passage=enabled ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
-        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted(),recent:reviewPassage(.sabqi,on:date)?.words.map(\.id) ?? [],acquired:reviewPassage(.manzil,on:date)?.words.map(\.id) ?? [])
-        var next=archive;next.dailyPlans=(next.dailyPlans ?? [])+[plan]
+        let index=reviewWordIndex
+        let reviews=pacedReviewWords(on:date)
+        let completed=planningCompleted(on:date,review:true)
+        let allReviews=words.filter {completed.contains($0.id)}+reviews
+        let recent=clock.adding(-7,to:date)
+        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:previousLearning ?? (already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted()),recent:allReviews.filter {(index.acquired[$0.id] ?? .distantPast)>=recent}.map(\.id),acquired:allReviews.filter {(index.acquired[$0.id] ?? .distantPast)<recent}.map(\.id),schedulerVersion:2)
+        var next=archive
+        if next.configuration?.reviewPagesPerDay==nil {next.configuration?.reviewPagesPerDay=reviewDailyPages}
+        next.dailyPlans=(next.dailyPlans ?? []).filter {$0.id != plan.id}+[plan]
         do {try commit(next)} catch {self.error=error.localizedDescription}
     }
     func reviewPassage(_ block:LearningBlock,on date:Date)->LearningPassage? {
         let index=reviewWordIndex,day=clock.day(date),recent=clock.adding(-7,to:day)
-        let due=index.dueWords(words,before:clock.adding(1,to:day)).filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=recent : (index.acquired[word.id] ?? .distantPast)<recent}
+        let due=pacedReviewWords(on:day).filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=recent : (index.acquired[word.id] ?? .distantPast)<recent}
         return due.isEmpty ? nil : .init(words:due)
     }
 }

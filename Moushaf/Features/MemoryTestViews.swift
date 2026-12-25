@@ -12,7 +12,7 @@ import Charts
                     Text("Sur mes passages appris").font(.system(size:11)).foregroundStyle(.secondary)
                 }
                 Spacer();Image(systemName:"chevron.right").font(.caption)
-            }.padding(13).background(.white,in:RoundedRectangle(cornerRadius:15))
+            }.padding(13).background(Palette.surface,in:RoundedRectangle(cornerRadius:15))
         }.buttonStyle(.plain).foregroundStyle(Palette.burgundy).accessibilityIdentifier("memory-test-entry")
     }
 }
@@ -99,7 +99,7 @@ struct MemoryTestSession:Identifiable {let id=UUID();let questions:[MemoryTestQu
                 Text(result.percent.map {"\($0) %"} ?? "—").font(.system(size:36,weight:.semibold)).foregroundStyle(Palette.gold)
                 Text("Sans faute").font(.subheadline)
                 Text(result.finished ? "Test terminé" : "Test interrompu").font(.caption)
-            }.frame(maxWidth:.infinity).padding(18).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(.white)
+            }.frame(maxWidth:.infinity).padding(18).background(Palette.brand,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(.white)
             HStack {
                 metric(result.clean,"Sans faute",.green)
                 metric(result.aided,"Avec aide / reprise",.orange)
@@ -112,7 +112,7 @@ struct MemoryTestSession:Identifiable {let id=UUID();let questions:[MemoryTestQu
                 NavigationLink {
                     MemoryAnswerDetail(answer:answer,store:store)
                 } label:{
-                    HStack {Image(systemName:answer.grade == .clean ? "checkmark.circle.fill" : "exclamationmark.circle");VStack(alignment:.leading,spacing:3) {Text("Q\(index+1) · \(answer.question.title)").font(.system(size:13,weight:.semibold));Text(answer.grade.rawValue).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption)}.padding(10).background(.white,in:RoundedRectangle(cornerRadius:12))
+                    HStack {Image(systemName:answer.grade == .clean ? "checkmark.circle.fill" : "exclamationmark.circle");VStack(alignment:.leading,spacing:3) {Text("Q\(index+1) · \(answer.question.title)").font(.system(size:13,weight:.semibold));Text(answer.grade.rawValue).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption)}.padding(10).background(Palette.surface,in:RoundedRectangle(cornerRadius:12))
                 }.buttonStyle(.plain)
             }
             if result.answers.contains(where:{$0.grade != .clean}) {
@@ -125,7 +125,7 @@ struct MemoryTestSession:Identifiable {let id=UUID();let questions:[MemoryTestQu
         .fullScreenCover(item:$retry) {session in MemoryTestRunner(store:store,questions:session.questions)}
     }
     private func metric(_ value:Int,_ label:String,_ color:Color)->some View {
-        VStack(spacing:5) {Text("\(value)").font(.title3.bold()).foregroundStyle(color);Text(label).font(.system(size:10)).multilineTextAlignment(.center)}.frame(maxWidth:.infinity,minHeight:65).background(.white,in:RoundedRectangle(cornerRadius:12))
+        VStack(spacing:5) {Text("\(value)").font(.title3.bold()).foregroundStyle(color);Text(label).font(.system(size:10)).multilineTextAlignment(.center)}.frame(maxWidth:.infinity,minHeight:65).background(Palette.surface,in:RoundedRectangle(cornerRadius:12))
     }
 }
 @MainActor private struct MemoryAnswerDetail:View {
@@ -155,10 +155,10 @@ struct MemoryTestSession:Identifiable {let id=UUID();let questions:[MemoryTestQu
                 Chart(tests.reversed().suffix(20).filter {$0.percent != nil}) {test in
                     LineMark(x:.value("Date",test.completed),y:.value("Sans faute",test.percent ?? 0)).foregroundStyle(Palette.burgundy)
                     PointMark(x:.value("Date",test.completed),y:.value("Sans faute",test.percent ?? 0)).foregroundStyle(Palette.gold)
-                }.chartYScale(domain:0...100).frame(height:130).padding(12).background(.white,in:RoundedRectangle(cornerRadius:15))
+                }.chartYScale(domain:0...100).frame(height:130).padding(12).background(Palette.surface,in:RoundedRectangle(cornerRadius:15))
                 Text("Historique").font(.headline)
                 ForEach(tests) {test in NavigationLink {MemoryTestResultView(result:test,store:store)} label:{
-                    HStack {VStack(alignment:.leading,spacing:3) {Text(test.completed,format:.dateTime.day().month().hour().minute());Text("\(test.answers.count) / \(test.requested) questions\(test.finished ? "" : " · interrompu")").font(.caption).foregroundStyle(.secondary)};Spacer();Text(test.percent.map {"\($0) %"} ?? "À vérifier").font(.subheadline.bold());Image(systemName:"chevron.right").font(.caption)}.padding(12).background(.white,in:RoundedRectangle(cornerRadius:12))
+                    HStack {VStack(alignment:.leading,spacing:3) {Text(test.completed,format:.dateTime.day().month().hour().minute());Text("\(test.answers.count) / \(test.requested) questions\(test.finished ? "" : " · interrompu")").font(.caption).foregroundStyle(.secondary)};Spacer();Text(test.percent.map {"\($0) %"} ?? "À vérifier").font(.subheadline.bold());Image(systemName:"chevron.right").font(.caption)}.padding(12).background(Palette.surface,in:RoundedRectangle(cornerRadius:12))
                 }.buttonStyle(.plain)}
             }
         }.padding(18)}.background(Palette.ivory).navigationTitle("Tests de mémorisation").navigationBarTitleDisplayMode(.inline)

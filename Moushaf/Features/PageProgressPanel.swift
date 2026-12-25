@@ -39,7 +39,7 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             if filtered.isEmpty {Text("Indique un numéro de page entre 1 et 604.").font(.caption).foregroundStyle(.secondary)}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:8),spacing:6) {
                 ForEach(filtered) {page in
-                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
+                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.brand)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
                 }
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),alignment:.leading,spacing:9) {ForEach(PageMastery.allCases,id:\.rawValue) {status in HStack(spacing:4) {Circle().fill(status.color).frame(width:9,height:9);Text(status.rawValue).font(.system(size:10)).lineLimit(2)}}}
@@ -58,7 +58,7 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
                     if slot<offset {Color.clear.frame(height:39)}
                     else if let date=calendar.date(byAdding:.day,value:slot-offset,to:start) {
                         let number=data.count(on:date),today=calendar.isDate(date,inSameDayAs:store.clock.now())
-                        Button {selectedDay=StudyDaySelection(id:date,results:data.sessions(on:date,calendar:calendar))} label:{VStack(spacing:2) {Text("\(slot-offset+1)").font(.system(size:12,weight:.medium));if number>0 {Image(systemName:"checkmark.circle.fill").font(.system(size:10)).foregroundStyle(today ? .white : .green)} else {Color.clear.frame(height:10)}}.frame(maxWidth:.infinity,minHeight:39).background(today ? Palette.burgundy : Palette.ivory,in:RoundedRectangle(cornerRadius:8)).foregroundStyle(today ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityLabel(date.formatted(date:.complete,time:.omitted)).accessibilityValue("\(number) séance\(number==1 ? "" : "s")").accessibilityIdentifier("calendar-day-\(dateKey(date))")
+                        Button {selectedDay=StudyDaySelection(id:date,results:data.sessions(on:date,calendar:calendar))} label:{VStack(spacing:2) {Text("\(slot-offset+1)").font(.system(size:12,weight:.medium));if number>0 {Image(systemName:"checkmark.circle.fill").font(.system(size:10)).foregroundStyle(today ? .white : .green)} else {Color.clear.frame(height:10)}}.frame(maxWidth:.infinity,minHeight:39).background(today ? Palette.brand : Palette.ivory,in:RoundedRectangle(cornerRadius:8)).foregroundStyle(today ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityLabel(date.formatted(date:.complete,time:.omitted)).accessibilityValue("\(number) séance\(number==1 ? "" : "s")").accessibilityIdentifier("calendar-day-\(dateKey(date))")
                     }
                 }
             }
@@ -77,7 +77,7 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             VStack(spacing:10) {
                 HStack {Circle().fill(page.status.color).frame(width:12,height:12);Text(page.status.rawValue).font(.system(size:14,weight:.semibold));Spacer()}.padding(.horizontal,18).padding(.top,12)
                 StudyHistoryList(results:page.history,page:page.id,open:open)
-                Button {dismiss();open(page.id,nil)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(12).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.padding(.horizontal,18).padding(.bottom,12).accessibilityIdentifier("page-history-open")
+                Button {dismiss();open(page.id,nil)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.padding(.horizontal,18).padding(.bottom,12).accessibilityIdentifier("page-history-open")
             }.background(Palette.ivory).navigationTitle("Page \(page.id)").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
         }.tint(Palette.burgundy).presentationDetents([.medium,.large])
     }

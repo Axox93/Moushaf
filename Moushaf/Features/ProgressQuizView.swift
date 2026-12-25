@@ -23,14 +23,14 @@ import SwiftUI
                     if challenge {Text("Défi personnel : ton score est comparé au meilleur score précédent.").foregroundStyle(.secondary)}
                     Text("Ce quiz de repérage ne valide pas automatiquement la mémorisation.").font(.subheadline)
                     if let error=store.error {Text(error).foregroundStyle(.red)}
-                    Button("Terminer") {dismiss()}.buttonStyle(.borderedProminent)
+                    Button("Terminer") {dismiss()}.buttonStyle(.borderedProminent).tint(Palette.brand)
                 } else {
                     let question=questions[index]
                     Text("Question \(index+1) sur \(questions.count)").font(.headline)
                     Text("À quelle sourate appartient ce verset ?").font(.system(size:25,weight:.bold,design:.serif))
                     Text(question.text).font(.custom("AmiriQuran-Regular",size:28)).frame(maxWidth:.infinity,alignment:.trailing).environment(\.layoutDirection,.rightToLeft).dashboardCard()
                     ForEach(question.options,id:\.self) {chapter in
-                        Button {answer=chapter;if chapter==question.chapter {score+=1}} label:{HStack {Text(ChapterNames.name(chapter));Spacer();if let answer,chapter==question.chapter {Image(systemName:"checkmark.circle.fill")} else if answer==chapter {Image(systemName:"xmark.circle")}}.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(Color.white,in:RoundedRectangle(cornerRadius:16))}.disabled(answer != nil).accessibilityIdentifier("quiz-option-\(chapter)")
+                        Button {answer=chapter;if chapter==question.chapter {score+=1}} label:{HStack {Text(ChapterNames.name(chapter));Spacer();if let answer,chapter==question.chapter {Image(systemName:"checkmark.circle.fill")} else if answer==chapter {Image(systemName:"xmark.circle")}}.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(Palette.surface,in:RoundedRectangle(cornerRadius:16))}.disabled(answer != nil).accessibilityIdentifier("quiz-option-\(chapter)")
                     }
                     if let answer {
                         Text(answer==question.chapter ? "Bonne réponse" : "Réponse : \(ChapterNames.name(question.chapter))").font(.headline)
@@ -39,7 +39,7 @@ import SwiftUI
                         Button(index==questions.count-1 ? "Voir mon résultat" : "Question suivante") {
                             index+=1;self.answer=nil
                             if index==questions.count,!saved {store.saveQuiz(correct:score,total:questions.count,challenge:challenge,id:resultID);saved=true}
-                        }.buttonStyle(.borderedProminent).accessibilityIdentifier("quiz-next")
+                        }.buttonStyle(.borderedProminent).tint(Palette.brand).accessibilityIdentifier("quiz-next")
                     }
                 }
             }.padding(20)}.background(Palette.ivory).navigationTitle(challenge ? "Défi personnel" : "Questions du jour").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}

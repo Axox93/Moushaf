@@ -43,7 +43,7 @@ struct StudySessionDestination:Identifiable {
             VStack(spacing:16) {
                 HStack {Button {moveWeek(-7)} label:{Image(systemName:"chevron.left").frame(width:40,height:36)};Spacer();Text(week.formatted(.dateTime.month(.wide).year())).font(.headline);Spacer();Button {moveWeek(7)} label:{Image(systemName:"chevron.right").frame(width:40,height:36)}}
                 HStack(spacing:4) {ForEach(days,id:\.self) {date in let active=Calendar.current.isDate(date,inSameDayAs:selected);Button {selected=date} label:{VStack(spacing:10) {Text(date,format:.dateTime.weekday(.narrow)).font(.caption);Text(date,format:.dateTime.day()).font(.headline)}.frame(maxWidth:.infinity).padding(.vertical,10).background(active ? .white.opacity(0.18) : Color.clear,in:RoundedRectangle(cornerRadius:13))}.accessibilityLabel(date.formatted(date:.complete,time:.omitted))}}
-            }.padding(12).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)
+            }.padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)
             Text(selected.formatted(date:.complete,time:.omitted).capitalized).studyHeading()
             dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))
             revisionCard
@@ -146,7 +146,7 @@ struct StudySessionDestination:Identifiable {
                             if done {undoPart=part;undoPresented=true} else {validationPart=part}
                         } label:{
                             HStack(spacing:-6) {Image(systemName:done ? "checkmark" : "checkmark");if done && review {Image(systemName:"checkmark")}}
-                                .font(.system(size:16,weight:.semibold)).foregroundStyle(done ? .green : .white).frame(width:40,height:38).background(done ? Color.green.opacity(0.08) : Palette.burgundy,in:RoundedRectangle(cornerRadius:11))
+                                .font(.system(size:16,weight:.semibold)).foregroundStyle(done ? .green : .white).frame(width:40,height:38).background(done ? Color.green.opacity(0.08) : Palette.brand,in:RoundedRectangle(cornerRadius:11))
                         }.buttonStyle(.plain).disabled(!store.clock.calendar.isDateInToday(selected))
                         .accessibilityLabel(done ? "Annuler la validation" : "Valider cette partie")
                         .accessibilityIdentifier("planning-validate-\(block.rawValue)-\(first.id)")

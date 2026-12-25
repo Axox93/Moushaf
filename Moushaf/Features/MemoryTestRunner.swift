@@ -87,7 +87,7 @@ import SwiftUI
                 control("Passer","forward.end",id:"memory-skip") {Task {await finishQuestion(skipped:true)}}
                 control("Révéler la suite","eye.slash",id:"memory-reveal") {if let question {hint=true;hinted.formUnion(question.wordIDs)}}
                 control("Terminer et vérifier","checkmark.circle",id:"memory-finish") {Task {await finishQuestion(skipped:false)}}
-                Button {Task {await toggleMicrophone()}} label:{Image(systemName:voice.active ? "waveform" : "mic.fill").font(.system(size:23)).foregroundStyle(.white).frame(width:48,height:48).background(voice.active ? Palette.burgundy : Color.orange,in:Circle())}.accessibilityLabel(voice.active ? "Mettre la récitation en pause" : "Réciter la suite").accessibilityIdentifier("memory-microphone")
+                Button {Task {await toggleMicrophone()}} label:{Image(systemName:voice.active ? "waveform" : "mic.fill").font(.system(size:23)).foregroundStyle(.white).frame(width:48,height:48).background(voice.active ? Palette.brand : Color.orange,in:Circle())}.accessibilityLabel(voice.active ? "Mettre la récitation en pause" : "Réciter la suite").accessibilityIdentifier("memory-microphone")
             }.disabled(busy || !ready).padding(.horizontal,12).padding(.vertical,10)
         }.background(paper)
     }

@@ -34,7 +34,7 @@ import SwiftUI
                 }
             }.background(Palette.ivory)
             .safeAreaInset(edge:.bottom) {
-                Button { advance() } label:{ HStack { Spacer();Text(step==3 ? "Actualiser mon programme" : "Continuer").font(.headline);Image(systemName:"arrow.right");Spacer() }.padding(19).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white) }
+                Button { advance() } label:{ HStack { Spacer();Text(step==3 ? "Actualiser mon programme" : "Continuer").font(.headline);Image(systemName:"arrow.right");Spacer() }.padding(19).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white) }
                     .accessibilityIdentifier("programme-continue").padding(.horizontal,20).padding(.vertical,12).background(Palette.ivory)
             }
             .navigationTitle(store.archive.configuration==nil ? "Créer mon programme" : "Modifier mon programme").navigationBarTitleDisplayMode(.inline)
@@ -46,7 +46,7 @@ import SwiftUI
         }.tint(accent)
     }
     private func title(_ text:String)->some View { Text(text).font(.system(size:30,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy).fixedSize(horizontal:false,vertical:true) }
-    private func card<Content:View>(@ViewBuilder content:()->Content)->some View { content().padding(18).frame(maxWidth:.infinity,alignment:.leading).background(.white,in:RoundedRectangle(cornerRadius:22)).overlay(RoundedRectangle(cornerRadius:22).stroke(.black.opacity(0.045))).shadow(color:.black.opacity(0.025),radius:12,y:4) }
+    private func card<Content:View>(@ViewBuilder content:()->Content)->some View { content().padding(18).frame(maxWidth:.infinity,alignment:.leading).background(Palette.surface,in:RoundedRectangle(cornerRadius:22)).overlay(RoundedRectangle(cornerRadius:22).stroke(.black.opacity(0.045))).shadow(color:.black.opacity(0.025),radius:12,y:4) }
     private var knowledge:some View {
         VStack(alignment:.leading,spacing:18) {
             HStack { Text("Que connais-tu déjà ?").font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy);Spacer();Text("\(known.count) / 6 236").font(.caption.bold()).foregroundStyle(accent).accessibilityIdentifier("programme-known-verse-count") }
@@ -65,7 +65,7 @@ import SwiftUI
                         let count=known.filter {$0.hasPrefix("\(chapter.id):")}.count
                         Button { toggleChapter(chapter) } label:{Image(systemName:count==chapter.verseCount ? "checkmark.circle.fill" : count>0 ? "minus.circle.fill" : "circle").font(.title3).foregroundStyle(count>0 ? accent : .secondary).frame(width:30,height:48)}.accessibilityLabel("Acquis de \(chapter.name)")
                         Button { verseChapter=chapter } label:{ HStack { Text("\(chapter.id)").font(.caption).foregroundStyle(accent);Text(chapter.name).font(.subheadline.bold()).foregroundStyle(.primary);Spacer();Text("\(count) / \(chapter.verseCount)").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) } }.frame(minHeight:52).accessibilityIdentifier("knowledge-chapter-\(chapter.id)")
-                    }.padding(.horizontal,12).background(known.contains("\(chapter.id):1") ? accent.opacity(0.045) : .white)
+                    }.padding(.horizontal,12).background(known.contains("\(chapter.id):1") ? accent.opacity(0.10) : Palette.surface)
                     Divider().padding(.leading,50)
                 }
             }.clipShape(RoundedRectangle(cornerRadius:20))
@@ -77,7 +77,7 @@ import SwiftUI
             Text("Choisis ce que tu veux apprendre. Les versets que tu connais resteront dans tes révisions.").foregroundStyle(.secondary)
             LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
                 ForEach(Array(zip(["Juz ’Amma","Juz Tabarak","Plusieurs juz","Sourates","Passage","Coran entier"],["moon.stars","sparkles","square.stack","books.vertical","text.alignleft","book"])),id:\.0) { name,icon in
-                    Button { chooseGoal(name) } label:{ VStack(alignment:.leading,spacing:16) { HStack {Image(systemName:icon).font(.title3);Spacer();if goal==name {Image(systemName:"checkmark.circle.fill")} };Text(name).font(.subheadline.bold()) }.padding(18).frame(maxWidth:.infinity,minHeight:110,alignment:.leading).background(goal==name ? Palette.burgundy : .white,in:RoundedRectangle(cornerRadius:23)).foregroundStyle(goal==name ? .white : Palette.burgundy) }.accessibilityIdentifier("goal-\(name)")
+                    Button { chooseGoal(name) } label:{ VStack(alignment:.leading,spacing:16) { HStack {Image(systemName:icon).font(.title3);Spacer();if goal==name {Image(systemName:"checkmark.circle.fill")} };Text(name).font(.subheadline.bold()) }.padding(18).frame(maxWidth:.infinity,minHeight:110,alignment:.leading).background(goal==name ? Palette.brand : Palette.surface,in:RoundedRectangle(cornerRadius:23)).foregroundStyle(goal==name ? .white : Palette.burgundy) }.accessibilityIdentifier("goal-\(name)")
                 }
             }
             if goal=="Plusieurs juz" { multiJuz }
@@ -92,7 +92,7 @@ import SwiftUI
     }
     private var multiJuz:some View {
         LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:5),spacing:8) { ForEach(1...30,id:\.self) { number in
-            Button { var values=Set(config.selectedJuzs ?? []);if !values.insert(number).inserted {values.remove(number)};config.selectedJuzs=values.sorted() } label:{Text("\(number)").frame(maxWidth:.infinity,minHeight:42).background((config.selectedJuzs ?? []).contains(number) ? Palette.burgundy : .white,in:RoundedRectangle(cornerRadius:12)).foregroundStyle((config.selectedJuzs ?? []).contains(number) ? .white : Palette.burgundy)}.accessibilityLabel("Juz \(number)")
+            Button { var values=Set(config.selectedJuzs ?? []);if !values.insert(number).inserted {values.remove(number)};config.selectedJuzs=values.sorted() } label:{Text("\(number)").frame(maxWidth:.infinity,minHeight:42).background((config.selectedJuzs ?? []).contains(number) ? Palette.brand : Palette.surface,in:RoundedRectangle(cornerRadius:12)).foregroundStyle((config.selectedJuzs ?? []).contains(number) ? .white : Palette.burgundy)}.accessibilityLabel("Juz \(number)")
         } }
     }
     private var multiChapters:some View {
@@ -105,7 +105,7 @@ import SwiftUI
             Picker("Unité",selection:$unit) { Text("Lignes").tag("Lignes");Text("Versets").tag("Versets");Text("Pages").tag("Pages");if unit=="Fraction de page" {Text("Fraction").tag("Fraction de page")} }.pickerStyle(.segmented).disabled(config.level=="Intensif").onChange(of:unit) { _,value in if config.level != "Intensif" { config.quantityMode=value } }
             ForEach(Array(zip(["Débutant","Intermédiaire","Intensif"],["leaf","sunrise","flame"])),id:\.0) { name,icon in
                 Button { let chosen=name=="Intensif" ? "Pages" : unit=="Versets" ? "Versets" : "Lignes";config.setRhythm(name,unit:chosen);unit=chosen } label:{
-                    card { HStack(spacing:14) { Image(systemName:icon).font(.title2).foregroundStyle(accent).frame(width:48,height:48).background(Color(red:1,green:0.91,blue:0.88),in:Circle());VStack(alignment:.leading,spacing:5) {Text(name).font(.headline).foregroundStyle(Palette.burgundy);Text(name=="Intensif" ? "1 page par séance · ajustable" : "\(name=="Débutant" ? 3 : 8) \(unit=="Versets" ? "versets" : "lignes") par séance").font(.subheadline).foregroundStyle(.secondary)};Spacer();Image(systemName:config.level==name ? "checkmark.circle.fill" : "circle").foregroundStyle(config.level==name ? accent : .secondary) } }
+                    card { HStack(spacing:14) { Image(systemName:icon).font(.title2).foregroundStyle(accent).frame(width:48,height:48).background(Palette.burgundy.opacity(0.08),in:Circle());VStack(alignment:.leading,spacing:5) {Text(name).font(.headline).foregroundStyle(Palette.burgundy);Text(name=="Intensif" ? "1 page par séance · ajustable" : "\(name=="Débutant" ? 3 : 8) \(unit=="Versets" ? "versets" : "lignes") par séance").font(.subheadline).foregroundStyle(.secondary)};Spacer();Image(systemName:config.level==name ? "checkmark.circle.fill" : "circle").foregroundStyle(config.level==name ? accent : .secondary) } }
                 }.accessibilityIdentifier("rhythm-\(name)")
             }
             card { VStack(alignment:.leading,spacing:16) { Text("Quantité personnalisée").font(.headline).foregroundStyle(Palette.burgundy);HStack { Button { changeQuantity(-1) } label:{Image(systemName:"minus").frame(width:46,height:46).background(.gray.opacity(0.06),in:Circle())};Spacer();Text(String(format:"%.2g",config.quantity ?? 3)).font(.system(size:36,weight:.bold)).foregroundStyle(accent);Text(unitLabel).font(.headline);Spacer();Button {changeQuantity(1)} label:{Image(systemName:"plus").frame(width:46,height:46).background(.gray.opacity(0.06),in:Circle())} }.accessibilityIdentifier("programme-quantity");if config.level=="Intensif" { Text("Intensif est toujours calculé en pages réelles du moushaf.").font(.caption).foregroundStyle(.secondary) };Toggle("Terminer le dernier verset",isOn:Binding(get:{config.finishVerse ?? true},set:{config.finishVerse=$0})) } }
@@ -121,12 +121,12 @@ import SwiftUI
             Text("Tes leçons et tes révisions seront réparties sur les jours sélectionnés.").foregroundStyle(.secondary)
             LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:8) {
                 ForEach(Array(zip([2,3,4,5,6,7,1],["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"])),id:\.0) { day,label in
-                    Button { if config.weekdays.contains(day) {config.weekdays.removeAll {$0==day}} else {config.weekdays.append(day)} } label:{Text(label).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:48).background(config.weekdays.contains(day) ? Palette.burgundy : .white,in:RoundedRectangle(cornerRadius:17)).foregroundStyle(config.weekdays.contains(day) ? .white : .secondary)}
+                    Button { if config.weekdays.contains(day) {config.weekdays.removeAll {$0==day}} else {config.weekdays.append(day)} } label:{Text(label).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:48).background(config.weekdays.contains(day) ? Palette.brand : Palette.surface,in:RoundedRectangle(cornerRadius:17)).foregroundStyle(config.weekdays.contains(day) ? .white : .secondary)}
                 }
                 Button("Tous") { config.weekdays=Array(1...7) }.frame(maxWidth:.infinity,minHeight:48).background(.pink.opacity(0.09),in:RoundedRectangle(cornerRadius:17))
             }
             card { VStack(alignment:.leading,spacing:18) { Label("Revoir tous mes acquis en",systemImage:"arrow.triangle.2.circlepath").font(.headline).foregroundStyle(Palette.burgundy);Picker("Cycle de révision",selection:$cycleUnit) {ForEach(["Jours","Semaines","Mois"],id:\.self) {Text($0)}}.pickerStyle(.segmented).onChange(of:cycleUnit) {_,_ in cycle=min(cycleMaximum,cycle)};HStack {Button {cycle=max(1,cycle-1)} label:{Image(systemName:"minus").frame(width:44,height:44)};Spacer();Text("\(cycle) \(cycleLabel)").font(.title2.bold()).foregroundStyle(accent);Spacer();Button {cycle=min(cycleMaximum,cycle+1)} label:{Image(systemName:"plus").frame(width:44,height:44)}} } }
-            VStack(alignment:.leading,spacing:8) { Text(goal).font(.system(size:26,weight:.bold,design:.serif));Text("\(config.quantityLabel) par séance");if let end=estimatedEnd {Text("Fin estimée le \(end.formatted(date:.long,time:.omitted))").font(.subheadline)};Text("Estimation révisable, sans valider automatiquement la maîtrise.").font(.caption).opacity(0.8) }.padding(22).frame(maxWidth:.infinity,alignment:.leading).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:24)).foregroundStyle(.white)
+            VStack(alignment:.leading,spacing:8) { Text(goal).font(.system(size:26,weight:.bold,design:.serif));Text("\(config.quantityLabel) par séance");if let end=estimatedEnd {Text("Fin estimée le \(end.formatted(date:.long,time:.omitted))").font(.subheadline)};Text("Estimation révisable, sans valider automatiquement la maîtrise.").font(.caption).opacity(0.8) }.padding(22).frame(maxWidth:.infinity,alignment:.leading).background(Palette.brand,in:RoundedRectangle(cornerRadius:24)).foregroundStyle(.white)
         }
     }
     private var estimatedEnd:Date? {

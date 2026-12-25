@@ -1,6 +1,20 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testDarkPlanningAndSettingsHaveSemanticSurfaces() {
+        for screen in ["Planning","Settings","Progress"] {
+            let app=XCUIApplication();app.launchArguments=["--uitest-dark","--uitest-screen-\(screen)","--uitest-demo-data"];app.launch()
+            let title=screen=="Planning" ? "Mon planning" : screen=="Settings" ? "Réglages" : "Progrès"
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout:20))
+            let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Sombre-\(screen)";screenshot.lifetime = .keepAlways;add(screenshot)
+            app.terminate()
+        }
+    }
+    func testMadina1405TajweedPageTwoUsesCorrectedInk() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-2","-madina1405","YES"];app.launch()
+        XCTAssertTrue(app.buttons["quran-word-2:4:2"].waitForExistence(timeout:20))
+        let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Madina1405-p2-palette-corrigee";screenshot.lifetime = .keepAlways;add(screenshot)
+    }
     func testMemoryConfigurationDoesNotOfferTestWithoutLearnedContinuation() {
         let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-memory-empty"];app.launch()
         let entry=app.buttons["memory-test-entry"]

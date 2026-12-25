@@ -54,7 +54,7 @@ import SwiftUI
                 Button {
                     if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
-                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.burgundy,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
+                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.burgundy).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
                 }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.frame(minHeight:54)
         }.padding(.horizontal,16).padding(.vertical,4)
@@ -64,8 +64,7 @@ import SwiftUI
                 ScrollView {VStack {
                     Toggle("Vérifier les voyelles",isOn:$pronunciation).padding()
                     Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).padding(.horizontal).accessibilityIdentifier("voice-tajweed-corrections")
-                    Toggle("Analyse approfondie",isOn:$detailed).padding(.horizontal)
-                    Text("L’analyse approfondie utilise le modèle complet, plus lourd. Le contrôle des voyelles reste une aide automatique : certaines fautes peuvent passer inaperçues.").font(.caption).foregroundStyle(.secondary).padding()
+                    Text("Tilawa v6 · suivi et vérification acoustique sur cet iPhone. Certaines fautes peuvent passer inaperçues : vérifie les signalements.").font(.caption).foregroundStyle(.secondary).padding()
                     if allowFreeTracking {Toggle("Vérifier le passage affiché",isOn:$guided).padding();Text(guided ? "Détecte les erreurs possibles par rapport au verset de départ." : "Localise librement la récitation ; les sauts ne sont pas jugés contre un passage imposé.").font(.caption).foregroundStyle(.secondary).padding(.horizontal)}
                     VoiceControls(voice:voice,passage:selectedPassage,allowedWordIDs:allowedWordIDs,confirm:confirm).padding(.vertical)
                 }}

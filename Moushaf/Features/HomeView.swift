@@ -7,7 +7,7 @@ import SwiftData
         Canvas { context,size in
             let w=size.width,h=size.height
             let background=Path(CGRect(origin:.zero,size:size))
-            context.fill(background,with:.linearGradient(Gradient(colors:[Color(red:1,green:0.96,blue:0.86),Color(red:1,green:0.79,blue:0.67)]),startPoint:.zero,endPoint:CGPoint(x:w,y:h)))
+            context.fill(background,with:.linearGradient(Gradient(colors:[Palette.heroStart,Palette.heroEnd]),startPoint:.zero,endPoint:CGPoint(x:w,y:h)))
             context.fill(Path(ellipseIn:CGRect(x:w*0.68,y:h*0.35,width:42,height:42)),with:.color(Color(red:1,green:0.85,blue:0.49)))
             let cream=Palette.burgundy.opacity(0.22)
             var mosque=Path();mosque.addRect(CGRect(x:w*0.67,y:h*0.73,width:w*0.25,height:h*0.27))
@@ -64,6 +64,7 @@ import SwiftData
                         shortcut("Bilan","chart.bar") {showProgress=true}
                     }
                     statistics
+                    HomeObjectiveCard(store:learning,open:{openProgramme?(0)})
                     PlanningCard(store:learning,openDay:{openProgramme?(0)},openWeek:{openProgramme?(1)})
                     Text("Cette semaine").font(.system(size:23,weight:.bold,design:.serif))
                     week.dashboardCard()
@@ -81,7 +82,7 @@ import SwiftData
                 }.padding(.horizontal,18).padding(.vertical,12)
             }.background(Palette.ivory)
                 .navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
-                .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(.white,in:Circle())}.accessibilityLabel("Réglages")}}
+                .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(Palette.surface,in:Circle())}.accessibilityLabel("Réglages")}}
                 .sheet(isPresented:$showProgress) {ProgressViewScreen(open:{page,ref in showProgress=false;if let openPosition {openPosition(page,ref)} else {open(page)}})}
                 .task {await learning.prepare();learning.ensureCurrentDayPlan()}
         }.foregroundStyle(Palette.burgundy)
@@ -94,7 +95,7 @@ import SwiftData
                 Text(preferredName.isEmpty ? "As Salamou ‘Alaykoum" : "As Salamou ‘Alaykoum \(preferredName)").font(.system(size:29,weight:.bold,design:.serif)).lineLimit(2).minimumScaleFactor(0.85)
                 if let p=history.positions.first {Text("\(ChapterNames.name(p.chapter)) · Verset \(p.verse) · p. \(p.page)").font(.subheadline.bold()).lineLimit(2)}
                 else {Text("Le Coran, au quotidien").font(.subheadline)}
-                Button {if let p=history.positions.first,let openPosition {openPosition(p.page,p.wordID ?? p.reference)} else {open(hasRead ? lastPage : 1)}} label:{Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"book.fill").font(.headline).padding(.horizontal,18).padding(.vertical,11).background(Palette.burgundy,in:Capsule()).foregroundStyle(.white)}
+                Button {if let p=history.positions.first,let openPosition {openPosition(p.page,p.wordID ?? p.reference)} else {open(hasRead ? lastPage : 1)}} label:{Label(hasRead ? "Reprendre" : "Ouvrir",systemImage:"book.fill").font(.headline).padding(.horizontal,18).padding(.vertical,11).background(Palette.brand,in:Capsule()).foregroundStyle(.white)}
             }.padding(18).frame(maxWidth:.infinity,alignment:.leading)
         }.frame(minHeight:200).clipShape(RoundedRectangle(cornerRadius:23))
     }

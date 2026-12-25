@@ -4,12 +4,11 @@ import CryptoKit
 enum VoiceAssets {
     struct Asset:Sendable { let path:String;let bytes:Int;let sha256:String }
     static let files:[Asset]=[
-        .init(path:"tilawa-v3-full-c16-l256-int8@1/model.onnx",bytes:68114094,sha256:"411d8e8b2767953c456bb0fe1daa937b7de8631f8e88e8fbed647c3b09c4f6b0"),
-        .init(path:"tilawa-v3-lite-c16-l256-int8@1/model.onnx",bytes:24869045,sha256:"532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a"),
-        .init(path:"reference/ref-v3.json",bytes:8517268,sha256:"9e9cdfa8e6cf394306b0980d9a0db33040aa187fbb1ad2c797271eaf555ed077"),
-        .init(path:"tilawa-v5-word-microscope-int8@1/model.onnx",bytes:2293351,sha256:"419d9d508b8898e015043e64611961d63cbcee956f963f965b62f63827058013")
+        .init(path:"tilawa-v6-lite-int8@2/model.onnx",bytes:25730001,sha256:"fa3afec750979740f4477cee9837f9fbe07290eea239e11743baddb06f19d8a0"),
+        .init(path:"tilawa-v6-verifier-int8@2/verifier.onnx",bytes:13692713,sha256:"292b3eb01361e3d6c43b4ab07f68770026708e74abd0f9b0a91fc95057299a2a"),
+        .init(path:"reference/ref-v6-45.json",bytes:2274422,sha256:"09d628ac59dde4dd5f2c6cb159a3019f1ac95761c012d2eea347991aadc8ee08")
     ]
-    /// Validate every reuse, supplementing the SDK's size-only cached-file check.
+    /// Validate every reuse, in addition to the SDK’s SHA-256 verification.
     static func verifyCache(root:URL,discardCorrupt:Bool)throws->[String] {
         var verified:[String]=[]
         for asset in files {

@@ -29,7 +29,7 @@ import SwiftData
                     if let error=store.error { Text(error).foregroundStyle(.red) }
                     if store.archive.configuration==nil {
                         ContentUnavailableView("Mon programme",systemImage:"calendar.badge.plus",description:Text("Choisissez un passage, votre rythme et vos journées. Vos lectures libres restent indépendantes."))
-                        Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent)
+                        Button("Créer mon programme") { setup=true }.buttonStyle(.borderedProminent).tint(Palette.brand)
                     } else {
                         switch section { case -1:overview;case 4:today;case 5:calendar;case 2:progress;default:NavigationLink("Mots à retravailler") {ErrorsScreen(open:{page,ref in if let openPosition {openPosition(page,ref)} else {open(page)}})} }
                     }
@@ -91,7 +91,7 @@ import SwiftData
                 }
                 if let next=store.latest.filter({$0.due>store.clock.now()}).map(\.due).min() {Text("Prochaine révision le \(next.formatted(date:.abbreviated,time:.omitted))").font(.caption)}
             }.dashboardCard()
-            Button {setup=true} label:{Label("Modifier mon programme",systemImage:"pencil").font(.headline).frame(maxWidth:.infinity).padding(.vertical,18).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)}.accessibilityIdentifier("programme-edit")
+            Button {setup=true} label:{Label("Modifier mon programme",systemImage:"pencil").font(.headline).frame(maxWidth:.infinity).padding(.vertical,18).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)}.accessibilityIdentifier("programme-edit")
             HStack {Button("Mes séances") {section=0};Spacer();Button("Progression") {section=2};Spacer();Button("Mes erreurs") {section=3}}.font(.subheadline)
         }.foregroundStyle(Palette.burgundy)
     }
@@ -107,7 +107,7 @@ import SwiftData
                         if block == .sabaq,let config=store.archive.configuration,config.effectiveQuantityMode=="Pages" {Text("Objectif : \(config.quantityLabel) par séance").font(.subheadline.bold()).foregroundStyle(Palette.burgundy)}
                         Text("\(passage.lineCount) lignes · \(passage.pages.count) page(s) travaillée(s) · environ \(block == .sabaq ? max(3,passage.lineCount*3) : store.todaySettings.reviewMinutes) min").font(.caption).foregroundStyle(.secondary)
                         HStack {
-                            Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);presentSession() }.buttonStyle(.borderedProminent)
+                            Button(store.archive.draft?.passage.id==passage.id ? "Reprendre" : "Commencer",systemImage:"play.fill") { store.begin(block,passage:passage);presentSession() }.buttonStyle(.borderedProminent).tint(Palette.brand)
                             Button("Reporter") { store.postpone(block) }
                             if passage.lineCount>1 { Button("Réduire") {
                                 if let short=LearningSchedule.passage(from:passage.words,after:[],lines:max(1,passage.lineCount/2)) { store.begin(block,passage:short);presentSession() }
@@ -367,14 +367,14 @@ import SwiftData
                     Button("Recommencer le passage") { draft.revealed=[];draft.page=draft.passage.pages.first ?? draft.page;mask=100;save();Task { await voice.stop() } }.font(.subheadline)
                 } else if draft.stage==1 { Stepper("\(draft.repetitions) répétitions lues",value:$draft.repetitions,in:0...100).padding(.horizontal) }
                 if draft.stage==0 {
-                    Button(audio.playing ? "Pause" : "Écouter mon passage",systemImage:audio.playing ? "pause.fill" : "play.fill") { if audio.playing { audio.pause() } else { playPassage() } }.buttonStyle(.borderedProminent)
+                    Button(audio.playing ? "Pause" : "Écouter mon passage",systemImage:audio.playing ? "pause.fill" : "play.fill") { if audio.playing { audio.pause() } else { playPassage() } }.buttonStyle(.borderedProminent).tint(Palette.brand)
                     MiniPlayer()
                     Text("Suivi au verset : aucun minutage de mot n’est inventé.").font(.caption).foregroundStyle(.secondary)
                     if let audioError { Text(audioError).font(.caption).foregroundStyle(.secondary) }
                 }
                 HStack {
                     Button("Réécouter",systemImage:"headphones") { playPassage() }
-                    Spacer();Button(draft.stage==2 ? "Évaluer le passage" : "Étape suivante",systemImage:"arrow.right") { draft.stage+=1;save();Task { await voice.stop() } }.buttonStyle(.borderedProminent)
+                    Spacer();Button(draft.stage==2 ? "Évaluer le passage" : "Étape suivante",systemImage:"arrow.right") { draft.stage+=1;save();Task { await voice.stop() } }.buttonStyle(.borderedProminent).tint(Palette.brand)
                 }.padding()
             }
         }.background(Palette.ivory)
@@ -438,7 +438,7 @@ import SwiftData
                     }
                 }
             }
-            Button("✓ Terminer la séance") { store.complete(draft,grade:grade,note:note,tomorrow:tomorrow);finished=true }.buttonStyle(.borderedProminent).accessibilityIdentifier("learning-session-complete")
+            Button("✓ Terminer la séance") { store.complete(draft,grade:grade,note:note,tomorrow:tomorrow);finished=true }.buttonStyle(.borderedProminent).tint(Palette.brand).accessibilityIdentifier("learning-session-complete")
         }
     }
     private var result:some View {
@@ -449,7 +449,7 @@ import SwiftData
             Text("\(Int(draft.seconds/60)) min · \(draft.passage.lineCount) lignes · \(draft.hints.count) indices")
             Text(grade.rawValue)
             if let record=store.archive.results.first(where:{$0.id==draft.id}) { Text("Prochaine révision : \(record.due.formatted(date:.abbreviated,time:.omitted))") }
-            Button("Retour au programme") { dismiss() }.buttonStyle(.borderedProminent)
+            Button("Retour au programme") { dismiss() }.buttonStyle(.borderedProminent).tint(Palette.brand)
         }.padding().frame(maxHeight:.infinity)
     }
 }

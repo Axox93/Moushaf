@@ -47,6 +47,7 @@ struct LearningConfiguration:Codable {
     var selectedJuzs:[Int]?=nil
     var selectedChapters:[Int]?=nil
     var reviewCycleDays:Int?=nil
+    var reviewPagesPerDay:Int?=nil
     var effectiveQuantityMode:String {level=="Intensif" ? "Pages" : quantityMode ?? "Lignes"}
     var quantityLabel:String {
         let value=quantity ?? (effectiveQuantityMode=="Lignes" ? Double(dailyLines) : 1)
@@ -264,18 +265,11 @@ enum LearningSchedule {
         commit();persist()
     }
     func distributeReviewCycle(days:Int) {
-        let count=max(1,min(365,days)),records=latest
-        let today=clock.day(clock.now()),weekdays=archive.configuration?.weekdays ?? Array(1...7)
-        var dates=(1...count).map {clock.adding($0,to:today)}.filter {weekdays.contains(clock.calendar.component(.weekday,from:$0))}
-        if dates.isEmpty,let next=(1...7).map({clock.adding($0,to:today)}).first(where:{weekdays.contains(clock.calendar.component(.weekday,from:$0))}) {dates=[next]}
-        guard !dates.isEmpty else {return}
-        for (offset,record) in records.enumerated() {
-            guard let index=archive.results.firstIndex(where:{$0.id==record.id}) else { continue }
-            // Keep urgent difficulties; distribute successful acquisitions over
-            // the requested cycle without changing their history or mastery.
-            if record.grade == .forgotten || record.grade == .difficult || record.due<today { continue }
-            archive.results[index].due=dates[min(dates.count-1,offset*dates.count/max(1,records.count))]
-        }
+        guard var configuration=archive.configuration else {return}
+        configuration.reviewCycleDays=max(1,min(365,days))
+        // A daily budget, not edits to past results or a batch due on Monday.
+        configuration.reviewPagesPerDay=ReviewPacing.dailyPages(configuration:configuration,words:words,index:reviewWordIndex,clock:clock)
+        archive.configuration=configuration
         persist()
     }
     func declareAcquired(before page:Int) {

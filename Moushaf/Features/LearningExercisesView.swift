@@ -20,7 +20,7 @@ import SwiftUI
                         store.begin(.sabqi,passage:question.passage)
                         if var draft=store.archive.draft { draft.stage=2;draft.mask=question.mask;store.update(draft) }
                         presentedDraft=store.archive.draft;session=presentedDraft != nil
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(.borderedProminent).tint(Palette.brand)
                     Button("Autre passage") { choose() }
                 } else {
                     ContentUnavailableView("Pas encore de passage éligible",systemImage:"book",description:Text("Apprenez ou déclarez vos acquis, puis revenez ici. L’enchaînement demande deux versets consécutifs acquis."))

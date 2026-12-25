@@ -50,7 +50,7 @@ import SwiftData
                 Text("versets mémorisés").font(.subheadline)
                 Text("\(summary.completedJuzs) juz mémorisés").font(.caption.bold()).foregroundStyle(Palette.burgundy).padding(.horizontal,10).padding(.vertical,6).background(Color(red:1,green:0.77,blue:0.43),in:Capsule())
             }
-        }.padding(20).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20)).accessibilityIdentifier("progress-global-card")
+        }.padding(20).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).accessibilityIdentifier("progress-global-card")
     }
     private var metrics:some View {
         LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
@@ -104,7 +104,7 @@ import SwiftData
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:18) {
             Text(juz.title).font(.system(size:28,weight:.bold,design:.serif))
-            HStack(spacing:20) {Image(systemName:juz.fraction>=1 ? "checkmark.circle" : "book.closed").font(.system(size:49)).foregroundStyle(Color(red:1,green:0.77,blue:0.43));VStack(alignment:.leading,spacing:6) {Text("\(Int(juz.fraction*100)) %").font(.largeTitle.bold());Text(juz.status.rawValue);Text("\(juz.acquiredVerses) / \(juz.totalVerses) versets").font(.caption)}}.padding(22).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:20))
+            HStack(spacing:20) {Image(systemName:juz.fraction>=1 ? "checkmark.circle" : "book.closed").font(.system(size:49)).foregroundStyle(Color(red:1,green:0.77,blue:0.43));VStack(alignment:.leading,spacing:6) {Text("\(Int(juz.fraction*100)) %").font(.largeTitle.bold());Text(juz.status.rawValue);Text("\(juz.acquiredVerses) / \(juz.totalVerses) versets").font(.caption)}}.padding(22).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:20))
             VStack(alignment:.leading,spacing:15) {
                 Text("Progression par sourate").font(.system(size:20,weight:.bold,design:.serif))
                 ForEach(juz.chapters) {chapter in

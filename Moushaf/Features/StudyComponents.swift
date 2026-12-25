@@ -2,11 +2,11 @@ import SwiftUI
 import Charts
 
 extension View {
-    func studyCard()->some View {padding(14).background(.white,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Palette.burgundy.opacity(0.055)))}
+    func studyCard()->some View {padding(14).background(Palette.surface,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Palette.burgundy.opacity(0.055)))}
     func studyHeading()->some View {font(.system(size:22,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy)}
 }
 struct StudyPrimaryButton:ButtonStyle {
-    func makeBody(configuration:Configuration)->some View {configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:24).padding(14).background(Palette.burgundy.opacity(configuration.isPressed ? 0.8 : 1),in:RoundedRectangle(cornerRadius:15))}
+    func makeBody(configuration:Configuration)->some View {configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:24).padding(14).background(Palette.brand.opacity(configuration.isPressed ? 0.8 : 1),in:RoundedRectangle(cornerRadius:15))}
 }
 extension JuzStudyStatus {
     var color:Color {switch self {case .memorized:.green;case .learning:.yellow;case .fragile:.red;case .unstarted:.gray}}
@@ -17,7 +17,7 @@ struct StudyMetricsBar:View {
         HStack(alignment:.top,spacing:0) {ForEach(Array(values.enumerated()),id:\.offset) {i,value in
             if i>0 {Rectangle().fill(.white.opacity(0.2)).frame(width:1,height:43).padding(.horizontal,10)}
             VStack(spacing:5) {Text(value.0).font(.system(size:23,weight:.bold)).foregroundStyle(Color(red:1,green:0.77,blue:0.43)).minimumScaleFactor(0.7).lineLimit(1);Text(value.1).font(.caption).multilineTextAlignment(.center)}.frame(maxWidth:.infinity)
-        }}.padding(18).foregroundStyle(.white).background(Palette.burgundy,in:RoundedRectangle(cornerRadius:18))
+        }}.padding(18).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:18))
     }
 }
 struct StudyActivityChart:View {

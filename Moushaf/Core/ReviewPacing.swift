@@ -38,7 +38,7 @@ enum ReviewPacing {
     func pacedReviewWords(on date:Date,excluded:Set<String>=[])->[LearningWord] {
         guard let configuration=archive.configuration,configuration.weekdays.contains(clock.calendar.component(.weekday,from:date)) else {return []}
         let previous=(archive.dailyPlans ?? []).filter {$0.profileID==archive.profileID && $0.date<clock.day(date) && $0.schedulerVersion==2}.max {$0.date<$1.date}
-        let carry=previous.map {plan in
+        let carry:[String]=previous.map {plan -> [String] in
             let completed=planningCompleted(on:plan.date,review:true)
             return (plan.recent+plan.acquired).filter {!completed.contains($0)}
         } ?? []

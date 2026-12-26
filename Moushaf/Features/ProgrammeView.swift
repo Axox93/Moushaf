@@ -85,7 +85,7 @@ import SwiftData
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
                 Divider()
                 Text("Tous mes acquis en \(store.reviewCycleLabel)")
-                Text("Les versets à risque passent en premier. Une courte reprise peut s’ajouter si un passage risque d’être oublié avant la prochaine séance.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Jusqu’à \(store.reviewDailyPages) pages par jour de révision. Les portions non terminées sont reportées sans augmenter la charge quotidienne.").font(.subheadline).foregroundStyle(.secondary)
                 if let config=store.archive.configuration {
                     Text([2,3,4,5,6,7,1].filter {config.weekdays.contains($0)}.map {Calendar.current.weekdaySymbols[$0-1].capitalized}.joined(separator:" · ")).font(.subheadline).foregroundStyle(.secondary)
                 }

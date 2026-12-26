@@ -82,6 +82,8 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("TilawaReturnHome"))) {_ in destination=nil;tab=0}
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)) {_ in Task {await OfficialRecitationEngine.releaseWarmCache()}}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)) {_ in refreshProgramme()}
+        .onReceive(NotificationCenter.default.publisher(for:.NSCalendarDayChanged)) {_ in refreshProgramme()}
         .fullScreenCover(item:$previewTafsir) { target in UnifiedTafsirReader(reference:target.reference,initialAuthor:target.author) }
         .task {
             if CommandLine.arguments.contains("--uitest-reader") { open(520) }
@@ -105,6 +107,9 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
         .alert("Ouverture du Coran",isPresented:Binding(get:{openingError != nil},set:{if !$0 { openingError=nil }})) { Button("Fermer") {} } message:{ Text(openingError ?? "") }
     }
     private func open(_ page:Int) { destination=PageDestination(id:page) }
+    private func refreshProgramme() {
+        Task {let store=LearningProgramStore.shared;await store.prepare();store.ensureCurrentDayPlan()}
+    }
     private func openPosition(_ page:Int,_ reference:String?) { destination=PageDestination(id:page,reference:reference) }
     private func openReference(_ chapter:Int,_ verse:Int) {
         Task {

@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 @MainActor struct ReaderView:View {
+    var startReciting=false
     let initialPage:Int
     let initialReference:String?
     let studySession:StudySessionDestination?
@@ -44,6 +45,9 @@ import SwiftData
     @State private var readingSession=UUID()
     @State private var opened=false
     @State private var pagePicker=false
+    @State private var sectionName=""
+    @State private var showSection=false
+    @AppStorage("bookCurl") private var curl=false
     @State private var readerMenu=false
     @State private var validationChoices=false
     @State private var validationPreparing=false
@@ -62,14 +66,14 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil) { self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
+    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
     var body:some View {
         VStack(spacing:0) {
             Group {
                 HStack {
                     Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
                         .popover(isPresented:$readerMenu,attachmentAnchor:.rect(.bounds),arrowEdge:.top) {
-                            ReaderMenuPanel(page:number,browse:{menuAction {browsing=true}},choose:{menuAction {pageInput=String(number);pagePicker=true}},home:{menuAction {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}},closeSession:studySession==nil ? nil : {menuAction {rememberPosition();dismiss()}})
+                            ReaderMenuPanel(page:number,browse:{menuAction {browsing=true}},choose:{menuAction {pageInput=String(number);pagePicker=true}},more:{name in menuAction {sectionName=name;showSection=true}},home:{menuAction {rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)}},closeSession:studySession==nil ? nil : {menuAction {rememberPosition();dismiss()}})
                                 .presentationCompactAdaptation(.popover)
                         }
                     Spacer()
@@ -95,7 +99,7 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
@@ -167,6 +171,7 @@ import SwiftData
         .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,lastReview:pageEvidence.last,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
         .onChange(of:validationChoices) {_,_ in lastTick=Date()}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
+        .sheet(isPresented:$showSection) {readerSection}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected,focusTouchedWord:annotationWordFocused) } }
         .fullScreenCover(item:$tafsirDestination) { target in UnifiedTafsirReader(reference:target.reference) }
@@ -177,6 +182,26 @@ import SwiftData
         .confirmationDialog("Catégorie de l’erreur personnelle",isPresented:$errorCategory,titleVisibility:.visible) {
             ForEach(["Tajweed","Prononciation","Oubli","Inversion","Confusion","Enchaînement","Hésitation"],id:\.self) { category in Button(category) { if let word=model.selected { LearningProgramStore.shared.confirmError(wordID:word.id,page:number,category:category) } } }
         }
+    }
+    private func selectLocation(_ page:Int,_ id:String?) {showSection=false;jump(page,id)}
+    private var readerSection:some View {
+        NavigationStack {
+            Group {
+                switch sectionName {
+                case "Apparence":MushafAppearanceView()
+                case "Mes signets":BookmarksView(open:{selectLocation($0,nil)},openPosition:selectLocation)
+                case "Mes annotations":NotesView(reviewOnly:false,open:{selectLocation($0,nil)},openPosition:selectLocation)
+                default:
+                    List {
+                        let positions=ReadingHistoryStore.shared.positions
+                        if positions.isEmpty {Text("Aucune lecture récente")}
+                        ForEach(positions) {p in
+                            Button("\(ChapterNames.name(p.chapter)) · v. \(p.verse) · p. \(p.page)") {selectLocation(p.page,p.wordID ?? p.reference)}
+                        }
+                    }
+                }
+            }.navigationTitle(sectionName).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {showSection=false}}
+        }.tint(Palette.burgundy)
     }
     private func menuAction(_ action:@escaping @MainActor ()->Void) {
         readerMenu=false
@@ -322,6 +347,7 @@ import SwiftData
             voice.visiblePageStart = .init(chapter:first.chapter,verse:first.verse,word:first.position)
         }
         guard model.page?.id == number else { return }
+        let shouldStart=startReciting && !opened
         focusID=nil
         if !opened {
             #if DEBUG
@@ -335,6 +361,7 @@ import SwiftData
         if let focusID {model.recitationAnchor=model.page?.words.first {$0.id==focusID}}
         if voice.active,let location=voice.location,let current=model.page?.words.first(where:{$0.id==location.wordID}) {model.recitationAnchor=current;focusID=nil;if translationOpen {model.selected=current}}
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
+        if shouldStart,let passage=readerPassage {await voice.start(passage:passage)}
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}
         if CommandLine.arguments.contains("--uitest-masked") {textMasked=true}

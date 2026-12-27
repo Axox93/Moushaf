@@ -1,4 +1,20 @@
 import SwiftUI
+import AudioToolbox
+
+struct TestFeedbackSettings:View {
+    @AppStorage("testBuzz") private var buzz=true
+    @AppStorage("testTone") private var tone=1104
+    @AppStorage("testDelay") private var delay=2
+    @AppStorage("testLimit") private var limit=1
+    var body:some View {
+        Form {
+            Toggle("Vibration légère",isOn:$buzz)
+            Picker("Son",selection:$tone) {Text("Aucun").tag(0);Text("Clic").tag(1104);Text("Note").tag(1057)}
+            Stepper("Durée du résultat · \(delay) s",value:$delay,in:1...8)
+            Stepper("Fautes autorisées · \(limit)",value:$limit,in:0...5)
+        }.navigationTitle("Test de mémorisation").navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 /// Uses the same local acoustic engine as the Moushaf. Missing evidence is never a pass.
 @MainActor struct MemoryTestRunner:View {
@@ -8,6 +24,13 @@ import SwiftUI
     @State private var voice=RecitationController()
     @State private var index=0
     @State private var answers:[MemoryTestAnswer]=[]
+    @AppStorage("testBuzz") private var buzz=true
+    @AppStorage("testTone") private var tone=1104
+    @AppStorage("testDelay") private var delay=2
+    @AppStorage("testLimit") private var limit=1
+    @State private var pending:MemoryTestAnswer?
+    @State private var choices=false
+    @State private var retried=false
     @State private var result:MemoryTestResult?
     @State private var pageModel=ReaderModel()
     @State private var activePage=1
@@ -41,7 +64,7 @@ import SwiftUI
         NavigationStack {
             Group {
                 if let result {MemoryTestResultView(result:result,store:store,finish:{dismiss()})}
-                else {exercise}
+                else {exercise.disabled(pending != nil).overlay {if let pending {feedback(pending)}}}
             }.background(Palette.ivory).navigationTitle(result == nil ? "Test de mémorisation" : "Résultat du test").navigationBarTitleDisplayMode(.inline)
             .toolbar(result == nil ? .hidden : .visible,for:.navigationBar)
             .toolbar {ToolbarItem(placement:.topBarTrailing) {if result != nil {Button("Fermer") {dismiss()}.font(.caption)}}}
@@ -197,6 +220,43 @@ import SwiftUI
         endTask?.cancel();endTask=nil
         await stopAndCollect();AudioPlayer.shared.close()
         let answer=MemoryTestAnswer.assess(question:question,correct:correct,faults:Array(faults.values),hint:hint,earlierFault:earlierFault,skipped:skipped,unavailable:unavailable)
+        if skipped {await advance(answer);return}
+        let confirmed=answer.faults.filter {!$0.provisional}
+        let covered=correct.union(confirmed.map(\.wordID))
+        let complete=question.wordIDs.isSubset(of:covered) && !answer.faults.contains(where:{$0.provisional})
+        var evaluated=answer
+        if !unavailable && complete && confirmed.count<=limit && (!confirmed.isEmpty || retried) {
+            evaluated=MemoryTestAnswer(question:question,grade:.aided,usedHint:hint,selfCorrected:answer.selfCorrected,skipped:false,faults:answer.faults)
+        }
+        if buzz {UIImpactFeedbackGenerator(style:.light).impactOccurred()}
+        if tone>0 {AudioServicesPlaySystemSound(SystemSoundID(tone))}
+        let token=generation
+        withAnimation(.spring(duration:0.32)) {pending=evaluated}
+        try? await Task.sleep(for:.seconds(max(1,min(8,delay))))
+        guard generation==token,result==nil else {return}
+        if evaluated.grade == .failed || evaluated.grade == .unverified {choices=true;return}
+        await advance(evaluated)
+    }
+    private func feedback(_ answer:MemoryTestAnswer)->some View {
+        let count=answer.faults.filter {!$0.provisional}.count
+        let uncertain=answer.grade == .unverified
+        let retry=answer.grade == .failed || uncertain
+        let title=uncertain ? "À vérifier" : retry ? "À retravailler" : answer.grade == .clean ? "Excellent" : "Test réussi"
+        return ZStack {
+            Color.black.opacity(0.25).ignoresSafeArea()
+            VStack(spacing:16) {
+                Image(systemName:retry ? "arrow.clockwise.circle.fill" : "checkmark.circle.fill").font(.system(size:46)).foregroundStyle(retry ? Color.orange : Color.green)
+                Text(title).font(.title2.bold())
+                Text(uncertain ? "Récitation non confirmée" : "\(count) faute\(count>1 ? "s" : "")").font(.subheadline)
+                if choices {
+                    Button("Réessayer") {choices=false;pending=nil;retried=true;Task {await loadQuestion();busy=false}}.buttonStyle(StudyPrimaryButton())
+                    Button("Continuer") {choices=false;Task {await advance(answer)}}
+                }
+            }.padding(24).background(Palette.surface,in:RoundedRectangle(cornerRadius:22)).padding(32)
+        }.transition(.scale(scale:0.93).combined(with:.opacity))
+    }
+    private func advance(_ answer:MemoryTestAnswer)async {
+        pending=nil;choices=false;retried=false
         answers.append(answer)
         if index+1<questions.count {correct=[];visible=[];hinted=[];faults=[:];ready=false;index+=1;busy=false}
         else {await finishTest(finished:true);busy=false}

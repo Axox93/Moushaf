@@ -14,16 +14,19 @@ import CoreText
     }()
     /// Blend with a one-pixel erosion only at alpha edges. Solid interiors and
     /// unpremultiplied Tajwid hues remain intact; even a one-pixel dot survives.
-    static func refineRGBA(_ source:[UInt8],width:Int,height:Int,amount:Double=0.30)->[UInt8] {
+    static func refineRGBA(_ source:[UInt8],width:Int,height:Int,amount:Double=0.82)->[UInt8] {
         guard width>0,height>0,source.count==width*height*4 else {return source}
         var result=source
-        let weight=Int((min(0.30,max(0,amount))*1000).rounded())
+        let weight=Int((min(0.90,max(0,amount))*1000).rounded())
         for y in 0..<height {for x in 0..<width {
             let i=(y*width+x)*4,alpha=Int(source[i+3]);guard alpha>0 else {continue}
             let left=x>0 ? Int(source[i-1]) : 0,right=x+1<width ? Int(source[i+7]) : 0
             let above=y>0 ? Int(source[i-width*4+3]) : 0,below=y+1<height ? Int(source[i+width*4+3]) : 0
             let minimum=min(alpha,min(min(left,right),min(above,below)))
-            let refined=(alpha*(1000-weight)+minimum*weight+500)/1000
+            // Protect isolated dots and thin vowel marks by measuring cross-stroke support.
+            let supported=max(min(left,right),min(above,below))
+            let strength=minimum==0 && supported<100 ? min(weight,260) : weight
+            let refined=max(alpha*35/100,(alpha*(1000-strength)+minimum*strength+500)/1000)
             guard refined<alpha else {continue}
             for channel in 0..<3 {result[i+channel]=UInt8((Int(source[i+channel])*refined+alpha/2)/alpha)}
             result[i+3]=UInt8(refined)

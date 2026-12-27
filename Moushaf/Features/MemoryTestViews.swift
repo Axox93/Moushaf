@@ -27,7 +27,7 @@ import Charts
     private var fingerprint:String {"\(store.revision)-\(store.words.count)-\(scope.rawValue)-\(length.rawValue)-\(custom.sorted().joined(separator:","))"}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:16) {
-            Text("Configure ton test").font(.system(size:17,weight:.semibold))
+            HStack {Text("Configure ton test").font(.headline);Spacer();NavigationLink {TestFeedbackSettings()} label:{Image(systemName:"slider.horizontal.3")}.accessibilityLabel("Réglages du test")}
             VStack(alignment:.leading,spacing:10) {
                 Text("Parties à tester").font(.subheadline.bold())
                 ForEach(MemoryTestScope.allCases) {value in
@@ -102,9 +102,10 @@ struct MemoryTestSession:Identifiable {let id=UUID();let questions:[MemoryTestQu
             }.frame(maxWidth:.infinity).padding(18).background(Palette.brand,in:RoundedRectangle(cornerRadius:18)).foregroundStyle(.white)
             HStack {
                 metric(result.clean,"Sans faute",.green)
-                metric(result.aided,"Avec aide / reprise",.orange)
+                metric(result.aided,"Avec aide ou tolérance",.orange)
                 metric(result.failed,"À retravailler",.red)
             }
+            Text("\(result.answers.flatMap(\.faults).filter {!$0.provisional}.count) fautes confirmées · \(result.answers.filter(\.usedHint).count) avec indice · \(result.answers.filter(\.skipped).count) passées").font(.caption)
             if result.uncertain>0 {Text("\(result.uncertain) question(s) à vérifier, exclue(s) du score.").font(.caption).foregroundStyle(.orange)}
             if let percent=result.assistedPercent {Text("\(percent) % avec les réponses aidées · \(result.assessed) question(s) évaluée(s).").font(.caption).foregroundStyle(.secondary)}
             Text("Détail des questions").font(.headline)

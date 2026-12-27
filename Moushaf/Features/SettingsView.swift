@@ -20,6 +20,7 @@ struct ArchiveDocument:FileDocument {
                 NavigationLink {HighlightColorsView()} label:{row("Couleurs de surlignage","square.3.layers.3d")}
             }
             Section("Audio") {
+                NavigationLink {TestFeedbackSettings()} label:{row("Test de mémorisation","graduationcap")}
                 NavigationLink {VoiceSettingsView()} label:{row("Suivi vocal","mic")}
                 NavigationLink {AudioView()} label:{row("Écoute et téléchargements","headphones")}
             }
@@ -51,7 +52,7 @@ struct ArchiveDocument:FileDocument {
                     Text("Page tournée").tag(true)
                 }
                 if madina {
-                    Toggle("Écriture légèrement affinée",isOn:$lightInk).accessibilityIdentifier("madina-light-ink")
+                    Toggle("Écriture fine",isOn:$lightInk).accessibilityIdentifier("madina-light-ink")
                     Text("Même calligraphie et même disposition des mots.").font(.footnote).foregroundStyle(.secondary)
                     Text("Édition expérimentale · 98 versets sans repères de couleur. Suivi vocal à confirmer sur iPhone.").font(.footnote).foregroundStyle(.secondary)
                 }

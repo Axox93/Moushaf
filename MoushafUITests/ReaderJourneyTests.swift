@@ -63,13 +63,15 @@ final class ReaderJourneyTests:XCTestCase {
         let enabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"enabled == true"),object:start)
         XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:15),.completed);start.tap()
         let microphone=app.buttons["memory-microphone"]
-        XCTAssertTrue(microphone.waitForExistence(timeout:15));microphone.tap()
+        XCTAssertTrue(microphone.waitForExistence(timeout:15))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","microphone est désactivé")).firstMatch.waitForExistence(timeout:8))
         let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Test-memorisation-microphone-indisponible";screenshot.lifetime = .keepAlways;add(screenshot)
         for _ in 0..<5 {
-            let verify=app.buttons["Terminer et vérifier"]
+            let verify=app.buttons["memory-finish"]
             for _ in 0..<3 {if verify.isHittable {break};app.swipeUp()}
             XCTAssertTrue(verify.waitForExistence(timeout:8));verify.tap()
+            let next=app.buttons["Continuer"]
+            XCTAssertTrue(next.waitForExistence(timeout:8));next.tap()
         }
         XCTAssertTrue(app.navigationBars["Résultat du test"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["5 question(s) à vérifier, exclue(s) du score."].exists)
@@ -154,6 +156,16 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout:8))
         undo.tap()
         XCTAssertTrue(app.staticTexts["Validation annulée"].firstMatch.waitForExistence(timeout:8))
+    }
+    func testConsecutivePageTurnsAfterNeighborRefresh() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-page-520"];app.launch()
+        XCTAssertTrue(app.buttons["quran-word-50:36:1"].waitForExistence(timeout:20))
+        var previous=520
+        for n in [521,522,523,522,521,520] {
+            turnBook(app,forward:n>previous)
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page \(n) ·")).firstMatch.waitForExistence(timeout:8))
+            previous=n
+        }
     }
     func testNativeBookCurlMovesInArabicDirectionAndPreservesWordSelectionAndZoom() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-520"];app.launch()

@@ -3,6 +3,23 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testPartialTimingDoesNotDiscardAtTalaqSix() throws {
+        let q=try XCTUnwrap(Reciter.all.first {$0.id=="Abu_Bakr_Ash-Shaatree_128kbps"})
+        let cues=q.timings(chapter:65,verse:6)
+        XCTAssertEqual(Reciter.position(at:500,in:cues),1)
+        XCTAssertEqual(Reciter.position(at:31000,in:cues),18)
+        XCTAssertEqual(Reciter.position(at:50949,in:cues),32)
+        XCTAssertNil(Reciter.position(at:50950,in:cues))
+        XCTAssertNil(Reciter.position(at:45045,in:cues))
+        XCTAssertEqual(Reciter.position(at:2415,in:cues),1)
+    }
+    func testEndEvidenceIndependentOfCursor() {
+        let last="100:2:2"
+        XCTAssertTrue(MemoryTestBoundary.reached(last:last,verified:[last],readable:[],confirmedFault:false))
+        XCTAssertTrue(MemoryTestBoundary.reached(last:last,verified:[],readable:[last],confirmedFault:false))
+        XCTAssertTrue(MemoryTestBoundary.reached(last:last,verified:[],readable:[],confirmedFault:true))
+        XCTAssertFalse(MemoryTestBoundary.reached(last:last,verified:["99:8:1"],readable:[],confirmedFault:false))
+    }
     func testReaderListeningBoundaries() throws {
         let nav=try QuranNavigation.bundled()
         XCTAssertEqual(ListeningStop.verse.end(2,3,in:nav),2003)

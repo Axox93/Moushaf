@@ -158,3 +158,10 @@ struct MemoryQuestionPool {
         tests.append(result);next.memoryTests=tests;try commit(next)
     }
 }
+
+/// Stop capture on evidence of the endpoint. Scoring still requires verified words.
+enum MemoryTestBoundary {
+    static func reached(last:String,verified:Set<String>,readable:Set<String>,confirmedFault:Bool)->Bool {
+        verified.contains(last) || readable.contains(last) || confirmedFault
+    }
+}

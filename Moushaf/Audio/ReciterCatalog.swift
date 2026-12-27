@@ -23,6 +23,19 @@ struct Reciter:Identifiable,Hashable {
     ]
     var prefix:String {id=="Husary_64kbps" ? "husary" : id}
     func source(_ c:Int,_ v:Int)->String {"https://everyayah.com/data/"+id+String(format:"/%03d%03d.mp3",c,v)}
+    // Bridge only sub-frame gaps between adjacent words. Keep missing words and pauses blank.
+    static func position(at ms:Int,in cues:[[Int]])->Int? {
+        var previous:[Int]?
+        for cue in cues where cue.count==3 {
+            if ms<cue[1] {
+                if let p=previous,cue[0]==p[0]+1,cue[1]-p[2]<=20 {return p[0]}
+                return nil
+            }
+            if ms<cue[2] {return cue[0]}
+            previous=cue
+        }
+        return nil
+    }
     func timings(chapter:Int,verse:Int)->[[Int]] {
         guard let url=Bundle.main.url(forResource:"timings",withExtension:"sqlite",subdirectory:"Corpus") else {return []}
         var db:OpaquePointer?,stmt:OpaquePointer?

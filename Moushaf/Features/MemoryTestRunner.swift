@@ -50,6 +50,7 @@ struct TestFeedbackSettings:View {
     @State private var closing=false
     @State private var message:String?
     @State private var segment=0
+    @State private var autoAdvance:Task<Void,Never>?
     @State private var endTask:Task<Void,Never>?
     @State private var generation=UUID()
     private var question:MemoryTestQuestion? {questions.indices.contains(index) ? questions[index] : nil}
@@ -72,13 +73,15 @@ struct TestFeedbackSettings:View {
         }.tint(Palette.burgundy).preferredColorScheme(theme=="Nuit" || theme=="OLED" ? .dark : .light)
         .confirmationDialog("Terminer ce test ?",isPresented:$closing,titleVisibility:.visible) {
             Button("Enregistrer et terminer") {Task {await finishTest(finished:false)}}
-            Button("Continuer",role:.cancel) {}
+            Button("Continuer",role:.cancel) {updateEvidence()}
         }
         .task(id:index) {await loadQuestion()}
+        .onChange(of:voice.verifiedWordIDs) {_,_ in updateEvidence()}
+        .onChange(of:voice.readableWords) {_,_ in updateEvidence()}
         .onChange(of:voice.location) {_,_ in updateEvidence()}
         .onChange(of:voice.alerts) {_,_ in updateEvidence()}
         .onChange(of:voice.state) {_,state in if state == .failed {unavailable=true;message=voice.error ?? "Le moteur vocal est indisponible. Cette réponse ne sera pas notée."}}
-        .onDisappear {endTask?.cancel();generation=UUID();Task {await voice.dispose();AudioPlayer.shared.close()}}
+        .onDisappear {autoAdvance?.cancel();endTask?.cancel();generation=UUID();Task {await voice.dispose();AudioPlayer.shared.close()}}
     }
     private var paper:Color {
         switch theme {case "Nuit":Color(red:0.10,green:0.075,blue:0.10);case "OLED":.black;case "Papier":Color(red:0.97,green:0.94,blue:0.85);case "Sépia":Color(red:0.95,green:0.88,blue:0.76);case "Crème":Color(red:1,green:0.98,blue:0.93);default:.white}
@@ -139,7 +142,7 @@ struct TestFeedbackSettings:View {
     }
     private func turnPage(_ number:Int) {guard pageModel.bookPages[number] != nil else {return};activePage=number;pageModel.adoptPreparedPage(number)}
     private func loadQuestion()async {
-        generation=UUID();endTask?.cancel();endTask=nil
+        generation=UUID();autoAdvance?.cancel();autoAdvance=nil;endTask?.cancel();endTask=nil
         correct=[];visible=[];hinted=[];revealAll=false;faults=[:];hint=false;earlierFault=false;unavailable=false;segment=0;message=nil;ready=false;wordPages=[:]
         voice.location=nil;voice.alerts=[];voice.visiblePageStart=nil
         guard let question,let start=question.prompt.first else {return}
@@ -155,14 +158,25 @@ struct TestFeedbackSettings:View {
             await pageModel.load(page,neighbors:Array(Set(wordPages.values)).sorted())
             guard token==generation,!Task.isCancelled else {return}
             guard pageModel.page != nil else {throw CorpusError.missing}
-            ready=true
             voice.allowedWordIDs=question.wordIDs
-            await voice.prepareAhead()
+            AudioPlayer.shared.close()
+            ready=true
+            await startSegment(token)
         } catch {unavailable=true;message="Le passage n’a pas pu être chargé : \(error.localizedDescription)"}
     }
     private func currentPassage()->RecitationPassage? {
         guard segments.indices.contains(segment),let first=segments[segment].first,let last=segments[segment].last else {return nil}
         return .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:last.verse,firstWord:first.position,lastWord:last.position)
+    }
+    private func startSegment(_ token:UUID)async {
+        guard token==generation,!Task.isCancelled,result==nil,pending==nil,let passage=currentPassage() else {busy=false;return}
+        busy=true
+        await voice.start(passage:passage)
+        guard token==generation,!Task.isCancelled else {return}
+        busy=false
+        unavailable = !voice.active
+        message=voice.error
+        updateEvidence()
     }
     private func toggleMicrophone()async {
         guard !busy else {return};busy=true;defer {busy=false}
@@ -191,16 +205,22 @@ struct TestFeedbackSettings:View {
         faults=faults.filter {activeIDs.contains($0.key) || !recognized.contains($0.value.location.wordID)}
         let bad=Set(faults.values.map {$0.location.wordID});correct.subtract(bad);visible.subtract(bad)
         guard !busy,voice.active,segments.indices.contains(segment),let last=segments[segment].last else {return}
-        endTask?.cancel();endTask=nil
-        guard recognized.contains(last.id),voice.location?.wordID==last.id else {return}
+        let lastFault=voice.alerts.contains {$0.location.wordID==last.id && !$0.provisional}
+        guard MemoryTestBoundary.reached(last:last.id,verified:recognized,readable:voice.readableWords,confirmedFault:lastFault) else {
+            endTask?.cancel();endTask=nil;return
+        }
+        guard endTask==nil else {return}
         let token=generation
         endTask=Task {
-            try? await Task.sleep(for:.milliseconds(1200))
-            guard !Task.isCancelled,token==generation,!busy else {return}
+            try? await Task.sleep(for:.milliseconds(segment+1<segments.count ? 180 : 850))
+            guard !Task.isCancelled,token==generation else {return}
             endTask=nil
+            guard !busy,voice.active,pending==nil,!closing else {return}
             if segment+1<segments.count {
-                busy=true;await stopAndCollect();segment+=1
-                await voice.start(passage:currentPassage());busy=false
+                busy=true;await stopAndCollect()
+                guard token==generation,!Task.isCancelled else {return}
+                segment+=1
+                await startSegment(token)
             } else {await finishQuestion(skipped:false)}
         }
     }
@@ -219,7 +239,9 @@ struct TestFeedbackSettings:View {
         guard !busy,let question,result==nil else {return};busy=true
         if answers.contains(where:{$0.question.id==question.id}) {await finishTest(finished:index+1==questions.count);busy=false;return}
         endTask?.cancel();endTask=nil
+        let initialGeneration=generation
         await stopAndCollect();AudioPlayer.shared.close()
+        guard initialGeneration==generation else {return}
         let answer=MemoryTestAnswer.assess(question:question,correct:correct,faults:Array(faults.values),hint:hint,earlierFault:earlierFault,skipped:skipped,unavailable:unavailable)
         if skipped {await advance(answer);return}
         let confirmed=answer.faults.filter {!$0.provisional}
@@ -235,7 +257,16 @@ struct TestFeedbackSettings:View {
         withAnimation(.spring(duration:0.32)) {pending=evaluated}
         try? await Task.sleep(for:.seconds(max(1,min(8,delay))))
         guard generation==token,result==nil else {return}
-        if evaluated.grade == .failed || evaluated.grade == .unverified {choices=true;return}
+        if evaluated.grade == .failed || evaluated.grade == .unverified {
+            choices=true
+            let saved=evaluated
+            autoAdvance=Task {
+                try? await Task.sleep(for:.seconds(6))
+                guard !Task.isCancelled,token==generation,choices,!closing else {return}
+                await advance(saved)
+            }
+            return
+        }
         await advance(evaluated)
     }
     private func feedback(_ answer:MemoryTestAnswer)->some View {
@@ -257,13 +288,14 @@ struct TestFeedbackSettings:View {
         }.transition(.scale(scale:0.93).combined(with:.opacity))
     }
     private func advance(_ answer:MemoryTestAnswer)async {
-        pending=nil;choices=false;retried=false
+        guard result==nil,question?.id==answer.question.id else {return}
+        autoAdvance=nil;pending=nil;choices=false;retried=false
         answers.append(answer)
         if index+1<questions.count {correct=[];visible=[];hinted=[];revealAll=false;faults=[:];ready=false;index+=1;busy=false}
         else {await finishTest(finished:true);busy=false}
     }
     private func finishTest(finished:Bool)async {
-        endTask?.cancel();endTask=nil;generation=UUID();await voice.stop();AudioPlayer.shared.close()
+        autoAdvance?.cancel();endTask?.cancel();endTask=nil;generation=UUID();await voice.stop();AudioPlayer.shared.close()
         guard result==nil else {dismiss();return}
         guard !answers.isEmpty else {dismiss();return}
         let value=MemoryTestResult(id:UUID(),profileID:store.archive.profileID,completed:store.clock.now(),requested:questions.count,finished:finished,answers:answers)

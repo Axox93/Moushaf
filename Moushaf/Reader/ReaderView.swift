@@ -168,6 +168,7 @@ import SwiftData
         .onChange(of:AudioPlayer.shared.current?.id) {_,_ in
             guard let track=AudioPlayer.shared.current,let target=model.navigation?.pageForReference(chapter:track.chapter,verse:track.verse) else {return}
             if number != target {jump(target,"\(track.chapter):\(track.verse)")}
+            else {model.recitationAnchor=model.page?.words.first {$0.chapter==track.chapter && $0.verse==track.verse}}
         }
         .onDisappear {flushReading(Date());rememberPosition();if studySession != nil {AudioPlayer.shared.pause()};Task { await voice.dispose() } }
         .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}

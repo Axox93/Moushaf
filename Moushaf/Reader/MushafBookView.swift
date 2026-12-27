@@ -63,10 +63,12 @@ enum MushafBookOrder {
         weak var book:UIPageViewController?
         var controllers:[Int:Leaf]=[:]
         var turning=false
+        var missingNeighbors=Set<Int>()
         var zoom:CGFloat=1
         init(_ parent:MushafBookView) {self.parent=parent}
         func leaf(_ number:Int)->Leaf? {
-            guard parent.allowedPages?.contains(number) ?? true,let data=parent.pages[number] else {return nil}
+            guard parent.allowedPages?.contains(number) ?? true else {return nil}
+            guard let data=parent.pages[number] else {missingNeighbors.insert(number);return nil}
             let content=ZoomableMushaf(page:data.page,vectors:data.vectors,bismillah:parent.bismillah,bismillahVectors:parent.bismillahVectors,headings:parent.headings,selectedID:parent.selectedID,trackingID:parent.trackingID,maskedIDs:parent.maskForPage?(data.page) ?? parent.maskedIDs,visibleWordIDs:parent.visibleWordIDs,errorWordIDs:parent.errorWordIDs,annotations:parent.highlightsForPage?(data.page) ?? (number==parent.page.id ? parent.annotations : [:]),monochrome:parent.monochrome,dark:parent.dark,sepia:parent.sepia,mode:parent.mode,onWord:parent.onWord,onBlank:parent.onBlank,onPage:parent.onPage,bookPaging:true,onZoomChanged:{[weak self] value in self?.zoom=value;self?.gestures()})
             if let existing=controllers[number] {existing.rootView=content;existing.view.backgroundColor=UIColor(parent.background);return existing}
             let value=Leaf(number:number,root:content);value.view.backgroundColor=UIColor(parent.background);controllers[number]=value;return value
@@ -76,22 +78,35 @@ enum MushafBookOrder {
             guard let book,!turning else {return}
             book.view.backgroundColor=UIColor(value.background)
             let visible=(book.viewControllers?.first as? Leaf)?.number
-            if visible==value.requestedPage {_=leaf(value.requestedPage)}
+            if visible==value.requestedPage {
+                _=leaf(value.requestedPage)
+                // UIKit caches nil neighbors. Refresh only after the missing page is ready.
+                if !missingNeighbors.isDisjoint(with:value.pages.keys),
+                   !book.gestureRecognizers.contains(where:{$0.state == .began || $0.state == .changed}) {
+                    missingNeighbors.removeAll()
+                    book.dataSource=nil;book.dataSource=self
+                }
+            }
             else if let destination=leaf(value.requestedPage) {
                 let animate=visible.map {abs($0-value.requestedPage)==1} ?? false
                 turning=true;zoom=1
                 book.setViewControllers([destination],direction:MushafBookOrder.direction(from:visible ?? value.requestedPage,to:value.requestedPage),animated:animate && !value.reduceMotion) {[weak self] _ in
                     guard let self else {return};self.turning=false;self.trim();self.gestures()
                     // A newer requested page may have arrived during the native animation.
-                    if (self.book?.viewControllers?.first as? Leaf)?.number != self.parent.requestedPage {self.update(self.parent)}
+                    self.update(self.parent)
                 }
             }
             gestures()
         }
         func gestures() {
-            let enabled = parent.allowsPaging && !turning && zoom<=1.01 && parent.page.id==parent.requestedPage && (book?.viewControllers?.first as? Leaf)?.number==parent.requestedPage
+            guard !turning else {return}
+            let enabled = parent.allowsPaging && zoom<=1.01 && parent.page.id==parent.requestedPage && (book?.viewControllers?.first as? Leaf)?.number==parent.requestedPage
             for gesture in book?.gestureRecognizers ?? [] {
-                if let pan=gesture as? UIPanGestureRecognizer {pan.maximumNumberOfTouches=1;pan.isEnabled=enabled}
+                if let pan=gesture as? UIPanGestureRecognizer {
+                    guard pan.state != .began && pan.state != .changed else {continue}
+                    pan.maximumNumberOfTouches=1
+                    if pan.isEnabled != enabled {pan.isEnabled=enabled}
+                }
                 else if gesture is UITapGestureRecognizer {gesture.isEnabled=false} // taps belong to Quran words
             }
         }
@@ -114,7 +129,8 @@ enum MushafBookOrder {
         func pageViewController(_ pageViewController:UIPageViewController,didFinishAnimating finished:Bool,previousViewControllers:[UIViewController],transitionCompleted completed:Bool) {
             turning=false
             if completed,let page=(pageViewController.viewControllers?.first as? Leaf)?.number {zoom=1;let delta=page-parent.requestedPage;parent.onPage(parent.allowedPages==nil ? delta : delta.signum())}
-            trim();gestures()
+            trim()
+            if !completed {gestures()}
             if !completed,(pageViewController.viewControllers?.first as? Leaf)?.number != parent.requestedPage {update(parent)}
         }
     }

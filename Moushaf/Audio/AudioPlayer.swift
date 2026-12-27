@@ -92,12 +92,11 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         let cues=Reciter.all.first {$0.source(track.chapter,track.verse)==track.source && track.filename==$0.prefix+"-"+String(format:"%03d%03d.mp3",track.chapter,track.verse)}?.timings(chapter:track.chapter,verse:track.verse) ?? []
         timed = !cues.isEmpty
         let item=AVPlayerItem(url:url);player=AVPlayer(playerItem:item)
-        observer=player?.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.05,preferredTimescale:600),queue:.main) { [weak self] time in
+        observer=player?.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.02,preferredTimescale:600),queue:.main) { [weak self] time in
             Task { @MainActor in
                 guard let self,self.player?.currentItem === item,time.seconds.isFinite else { return }
-                let ms=Int(time.seconds*1000)
-                let cue=cues.first {$0.count==3 && $0[1]<=ms && ms<$0[2]}
-                let id=cue.map {"\(track.chapter):\(track.verse):\($0[0])"}
+                let ms=Int((time.seconds*1000).rounded())
+                let id=Reciter.position(at:ms,in:cues).map {"\(track.chapter):\(track.verse):\($0)"}
                 if self.wordID != id {self.wordID=id}
                 let previous=Int(self.progress)
                 self.progress=max(0,time.seconds)
@@ -206,7 +205,7 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         load(sequence[index+offset]);play()
     }
     private func finished() {
-        completed+=1;playing=false
+        wordID=nil;completed+=1;playing=false
         continuation=Task { [weak self] in
             guard let self else { return }
             do { try await Task.sleep(for:.seconds(self.silence)) } catch { return }

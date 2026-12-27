@@ -26,6 +26,7 @@ import SwiftData
     }
     func load(_ number:Int,neighbors:[Int]?=nil) async {
         let token=UUID();generation=token;loading=true;error=nil
+        defer {if generation==token {loading=false}}
         do {
             let pages=try await CorpusRepository.shared.availablePages()
             navigation=try? QuranNavigation.bundled()
@@ -36,7 +37,7 @@ import SwiftData
             let outlines=try FontStore.shared.vectors(number)
             _ = try FontStore.shared.font(number,size:32)
             var prepared=[number:MushafBookPage(page:result,vectors:outlines)]
-            for adjacent in neighbors ?? [number-1,number+1] where pages.contains(adjacent) {
+            for adjacent in neighbors ?? [number-1,number+1,number-2,number+2] where pages.contains(adjacent) {
                 if let cached=bookPages[adjacent] {prepared[adjacent]=cached}
                 else if let neighbor=try? await CorpusRepository.shared.page(adjacent),let shapes=try? FontStore.shared.vectors(adjacent) {prepared[adjacent] = .init(page:neighbor,vectors:shapes)}
             }

@@ -22,9 +22,10 @@ for name in z.namelist()[2:]+[v+".json" for v in extra]:
         segments=row.get("segments")
         if not segments or ref not in words: continue
         if any(not (0<=i<j<=words[ref] and 0<=a<b) for i,j,a,b in segments): continue
-        if {i for i,j,a,b in segments if j==i+1}!=set(range(words[ref])): continue
+        # Keep valid cues even if the aligner skipped a word. Never synthesize missing timestamps.
         if any(a<prev[3] for prev,(_,_,a,_) in zip(segments,segments[1:])): continue
         data=[[i+1,a,b] for i,j,a,b in segments if j==i+1]
+        if not data: continue
         db.execute("insert into timings values(?,?,?)",(name[:-5],ref,json.dumps(data,separators=(",",":"))))
         total+=1
     print(name,total)

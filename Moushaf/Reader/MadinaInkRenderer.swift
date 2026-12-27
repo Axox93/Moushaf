@@ -14,7 +14,7 @@ import CoreText
     }()
     /// Blend with a one-pixel erosion only at alpha edges. Solid interiors and
     /// unpremultiplied Tajwid hues remain intact; even a one-pixel dot survives.
-    static func refineRGBA(_ source:[UInt8],width:Int,height:Int,amount:Double=0.22)->[UInt8] {
+    static func refineRGBA(_ source:[UInt8],width:Int,height:Int,amount:Double=0.30)->[UInt8] {
         guard width>0,height>0,source.count==width*height*4 else {return source}
         var result=source
         let weight=Int((min(0.30,max(0,amount))*1000).rounded())

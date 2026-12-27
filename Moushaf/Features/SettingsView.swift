@@ -36,6 +36,7 @@ struct ArchiveDocument:FileDocument {
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
     private var selected:String {theme=="Nuit" || theme=="OLED" ? "Sombre" : theme=="Sépia" || theme=="Papier" ? "Sépia" : !tajweed ? "Monochrome" : "Blanc"}
+    @AppStorage("bookCurl") private var curl=false
     private let themes=["Blanc","Sépia","Sombre","Monochrome"]
     var body:some View {
         Form {
@@ -45,6 +46,10 @@ struct ArchiveDocument:FileDocument {
                     Text("Médine 1405 · Tajwid").tag(true)
                 }.pickerStyle(.inline).disabled(!CorpusRepository.hasMadina)
                 .onChange(of:madina) { _,_ in ReadingHistoryStore.shared.updateEdition() }
+                Picker("Transition des pages",selection:$curl) {
+                    Text("Glissement").tag(false)
+                    Text("Page tournée").tag(true)
+                }
                 if madina {
                     Toggle("Écriture légèrement affinée",isOn:$lightInk).accessibilityIdentifier("madina-light-ink")
                     Text("Même calligraphie et même disposition des mots.").font(.footnote).foregroundStyle(.secondary)

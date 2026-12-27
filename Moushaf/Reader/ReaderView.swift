@@ -29,6 +29,7 @@ import SwiftData
     @State private var number=520
     @State private var menus=true
     @State private var textMasked=false
+    @State private var hints=Set<String>()
     @State private var revealed:Set<String>=[]
     @State private var validation:ManualValidationKind?
     @State private var pageEvidence=ReaderStudyStatus()
@@ -135,7 +136,7 @@ import SwiftData
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil)
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil)
                     if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
                 }
             }
@@ -222,7 +223,15 @@ import SwiftData
         }
         return result
     }
-    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})) : []}
+    private func showHint() {
+        guard let page=model.page,textMasked else {return}
+        let hidden=maskedWords(page)
+        let allowed=studySession?.wordIDs
+        let words=page.words.filter {!$0.isMarker && (allowed?.contains($0.id) ?? true)}
+        let start=words.firstIndex {$0.id == (trackingID ?? model.selected?.id ?? focusID)} ?? 0
+        if let next=words.dropFirst(start).first(where:{hidden.contains($0.id)}) {hints.insert(next.id)}
+    }
+    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})).subtracting(hints) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
     private func calculatePageEvidence()->ReaderStudyStatus {
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])

@@ -426,6 +426,12 @@ final class ReaderJourneyTests:XCTestCase {
         let word=app.buttons["quran-word-2:3:1"]
         XCTAssertTrue(word.waitForExistence(timeout:15));app.buttons["reader-toggle-controls"].tap()
         XCTAssertTrue(word.label.hasPrefix("Mot masqué"))
+        let hint=app.buttons["reader-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout:4))
+        let hidden=app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Mot masqué"))
+        let count=hidden.count
+        hint.tap()
+        XCTAssertEqual(hidden.count,count-1)
         XCTAssertTrue(app.buttons["Menu de lecture"].exists)
         app.buttons["reader-toggle-controls"].tap()
         XCTAssertFalse(word.label.hasPrefix("Mot masqué"))

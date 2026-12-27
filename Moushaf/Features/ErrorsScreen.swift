@@ -3,35 +3,58 @@ import SwiftUI
 @MainActor struct ErrorsScreen:View {
     var open:(Int,String?)->Void={_,_ in}
     @State private var store=LearningProgramStore.shared
-    @State private var filter="Tous"
-    @State private var sort="Plus récents"
+    @State private var filter="À revoir"
+    @State private var sort="Fréquence"
     @State private var practice=false
     private var signals:[LearningPersonalError] {store.archive.errors.filter {$0.profileID==store.archive.profileID}}
+    @State private var targets=[LearningWord]()
+    private var pending:[LearningPersonalError] {signals.filter {$0.status == .unchecked}}
     private var filtered:[LearningPersonalError] {
-        let rows=Dictionary(grouping:signals,by:\.wordID).values.compactMap {group->LearningPersonalError? in
+        let matching=signals.filter {filter=="À revoir" ? $0.status == .unchecked : filter=="Corrigées" ? $0.status == .success : $0.status == .falseAlarm}
+        let rows=Dictionary(grouping:matching,by:\.wordID).values.compactMap {group->LearningPersonalError? in
             guard var row=group.first(where:{$0.status == .unchecked}) ?? group.first else {return nil}
             row.dates=group.flatMap(\.dates).sorted();row.corrections=group.flatMap(\.corrections).sorted();return row
         }
-        let values=rows.filter {filter=="Tous" || (filter=="À vérifier" ? $0.status == .unchecked : $0.status != .unchecked)}
+        let values=rows
         return values.sorted {a,b in switch sort {case "Fréquence":return a.dates.count != b.dates.count ? a.dates.count>b.dates.count : a.wordID<b.wordID;case "Sourate":return (a.chapter,a.verse,a.wordID)<(b.chapter,b.verse,b.wordID);default:return (a.dates.max() ?? .distantPast)>(b.dates.max() ?? .distantPast)}}
     }
     var body:some View {
         ScrollView {VStack(spacing:16) {
-            StudyMetricsBar(values:[("\(Set(signals.map(\.wordID)).count)","mots"),("\(signals.reduce(0) {$0+$1.dates.count})","signalements")])
-            HStack {Picker("État",selection:$filter) {ForEach(["Tous","À vérifier","Retravaillés"],id:\.self) {Text($0)}}.pickerStyle(.segmented);Menu {Picker("Trier",selection:$sort) {ForEach(["Plus récents","Fréquence","Sourate"],id:\.self) {Text($0)}}} label:{Label(sort,systemImage:"arrow.up.arrow.down").font(.caption)}}
+            let groups=Dictionary(grouping:pending,by:\.wordID)
+            HStack {
+                VStack(alignment:.leading,spacing:9) {
+                    Text("\(groups.count) à revoir").font(.system(size:25,weight:.bold,design:.serif))
+                    Text("\(groups.values.filter {$0.flatMap(\.dates).count>1}.count) récurrentes")
+                }
+                Spacer()
+                Image(systemName:"book").font(.largeTitle).foregroundStyle(.orange)
+            }.padding(20).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:18))
+            if !pending.isEmpty {
+                Button("Séance ciblée · 5 min",systemImage:"play.fill") {
+                    let refs=Dictionary(grouping:pending,by:\.reference).sorted {a,b in
+                        let x=a.value.flatMap(\.dates).count,y=b.value.flatMap(\.dates).count
+                        return x==y ? a.key<b.key : x>y
+                    }.map(\.key)
+                    let verses=Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"})
+                    targets=refs.flatMap {verses[$0] ?? []}
+                    practice = !targets.isEmpty
+                }.buttonStyle(StudyPrimaryButton())
+            }
+            HStack {Picker("État",selection:$filter) {ForEach(["À revoir","Corrigées","Fausses alertes"],id:\.self) {Text($0)}}.pickerStyle(.segmented)}
+            HStack {Text(filter=="À revoir" ? "À travailler en priorité" : filter).font(.headline);Spacer();Menu {Picker("Trier",selection:$sort) {ForEach(["Plus récents","Fréquence","Sourate"],id:\.self) {Text($0)}}} label:{Label(sort,systemImage:"arrow.up.arrow.down").font(.caption)}}
             if filtered.isEmpty {ContentUnavailableView("Aucun signalement",systemImage:"checkmark.seal",description:Text("Les mots signalés pendant ta récitation apparaîtront ici."))}
             ForEach(filtered) {signal in NavigationLink {SignalDetailView(signalID:signal.id,open:open)} label:{SignalRow(signal:signal)}.buttonStyle(.plain)}
-            if !signals.filter({$0.status == .unchecked}).isEmpty {Button("Retravailler les versets",systemImage:"play") {practice=true}.buttonStyle(StudyPrimaryButton())}
+
             NavigationLink {NotesView(reviewOnly:false,open:{open($0,nil)},openPosition:open,errorsOnly:true)} label:{Label("Mes annotations à revoir",systemImage:"pencil.line").frame(maxWidth:.infinity,alignment:.leading).studyCard()}
-        }.padding(18)}.background(Palette.ivory).navigationTitle("Mots à retravailler").navigationBarTitleDisplayMode(.inline)
+        }.padding(18)}.background(Palette.ivory).navigationTitle("Mes erreurs").navigationBarTitleDisplayMode(.inline)
         .task {await store.prepare()}
-        .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:practiceWords,title:"Retravailler les versets")}
+        .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:targets,title:"Séance ciblée",timed:true)}
     }
     private var practiceWords:[LearningWord] {let refs=Set(signals.filter {$0.status == .unchecked}.map(\.reference));return store.words.filter {refs.contains("\($0.chapter):\($0.verse)")}}
 }
 @MainActor struct SignalRow:View {
     let signal:LearningPersonalError
-    var body:some View {HStack(spacing:12) {VStack(alignment:.leading,spacing:6) {Text("\(ChapterNames.name(signal.chapter)) · verset \(signal.verse)").font(.subheadline.bold());Text(FrenchTranslation.word(signal.wordID) ?? signal.reference).font(.caption).foregroundStyle(.secondary);Text("\(signal.dates.count) signalement\(signal.dates.count==1 ? "" : "s")").font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3).background(.orange.opacity(0.18),in:Capsule());Text(signal.status.rawValue).font(.caption2).foregroundStyle(signal.status == .unchecked ? .orange : .secondary)};Spacer();Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:35));Image(systemName:"chevron.right").font(.caption)}.foregroundStyle(Palette.burgundy).studyCard()}
+    var body:some View {HStack(spacing:12) {VStack(alignment:.leading,spacing:6) {Text("\(ChapterNames.name(signal.chapter)) · verset \(signal.verse)").font(.subheadline.bold());Text(FrenchTranslation.word(signal.wordID) ?? signal.reference).font(.caption).foregroundStyle(.secondary);Text("\(signal.dates.count) signalement\(signal.dates.count==1 ? "" : "s")").font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3).background(.orange.opacity(0.18),in:Capsule());Text(signal.category).font(.caption.bold());Text(signal.status.rawValue).font(.caption2).foregroundStyle(signal.status == .unchecked ? .orange : .secondary)};Spacer();Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:35));Image(systemName:"chevron.right").font(.caption)}.foregroundStyle(Palette.burgundy).studyCard()}
 }
 @MainActor struct SignalDetailView:View {
     let signalID:UUID
@@ -67,6 +90,9 @@ import SwiftUI
     let words:[LearningWord]
     let title:String
     var block:LearningBlock?=nil
+    var timed=false
+    @State private var deadline=Date().addingTimeInterval(300)
+    @State private var finished=false
     @Environment(\.dismiss) private var dismiss
     @State private var store=LearningProgramStore.shared
     @State private var voice=RecitationController()
@@ -86,7 +112,9 @@ import SwiftUI
     private var verified:Bool {guard let take=voice.lastTake,!current.isEmpty else {return false};let ids=Set(current.map(\.id));return ids.isSubset(of:take.words) && !take.faults.contains {ids.contains($0.location.wordID)}}
     var body:some View {
         NavigationStack {ScrollView {VStack(alignment:.leading,spacing:20) {
-            if let first=current.first {
+            if timed && !finished {Text(deadline,style:.timer).font(.headline.monospacedDigit())}
+            if finished {Text("Séance terminée").studyHeading();Button("Fermer") {dismiss()}.buttonStyle(StudyPrimaryButton())}
+            else if let first=current.first {
                 Text("\(ChapterNames.name(first.chapter)) · verset \(first.verse)").studyHeading()
                 Text("\(index+1) / \(references.count) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
                 ProgressView(value:Double(index+1),total:Double(max(1,references.count))).tint(Palette.burgundy)
@@ -107,6 +135,13 @@ import SwiftUI
                 if let message {Text(message).font(.subheadline)}
             } else {ContentUnavailableView("Séance terminée",systemImage:"checkmark.circle")}
         }.padding(18)}.background(Palette.ivory).navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
+        .task(id:timed) {
+            guard timed else {return}
+            do {try await Task.sleep(for:.seconds(300))} catch {return}
+            await voice.stop()
+            AudioPlayer.shared.pause()
+            finished=true
+        }
         .onChange(of:voice.lastTake?.id) {_,_ in countTake()}
         .task(id:index) {verseText="";if let word=current.first,let verse=try? await OfflineLibrary.shared.verse(chapter:word.chapter,verse:word.verse) {verseText=verse.text}}
         .onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}

@@ -17,7 +17,7 @@ import SwiftData
         NavigationStack {
             VStack(spacing:0) {
                 Picker("Affichage",selection:$display) {ForEach(["Vue pages","Calendrier","Statistiques"],id:\.self) {Text($0).tag($0)}}.pickerStyle(.segmented).font(.caption).padding(.horizontal,18).padding(.vertical,8).accessibilityIdentifier("progress-display")
-                if display=="Statistiques" {statistics} else {PageProgressPanel(store:store,mode:display,open:open)}
+                if display=="Statistiques" {statistics} else {PageProgressPanel(store:store,mode:display,open:open,acquired:summary.acquiredVerses)}
             }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
                 .task(id:fingerprint) {await refresh()}
         }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
@@ -32,7 +32,7 @@ import SwiftData
                     juzCard
                     NavigationLink {MemoryTestHistoryView(store:store)} label:{Label("Mes tests de mémorisation",systemImage:"graduationcap")}.font(.subheadline).studyCard()
                     NavigationLink {RecordingsScreen(store:store)} label:{Label("Mes récitations enregistrées",systemImage:"waveform")}.font(.subheadline).studyCard().accessibilityIdentifier("progress-recordings")
-                    NavigationLink {VocabularyView()} label:{Label("Mon vocabulaire",systemImage:"character.book.closed")}.padding(.vertical,5)
+                    NavigationLink {ErrorsScreen(open:open)} label:{Label("Mes erreurs",systemImage:"exclamationmark.bubble")}.padding(.vertical,5)
                     if let error=store.error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(18)
             }
@@ -72,7 +72,7 @@ import SwiftData
         }.studyCard()
     }
     private func refresh()async {
-        guard display=="Statistiques" else {return}
+        guard display != "Calendrier" else {return}
         await store.prepare();guard !Task.isCancelled else {return}
         if let navigation=try? QuranNavigation.bundled() {summary=StudySummary.build(words:store.words,archive:store.archive,now:Date(),navigation:navigation)}
         let data=ProgressStatistics(words:store.words,archive:store.archive,readingDates:days.filter {$0.activeSeconds>0 || !$0.validated.isEmpty}.map(\.date),readPages:Set(days.flatMap(\.consulted)),now:Date())

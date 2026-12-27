@@ -11,6 +11,11 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
     let store:LearningProgramStore
     let mode:String
     let open:(Int,String?)->Void
+    var acquired:Int=0
+    @State private var juz=0
+    @State private var level=""
+    @State private var practice=[LearningWord]()
+    @State private var practicing=false
     @State private var data:PageMasteryStatistics?
     @State private var month=Date()
     @State private var query=""
@@ -28,16 +33,42 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             }.padding(18)
         }.background(Palette.ivory).font(.system(size:13)).foregroundStyle(Palette.burgundy)
             .task(id:fingerprint) {await store.prepare();guard !Task.isCancelled else {return};data=PageMasteryStatistics(words:store.words,archive:store.archive,calendar:calendar)}
-            .sheet(item:$selectedPage) {page in PageStudyHistoryView(page:page,open:open)}
+            .fullScreenCover(isPresented:$practicing) {VersePracticeSession(words:practice,title:"Pages fragiles",block:.manzil)}
+            .sheet(item:$selectedPage) {page in PageStudyHistoryView(page:page,open:open,store:store)}
             .sheet(item:$selectedDay) {day in NavigationStack {StudyHistoryList(results:day.results,open:open).navigationTitle(day.id.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier:"fr_FR")))).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {selectedDay=nil}}}.tint(Palette.burgundy).presentationDetents([.medium,.large])}
     }
     private func pageGrid(_ data:PageMasteryStatistics)->some View {
         VStack(alignment:.leading,spacing:13) {
-            Text("Mon Coran · 604 pages").font(.system(size:16,weight:.bold,design:.serif))
+            HStack(spacing:16) {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.18),lineWidth:7)
+                    Circle().trim(from:0,to:CGFloat(acquired)/6236).stroke(.orange,lineWidth:7).rotationEffect(.degrees(-90))
+                    Text(String(format:"%.1f %%",Double(acquired)/62.36)).bold()
+                }.frame(width:74,height:74)
+                VStack(alignment:.leading) {
+                    Text("Ma mémorisation").font(.system(size:17,weight:.bold,design:.serif))
+                    Text("\(acquired)").font(.title.bold())
+                    Text("versets mémorisés").font(.caption)
+                }
+                Spacer()
+            }.padding().foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:16))
+            HStack {
+                Picker("Juz",selection:$juz) {Text("Tous les juz").tag(0);ForEach(1...30,id:\.self) {Text("Juz \($0)").tag($0)}}
+                Spacer()
+                Picker("Maîtrise",selection:$level) {Text("Toutes les pages").tag("");ForEach(PageMastery.allCases,id:\.rawValue) {Text($0.rawValue).tag($0.rawValue)}}
+            }.pickerStyle(.menu).font(.caption)
+            let scope=data.pages.filter {juz==0 || data.juzPages[juz]?.contains($0.id)==true}
+            let fragilePages=Set(scope.filter {$0.status == .fragile || $0.status == .again}.map(\.id))
+            if !fragilePages.isEmpty {
+                Button("Réviser les pages fragiles (\(fragilePages.count))") {
+                    practice=store.words.filter {fragilePages.contains($0.page)}
+                    practicing = !practice.isEmpty
+                }.buttonStyle(StudyPrimaryButton())
+            }
             TextField("Rechercher une page (1 à 604)",text:$query).keyboardType(.numberPad).textFieldStyle(.roundedBorder).accessibilityIdentifier("progress-page-search")
-            let filtered=data.pages.filter {query.isEmpty || Int(query)==$0.id}
-            if filtered.isEmpty {Text("Indique un numéro de page entre 1 et 604.").font(.caption).foregroundStyle(.secondary)}
-            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:8),spacing:6) {
+            let filtered=scope.filter {(level.isEmpty || $0.status.rawValue==level) && (query.isEmpty || Int(query)==$0.id)}
+            if filtered.isEmpty {Text("Aucune page pour ces filtres.").font(.caption).foregroundStyle(.secondary)}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:6),spacing:6) {
                 ForEach(filtered) {page in
                     Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
                 }
@@ -71,15 +102,40 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
 @MainActor private struct PageStudyHistoryView:View {
     let page:PageStudyRecord
     let open:(Int,String?)->Void
+    let store:LearningProgramStore
+    private var recurring:Int {
+        let errors=store.archive.errors.filter {$0.profileID==store.archive.profileID && $0.page==page.id && $0.recognitionError != true}
+        return Dictionary(grouping:errors,by:\.wordID).values.filter {$0.flatMap(\.dates).count>1}.count
+    }
+    private var evolution:some View {
+        VStack(alignment:.leading,spacing:6) {
+            Text("\(page.history.filter {$0.block != .sabaq}.count) révisions · \(recurring) erreurs récurrentes").font(.caption.bold())
+            if !page.history.isEmpty {
+                Text("Évolution des dernières séances").font(.subheadline.bold())
+                HStack(alignment:.bottom,spacing:5) {
+                    ForEach(Array(page.history.prefix(8).reversed())) {result in
+                        let rank=LearningGrade.allCases.firstIndex(of:result.grade) ?? 0
+                        RoundedRectangle(cornerRadius:4).fill([Color.red,.orange,.mint,.green][rank]).frame(height:CGFloat(rank+1)*13)
+                            .accessibilityLabel(result.grade.masteryTitle)
+                    }
+                }
+                Text("Du plus ancien au plus récent · 4 niveaux").font(.caption2)
+            }
+            if let date=store.readerStatus(wordIDs:Set(store.words.filter {$0.page==page.id}.map(\.id))).nextReview {
+                Text("Prochaine révision · "+StudyDateLabel.date(date,now:store.clock.now(),calendar:store.clock.calendar)).font(.caption.bold())
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal)
+    }
     @Environment(\.dismiss) private var dismiss
     var body:some View {
         NavigationStack {
             VStack(spacing:10) {
                 HStack {Circle().fill(page.status.color).frame(width:12,height:12);Text(page.status.rawValue).font(.system(size:14,weight:.semibold));Spacer()}.padding(.horizontal,18).padding(.top,12)
+                evolution
                 StudyHistoryList(results:page.history,page:page.id,open:open)
-                Button {dismiss();open(page.id,nil)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.padding(.horizontal,18).padding(.bottom,12).accessibilityIdentifier("page-history-open")
+                Button {dismiss();open(page.id,nil)} label:{Label("Réviser maintenant",systemImage:"book").font(.system(size:14,weight:.semibold)).frame(maxWidth:.infinity).padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(.white)}.padding(.horizontal,18).padding(.bottom,12).accessibilityIdentifier("page-history-open")
             }.background(Palette.ivory).navigationTitle("Page \(page.id)").navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {dismiss()}}
-        }.tint(Palette.burgundy).presentationDetents([.medium,.large])
+        }.tint(Palette.burgundy).presentationDetents([.large])
     }
 }
 @MainActor private struct StudyHistoryList:View {

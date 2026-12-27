@@ -38,10 +38,11 @@ enum MushafBookOrder {
     var allowedPages:Set<Int>?=nil
     var paper:Color = .white
     var allowsPaging=true
+    @AppStorage("bookCurl") private var curl=false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeCoordinator()->Coordinator {Coordinator(self)}
     func makeUIViewController(context:Context)->UIPageViewController {
-        let book=UIPageViewController(transitionStyle:reduceMotion ? .scroll : .pageCurl,navigationOrientation:.horizontal,options:[.spineLocation:UIPageViewController.SpineLocation.max.rawValue])
+        let book=UIPageViewController(transitionStyle:curl && !reduceMotion ? .pageCurl : .scroll,navigationOrientation:.horizontal,options:curl && !reduceMotion ? [.spineLocation:UIPageViewController.SpineLocation.max.rawValue] : nil)
         book.isDoubleSided=false;book.view.backgroundColor=UIColor(background)
         book.view.semanticContentAttribute = .forceLeftToRight
         book.view.accessibilityIdentifier="mushaf-book"

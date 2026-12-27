@@ -10,6 +10,7 @@ import SwiftUI
     var startEnabled=true
     var onToggleReadingControls:(()->Void)?=nil
     var controlsVisible=true
+    var hint:(()->Void)?=nil
     var onTranslation:(()->Void)?=nil
     var onValidation:(()->Void)?=nil
     var validationColor:Color = Palette.burgundy
@@ -48,6 +49,9 @@ import SwiftUI
                 Spacer()
                 if onValidation==nil,let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {
+                    if !controlsVisible,let hint {
+                        Button(action:hint) {Image(systemName:"lightbulb").font(.subheadline).frame(width:36,height:44)}.accessibilityLabel("Dévoiler le mot suivant").accessibilityIdentifier("reader-hint")
+                    }
                     Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }
                 Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")

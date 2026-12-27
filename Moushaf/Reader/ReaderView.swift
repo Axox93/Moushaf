@@ -31,7 +31,7 @@ import SwiftData
     @State private var textMasked=false
     @State private var revealed:Set<String>=[]
     @State private var validation:ManualValidationKind?
-    @State private var pageEvidence:(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) = (false,false,false,nil)
+    @State private var pageEvidence=ReaderStudyStatus()
     @State private var wordByWord=true
     @State private var sessionStarted=Date()
     @State private var annotate=false
@@ -73,7 +73,7 @@ import SwiftData
                         }
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
-                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).accessibilityIdentifier("page-study-status")
+                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).accessibilityIdentifier("page-study-status")
                     } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
@@ -144,7 +144,7 @@ import SwiftData
         .background(pageBackground)
         .preferredColorScheme(isDark ? .dark : .light)
         .task(id:number) { await load() }
-        .task(id:"\(number)-\(model.page?.id ?? 0)-\(LearningProgramStore.shared.revision)") {
+        .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
             pageEvidence=calculatePageEvidence()
         }
         .onChange(of:annotate) {_,showing in if !showing {model.selected=nil;focusID=nil;translationOpen=false}}
@@ -163,7 +163,7 @@ import SwiftData
         }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
-        .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
+        .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,lastReview:pageEvidence.last,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
         .onChange(of:validationChoices) {_,_ in lastTick=Date()}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
@@ -224,17 +224,10 @@ import SwiftData
     }
     private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})) : []}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
-    private func calculatePageEvidence()->(learned:Bool,due:Bool,reviewedToday:Bool,last:Date?) {
-        let archive=LearningProgramStore.shared.archive
-        let index=StudyWordIndex(archive)
+    private func calculatePageEvidence()->ReaderStudyStatus {
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])
         let scoped=studySession.map {ids.intersection($0.wordIDs)} ?? ids
-        let results=archive.results.filter {$0.profileID==archive.profileID && !$0.wasDeclared && $0.block != .sabaq}
-        let reviewed=Set(results.filter {Calendar.current.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)})
-        let date=results.filter {$0.passage.words.contains {scoped.contains($0.id)}}.map(\.completed).max()
-        return (!scoped.isEmpty && scoped.isSubset(of:index.known),
-                scoped.contains {index.known.contains($0) && (index.latest[$0]?.due ?? .distantFuture)<=Date()},
-                !scoped.isEmpty && scoped.isSubset(of:reviewed),date)
+        return learning.readerStatus(wordIDs:scoped,block:studySession?.block,scheduledDate:studySession?.scheduledDate)
     }
     private var pageStudyColor:Color {
         let state=pageEvidence
@@ -244,10 +237,7 @@ import SwiftData
         pageEvidence.due && !pageEvidence.reviewedToday ? "clock" : "checkmark"
     }
     private var pageStudyLabel:String {
-        let state=pageEvidence
-        let label=state.reviewedToday ? "Révisée aujourd’hui" : state.due || (studySession.map {$0.block != .sabaq} ?? false) ? "À réviser" : state.learned ? "Apprentissage terminé" : "À apprendre"
-        guard let date=state.last,!state.reviewedToday else {return label}
-        return label+" · "+date.formatted(date:.abbreviated,time:.omitted)
+        pageEvidence.label(reviewContext:studySession.map {$0.block != .sabaq} ?? false,now:learning.clock.now(),calendar:learning.clock.calendar)
     }
     private func openValidation() {
         guard !model.loading,!validationChoices,!validationPreparing else {return}

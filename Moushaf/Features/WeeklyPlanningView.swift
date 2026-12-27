@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StudySessionDestination:Identifiable {
     let id=UUID();let words:[LearningWord];let block:LearningBlock
+    var scheduledDate:Date?=nil
     var title:String {block == .sabaq ? "Mon apprentissage" : "Ma révision"}
     var wordIDs:Set<String> {Set(words.map(\.id))}
     var chapters:[Int] {var seen:Set<Int>=[];return words.map(\.chapter).filter {seen.insert($0).inserted}}
@@ -114,7 +115,7 @@ struct StudySessionDestination:Identifiable {
             if groups[key]==nil {keys.append(key)}
             groups[key,default:[]].append(word)
         }
-        return keys.compactMap {key in groups[key].map {StudySessionDestination(words:$0,block:block)}}
+        return keys.compactMap {key in groups[key].map {StudySessionDestination(words:$0,block:block,scheduledDate:selected)}}
     }
     private func filters(_ items:[LearningWord],review:Bool)->some View {
         let done=store.planningCompleted(on:selected,review:review)
@@ -156,5 +157,5 @@ struct StudySessionDestination:Identifiable {
             }
         }
     }
-    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("Réciter la séance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
+    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("Réciter la séance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block,scheduledDate:selected)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
 }

@@ -10,6 +10,7 @@ enum ManualValidationKind:String,Identifiable {
     let reference:String?
     let assignment:StudySessionDestination?
     let seconds:Double
+    var lastReview:Date?=nil
     let onSaved:()->Void
     @State private var kind:ManualValidationKind?
     var body:some View {
@@ -18,10 +19,11 @@ enum ManualValidationKind:String,Identifiable {
             else {
                 VStack(alignment:.leading,spacing:12) {
                     Text(assignment == nil ? "Valider la page \(page)" : "Valider ma séance").font(.system(size:18,weight:.bold,design:.serif))
+                    if let lastReview {Text("Dernière révision : \(lastReview.formatted(date:.abbreviated,time:.omitted))").font(.caption).foregroundStyle(.secondary)}
                     ForEach([ManualValidationKind.learning,.review]) {value in
                         Button {kind=value} label:{HStack(spacing:12) {Image(systemName:value == .learning ? "graduationcap" : "arrow.triangle.2.circlepath").font(.system(size:20)).foregroundStyle(value == .learning ? Palette.gold : Palette.burgundy);Text(value.rawValue).font(.system(size:14,weight:.semibold));Spacer();Image(systemName:"chevron.right").font(.caption)}.padding(14).background(Palette.surface,in:RoundedRectangle(cornerRadius:13))}.buttonStyle(.plain).accessibilityIdentifier(value == .learning ? "validation-choose-learning" : "validation-choose-review")
                     }
-                }.padding(20).foregroundStyle(Palette.burgundy).background(Palette.ivory).presentationDetents([.height(230)])
+                }.padding(20).foregroundStyle(Palette.burgundy).background(Palette.ivory).presentationDetents([.height(lastReview==nil ? 230 : 255)])
             }
         }.presentationDragIndicator(.visible).tint(Palette.burgundy)
     }

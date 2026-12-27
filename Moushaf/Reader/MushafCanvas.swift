@@ -58,6 +58,7 @@ enum MushafPageGeometry {
     var monochrome = false
     var dark = false
     var sepia = false
+    var lightInk = true
     var mode: RenderMode = .vector
     var onWord: ((QuranWord, Bool) -> Void)?
     var onBlank: (() -> Void)?
@@ -248,7 +249,8 @@ enum MushafPageGeometry {
                 ctx.scaleBy(x:sizeFactor,y:-sizeFactor)
                 ctx.textMatrix = .identity
                 ctx.textPosition = .zero
-                CTLineDraw(nativeLines[index],ctx)
+                let key="\(word.id)-\(word.unicode ?? "")-\(word.glyph)-\(dark)-\(sepia)-\(monochrome)"
+                if !lightInk || word.isMarker || !MadinaInkRenderer.draw(nativeLines[index],key:key,scale:hypot(ctx.ctm.a,ctx.ctm.b),context:ctx) {CTLineDraw(nativeLines[index],ctx)}
                 ctx.restoreGState()
             } else if mode == .native && !monochrome && !dark && !sepia, let font = try? FontStore.shared.font(word.page,size:vectors.unitsPerEm*scale) {
                 let string = NSAttributedString(string:word.glyph,attributes:[NSAttributedString.Key(kCTFontAttributeName as String):font])
@@ -355,6 +357,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let onPage: (Int) -> Void
     var bookPaging=false
     var onZoomChanged:((CGFloat)->Void)?=nil
+    @AppStorage(MadinaInkRenderer.preferenceKey) private var lightInk=true
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context:Context) -> UIScrollView {
         let scroll=MushafScrollView();scroll.minimumZoomScale=1;scroll.maximumZoomScale=4;scroll.delegate=context.coordinator
@@ -373,12 +376,13 @@ struct ZoomableMushaf: UIViewRepresentable {
         context.coordinator.bookPaging=bookPaging;context.coordinator.onZoomChanged=onZoomChanged
         scroll.panGestureRecognizer.isEnabled = !bookPaging || scroll.zoomScale>1.01
         for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {recognizer.isEnabled = !bookPaging && scroll.zoomScale<=1.01}
-        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings
+        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings || canvas.lightInk != lightInk
         let animate = !bookPaging && canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         let apply = {
         canvas.page=page;canvas.vectors=vectors;canvas.bismillahWords=bismillah;canvas.bismillahVectors=bismillahVectors
         canvas.visibleWordIDs=visibleWordIDs
+        canvas.lightInk=lightInk
         canvas.headings=headings
         canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
         if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }

@@ -1,6 +1,33 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testMadina282OriginalAndRefinedComparison() {
+        for refined in [false,true] {
+            let app=XCUIApplication();app.launchArguments=["--uitest-page-282","-madina1405","YES","-madinaLightInk.v1",refined ? "YES" : "NO"];app.launch()
+            XCTAssertTrue(app.buttons["quran-word-17:1:1"].waitForExistence(timeout:20))
+            let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name=refined ? "Madina282-affinee" : "Madina282-originale";screenshot.lifetime = .keepAlways;add(screenshot)
+            app.terminate()
+        }
+    }
+    func testPlanningReaderShowsTodaysLearningDate() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-planning-session"];app.launch()
+        let recite=app.buttons["planning-recite-learning"]
+        XCTAssertTrue(recite.waitForExistence(timeout:25));for _ in 0..<4 {if recite.isHittable {break};app.swipeUp()};recite.tap()
+        let status=app.staticTexts["page-study-status"]
+        XCTAssertTrue(status.waitForExistence(timeout:20))
+        let today=XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS %@","aujourd’hui"),object:status)
+        XCTAssertEqual(XCTWaiter.wait(for:[today],timeout:15),.completed)
+        let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Lecture-date-du-planning";screenshot.lifetime = .keepAlways;add(screenshot)
+    }
+    func testIbnKathirDoesNotPretendAnEditionIsBundled() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-tafsir"];app.launch()
+        let author=app.buttons["tafsir-author-menu"]
+        XCTAssertTrue(author.waitForExistence(timeout:20));author.tap()
+        app.buttons["Ibn Kathir · édition française importée"].tap()
+        XCTAssertTrue(app.buttons["ibn-kathir-import"].waitForExistence(timeout:10))
+        XCTAssertFalse(app.staticTexts["imported-tafsir-text"].exists)
+        let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Ibn-Kathir-import-local";screenshot.lifetime = .keepAlways;add(screenshot)
+    }
     func testDarkPlanningAndSettingsHaveSemanticSurfaces() {
         for screen in ["Planning","Settings","Progress"] {
             let app=XCUIApplication();app.launchArguments=["--uitest-dark","--uitest-screen-\(screen)","--uitest-demo-data"];app.launch()

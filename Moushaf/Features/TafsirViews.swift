@@ -22,9 +22,12 @@ import AVFoundation
                     }
                     if books.isEmpty { Text(error ?? "Ouverture de la bibliothèque…").foregroundStyle(.secondary) }
                 }
-                Section("À propos des traductions") { Text("Les commentaires français sont des traductions assistées par IA et peuvent contenir des erreurs. Les textes absents ne sont ni traduits ni complétés par l’application.").font(.callout) }
+                Section("À propos des traductions") { Text("La traduction française d’As-Sa’di est assistée par IA et peut contenir des erreurs. Les textes absents ne sont ni traduits ni complétés par l’application.").font(.callout) }
+                Section("Mon édition française") {
+                    Button {UserDefaults.standard.set(ImportedTafsirStore.authorID,forKey:"tafsir-preferred-author.v1");reading=true} label:{Label("Ibn Kathir · importer ou lire",systemImage:"square.and.arrow.down")}
+                }
             }
-            .navigationTitle("Tafsir As-Sa’di")
+            .navigationTitle("Tafsirs")
             .task { do { books=try await OfflineLibrary.shared.books() } catch { self.error=error.localizedDescription } }
             .fullScreenCover(isPresented:$reading) { UnifiedTafsirReader(reference:verse ?? "1:1") }
         }

@@ -205,6 +205,7 @@ enum LearningSchedule {
     private(set) var words:[LearningWord]=[]
     var error:String?
     private(set) var revision=0
+    @ObservationIgnored var readerScheduleCache:(revision:Int,day:Date,wordCount:Int,items:[PlannedLearning])?
     private let url:URL
     let clock:LearningClock
     init(url:URL?=nil,clock:LearningClock=LearningClock()) {

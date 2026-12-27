@@ -77,7 +77,7 @@ import SwiftData
                     }
                     HStack {
                         NavigationLink("Mes notes") {NotesView(reviewOnly:false,open:open,openPosition:openPosition)}
-                        Spacer();NavigationLink("Tafsir As-Sa’di") {TafsirLibrary()}
+                        Spacer();NavigationLink("Tafsirs") {TafsirLibrary()}
                     }.font(.subheadline).padding(.bottom)
                 }.padding(.horizontal,18).padding(.vertical,12)
             }.background(Palette.ivory)

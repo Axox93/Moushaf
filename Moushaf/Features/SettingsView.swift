@@ -30,6 +30,7 @@ struct ArchiveDocument:FileDocument {
     private func row(_ title:String,_ symbol:String,detail:String?=nil)->some View {HStack(spacing:12) {Image(systemName:symbol).foregroundStyle(Palette.gold).frame(width:31,height:31).background(Palette.ivory,in:RoundedRectangle(cornerRadius:8));Text(title);Spacer();if let detail {Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)}}.padding(.vertical,2)}
 }
 @MainActor struct MushafAppearanceView:View {
+    @AppStorage(MadinaInkRenderer.preferenceKey) private var lightInk=true
     @AppStorage("madina1405") private var madina=false
     @AppStorage("readingTheme") private var theme="Blanc"
     @AppStorage("tajweed") private var tajweed=true
@@ -45,6 +46,8 @@ struct ArchiveDocument:FileDocument {
                 }.pickerStyle(.inline).disabled(!CorpusRepository.hasMadina)
                 .onChange(of:madina) { _,_ in ReadingHistoryStore.shared.updateEdition() }
                 if madina {
+                    Toggle("Écriture légèrement affinée",isOn:$lightInk).accessibilityIdentifier("madina-light-ink")
+                    Text("Même calligraphie et même disposition des mots.").font(.footnote).foregroundStyle(.secondary)
                     Text("Édition expérimentale · 98 versets sans repères de couleur. Suivi vocal à confirmer sur iPhone.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -114,6 +117,7 @@ struct ArchiveDocument:FileDocument {
                 Text("Mot à mot français : Dr Usama Nonnenmacher. Édition libre de droits, conservée séparément de la traduction complète.")
                 Link("Attribution et licence du mot à mot",destination:URL(string:"https://qul.tarteel.ai/resources/translation/french-wbw-translation?tab=licence")!)
                 Text("As-Sa’di est le seul tafsir embarqué. Sa traduction française assistée par IA peut contenir des erreurs.").font(.footnote)
+                Text("Ibn Kathir : lecteur d’édition française JSON importée localement. Aucun texte de cette édition n’est embarqué ou téléchargé automatiquement.").font(.footnote)
             }
             Section("Texte et polices") {
                 Link("Tanzil · texte coranique conservé",destination:URL(string:"https://tanzil.net")!)

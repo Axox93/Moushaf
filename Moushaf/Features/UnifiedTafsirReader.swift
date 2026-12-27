@@ -22,17 +22,22 @@ struct TafsirDestination:Identifiable {
                 Spacer();Text("\(ChapterNames.name(parts.first ?? 1)) · \(parts.last ?? 1)").font(.headline);Spacer();Color.clear.frame(width:44,height:44)
             }.padding(.horizontal,16)
             HStack {
-                Label((book?.author ?? "As-Sa’di")+" · français",systemImage:"book").font(.subheadline.bold())
+                Menu {
+                    Button("As-Sa’di · hors connexion") {author=42}
+                    Button("Ibn Kathir · édition française importée") {author=ImportedTafsirStore.authorID}
+                } label:{Label((author==ImportedTafsirStore.authorID ? "Ibn Kathir" : book?.author ?? "As-Sa’di")+" · français",systemImage:"book").font(.subheadline.bold())}.accessibilityIdentifier("tafsir-author-menu")
                 Spacer()
                 Button { adjacent(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
                 Button { adjacent(1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Verset suivant")
             }.padding(.horizontal,18)
             Divider()
-            if let book { NavigationStack { TafsirPageView(book:book,selectedVerse:reference) }.id("\(book.id)-\(reference)") }
+            if author==ImportedTafsirStore.authorID {ImportedTafsirView(reference:reference)}
+            else if let book { NavigationStack { TafsirPageView(book:book,selectedVerse:reference) }.id("\(book.id)-\(reference)") }
             else if let error { ContentUnavailableView("Commentaire indisponible pour ce passage",systemImage:"book.closed",description:Text(error)) }
             else { Spacer();ProgressView();Spacer() }
         }.tint(Palette.burgundy).task {
-            author=42
+            if let initialAuthor {author=initialAuthor}
+            if author != ImportedTafsirStore.authorID {author=42}
             do { books=try await OfflineLibrary.shared.books().sorted { rank($0.id)<rank($1.id) } } catch { self.error=error.localizedDescription }
         }
     }

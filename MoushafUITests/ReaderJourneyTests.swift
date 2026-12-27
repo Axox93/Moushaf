@@ -350,6 +350,7 @@ final class ReaderJourneyTests:XCTestCase {
     }
     func testTranslationIconOpensBottomPanelAndCrossesPageBoundary() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-517"];app.launch()
+        XCTAssertTrue(app.buttons["reader-listen"].waitForExistence(timeout:8))
         let icon=app.buttons["reader-show-translation"]
         XCTAssertTrue(icon.waitForExistence(timeout:15));icon.tap()
         let reference=app.staticTexts["49:12"]

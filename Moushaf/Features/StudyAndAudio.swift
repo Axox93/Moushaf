@@ -39,7 +39,7 @@ import UniformTypeIdentifiers
                 Picker("Voix",selection:Binding(get:{audio.reciter},set:{audio.select($0)})) {
                     ForEach(Reciter.all) {q in Text(q.name).tag(q)}
                 }
-                Toggle("Continuer la sourate dans le Moushaf",isOn:$audio.continuous)
+                Picker("Arrêt dans le Moushaf",selection:Binding(get:{audio.stopRule},set:{audio.updateStop($0)})) {ForEach(ListeningStop.allCases,id:\.self) {Text($0.rawValue).tag($0)}}
                 Picker("Sourate",selection:$chapter) {
                     ForEach(1...114,id:\.self) {n in Text("\(n) · \(ChapterNames.name(n))").tag(n)}
                 }

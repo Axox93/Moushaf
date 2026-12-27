@@ -22,7 +22,11 @@ struct AudioTrack: Codable, Identifiable, Hashable {
     }
     private(set) var wordID:String?
     private(set) var timed=false
-    var continuous=false
+    var stopRule:ListeningStop = .book
+    var continuous:Bool {
+        get {stopRule == .chapter}
+        set {stopRule=newValue ? .chapter : .verse}
+    }
     var batchStatus=""
     var batchTask:Task<Void,Never>?
     var tracks:[AudioTrack]=[]
@@ -103,7 +107,7 @@ struct AudioTrack: Codable, Identifiable, Hashable {
                 if self.player?.currentItem?.status == .failed { self.error="Impossible de lire cet enregistrement.";self.pause() }
             }
         }
-        endObserver=NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:item,queue:.main) { [weak self] _ in Task { @MainActor in self?.finished() } }
+        endObserver=NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:item,queue:.main) { [weak self] _ in Task { @MainActor in if self?.player?.currentItem === item {self?.finished()} } }
         onVerse?(track)
     }
     func play() {
@@ -115,6 +119,7 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         guard player != nil else { error="Importez d’abord une récitation autorisée.";return }
         do { try AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio);try AVAudioSession.sharedInstance().setActive(true) }
         catch { self.error=error.localizedDescription;return }
+        if duration>0 && progress>=duration-0.06 {seek(0)}
         playing=true;player?.playImmediately(atRate:rate);nowPlaying()
     }
     func pause() {downloadGeneration=UUID();downloading=false;continuation?.cancel();continuation=nil;player?.pause();playing=false;nowPlaying() }
@@ -180,6 +185,17 @@ struct AudioTrack: Codable, Identifiable, Hashable {
             let end=allowedReferenceRange?.upperBound
             Task {await playVerse(chapter:track.chapter,verse:track.verse,through:end)}
         } else {pause()}
+    }
+    func listen(_ chapter:Int,_ verse:Int) async {
+        guard let nav=try? QuranNavigation.bundled() else {return}
+        let end=stopRule.end(chapter,verse,in:nav)
+        await playVerse(chapter:chapter,verse:verse,through:end)
+    }
+    func updateStop(_ rule:ListeningStop) {
+        stopRule=rule
+        guard let t=current,let nav=try? QuranNavigation.bundled() else {return}
+        let key=t.chapter*1000+t.verse
+        allowedReferenceRange=key...rule.end(t.chapter,t.verse,in:nav)
     }
     func setRate(_ value:Float) { rate=value;if playing { player?.rate=value } }
     func seek(_ seconds:Double) { player?.seek(to:CMTime(seconds:max(0,min(seconds,duration)),preferredTimescale:600)) }

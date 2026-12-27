@@ -28,7 +28,7 @@ import SwiftData
     @AppStorage("voiceAutoPage.v1") private var autoPage=true
     @AppStorage("voiceGuidedReader.v1") private var guidedReader=true
     @State private var number=520
-    @State private var menus=true
+
     @State private var textMasked=false
     @State private var hints=Set<String>()
     @State private var revealed:Set<String>=[]
@@ -137,11 +137,16 @@ import SwiftData
                 }.background(pageBackground).accessibilityIdentifier("reader-translation-panel")
             } else {
                 VStack(spacing:0) {
+                    if AudioPlayer.shared.current != nil || AudioPlayer.shared.downloading {
+                        ReadingAudioBar()
+                    } else {
                     VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
                         guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil)
-                    if menus,AudioPlayer.shared.current != nil {MiniPlayer()}
+                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
+                        if let word=model.page?.words.first(where:{$0.id==(trackingID ?? focusID)}) ?? model.activeWord {play(word)}
+                    })
+                    }
                 }
             }
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
@@ -159,6 +164,7 @@ import SwiftData
             flushReading(now)
         }
         .onChange(of:scenePhase) { old,phase in if old == .active {flushReading(Date())};lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
+        .onChange(of:AudioPlayer.shared.error) {_,message in if let message {error=message}}
         .onChange(of:AudioPlayer.shared.current?.id) {_,_ in
             guard let track=AudioPlayer.shared.current,let target=model.navigation?.pageForReference(chapter:track.chapter,verse:track.verse) else {return}
             if number != target {jump(target,"\(track.chapter):\(track.verse)")}
@@ -419,7 +425,7 @@ import SwiftData
     }
     private func save() { do { try context.save() } catch { self.error=error.localizedDescription } }
     private func play(_ word:QuranWord) {
-        let end=AudioPlayer.shared.continuous ? model.navigation?.chapter(word.chapter).map {word.chapter*1000+$0.verseCount} : nil
-        Task {await AudioPlayer.shared.playVerse(chapter:word.chapter,verse:word.verse,through:end);if let message=AudioPlayer.shared.error {error=message}}
+        translationOpen=false
+        Task {await AudioPlayer.shared.listen(word.chapter,word.verse)}
     }
 }

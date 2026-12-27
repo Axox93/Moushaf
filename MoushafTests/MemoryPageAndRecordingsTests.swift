@@ -3,6 +3,20 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testReaderListeningBoundaries() throws {
+        let nav=try QuranNavigation.bundled()
+        XCTAssertEqual(ListeningStop.verse.end(2,3,in:nav),2003)
+        XCTAssertEqual(ListeningStop.page.end(2,3,in:nav),2005)
+        XCTAssertEqual(ListeningStop.page.end(1,1,in:nav),1007)
+        XCTAssertEqual(ListeningStop.chapter.end(2,3,in:nav),2286)
+        XCTAssertEqual(ListeningStop.page.end(112,1,in:nav),114006)
+        XCTAssertEqual(ListeningStop.book.end(1,1,in:nav),114006)
+        for start in nav.pageStarts {
+            let end=ListeningStop.page.end(start.chapter,start.verse,in:nav)
+            XCTAssertEqual(nav.pageForReference(chapter:end/1000,verse:end%1000),start.page)
+        }
+    }
+
     func testReciterTimingsInAppBundle() throws {
         XCTAssertEqual(Set(Reciter.all.map(\.id)).count,14)
         for q in Reciter.all {

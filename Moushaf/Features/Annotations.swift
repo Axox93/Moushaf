@@ -66,7 +66,7 @@ import SwiftData
     private var quickActions:some View {
         HStack(spacing:9) {
             quick("Lire le Tafsir","book") {tafsir=true}
-            quick("Écouter","play") {Task {await AudioPlayer.shared.playVerse(chapter:word.chapter,verse:word.verse)}}
+            quick("Écouter","play") {dismiss();Task {await AudioPlayer.shared.listen(word.chapter,word.verse)}}
             quick("Favoris","bookmark") {do {let values=try context.fetch(FetchDescriptor<Bookmark>());if !values.contains(where:{$0.page==page.id && $0.wordID==word.id}) {context.insert(Bookmark(page:page.id,wordID:word.id));try context.save()}} catch {self.error=error.localizedDescription}}
         }
     }

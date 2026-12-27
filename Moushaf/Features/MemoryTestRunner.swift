@@ -22,6 +22,7 @@ struct TestFeedbackSettings:View {
     let questions:[MemoryTestQuestion]
     @Environment(\.dismiss) private var dismiss
     @State private var voice=RecitationController()
+    @State private var countdown=true
     @State private var index=0
     @State private var answers:[MemoryTestAnswer]=[]
     @AppStorage("testBuzz") private var buzz=true
@@ -65,7 +66,9 @@ struct TestFeedbackSettings:View {
     var body:some View {
         NavigationStack {
             Group {
-                if let result {MemoryTestResultView(result:result,store:store,finish:{dismiss()})}
+                if countdown {
+                    TestCountdown {dismiss()}
+                } else if let result {MemoryTestResultView(result:result,store:store,finish:{dismiss()})}
                 else {exercise.disabled(pending != nil).overlay {if let pending {feedback(pending)}}}
             }.background(Palette.ivory).navigationTitle(result == nil ? "Test de mémorisation" : "Résultat du test").navigationBarTitleDisplayMode(.inline)
             .toolbar(result == nil ? .hidden : .visible,for:.navigationBar)
@@ -75,7 +78,17 @@ struct TestFeedbackSettings:View {
             Button("Enregistrer et terminer") {Task {await finishTest(finished:false)}}
             Button("Continuer",role:.cancel) {updateEvidence()}
         }
-        .task(id:index) {await loadQuestion()}
+        .task(id:index) {
+            if countdown {
+                async let warm:Void=voice.prepareAhead()
+                do {try await Task.sleep(for:.seconds(3))} catch {return}
+                guard !Task.isCancelled else {return}
+                countdown=false
+                await warm
+            }
+            guard !Task.isCancelled else {return}
+            await loadQuestion()
+        }
         .onChange(of:voice.verifiedWordIDs) {_,_ in updateEvidence()}
         .onChange(of:voice.readableWords) {_,_ in updateEvidence()}
         .onChange(of:voice.location) {_,_ in updateEvidence()}
@@ -301,5 +314,37 @@ struct TestFeedbackSettings:View {
         let value=MemoryTestResult(id:UUID(),profileID:store.archive.profileID,completed:store.clock.now(),requested:questions.count,finished:finished,answers:answers)
         do {try store.saveMemoryTest(value);result=value}
         catch {message="Enregistrement impossible : \(error.localizedDescription)";busy=false}
+    }
+}
+
+private struct TestCountdown:View {
+    let close:()->Void
+    @State private var start=Date()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body:some View {
+        VStack(spacing:18) {
+            Text("Test de mémorisation").font(.headline)
+                .frame(maxWidth:.infinity).overlay(alignment:.trailing) {
+                    Button("Fermer",action:close).font(.caption)
+                }
+            TimelineView(.animation(minimumInterval:1.0/30)) {tick in
+                let elapsed=min(3,max(0,tick.date.timeIntervalSince(start)))
+                let count=max(1,3-Int(elapsed))
+                VStack(spacing:14) {
+                    Text("Prêt à réciter ?").font(.headline)
+                    ZStack {
+                        Circle().stroke(Color.orange.opacity(0.23),lineWidth:9)
+                        Circle().trim(from:0,to:reduceMotion ? 1 : CGFloat(1-elapsed/3))
+                            .stroke(LinearGradient(colors:[.pink,.orange,Palette.burgundy],startPoint:.topLeading,endPoint:.bottomTrailing),style:StrokeStyle(lineWidth:9,lineCap:.round))
+                            .rotationEffect(.degrees(-90))
+                        Text(String(count)).font(.system(size:72,weight:.semibold,design:.rounded))
+                            .monospacedDigit().contentTransition(.numericText(countsDown:true))
+                            .animation(reduceMotion ? nil : .easeOut(duration:0.16),value:count)
+                    }.frame(width:154,height:154)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(LinearGradient(colors:[Color.orange.opacity(0.21),Palette.ivory,Color.pink.opacity(scheme == .dark ? 0.22 : 0.16)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:30))
+            }
+        }.padding(16).background(Palette.ivory)
     }
 }

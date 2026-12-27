@@ -61,6 +61,7 @@ enum MushafPageGeometry {
     var lightInk = true
     var mode: RenderMode = .vector
     var onWord: ((QuranWord, Bool) -> Void)?
+    var onPageTap:(()->Void)?
     var onBlank: (() -> Void)?
     var onPage: ((Int) -> Void)?
     private(set) var regions: [WordRegion] = []
@@ -85,6 +86,7 @@ enum MushafPageGeometry {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func hit(_ point: CGPoint) -> QuranWord? { regions.first { $0.rect.contains(point) }?.word }
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        if let onPageTap {onPageTap();return}
         if let word = hit(gesture.location(in:self)) { onWord?(word,false) } else { onBlank?() }
     }
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {
@@ -355,6 +357,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let onWord: (QuranWord,Bool) -> Void
     let onBlank: () -> Void
     let onPage: (Int) -> Void
+    var onPageTap:(()->Void)?
     var bookPaging=false
     var onZoomChanged:((CGFloat)->Void)?=nil
     @AppStorage(MadinaInkRenderer.preferenceKey) private var lightInk=true
@@ -384,7 +387,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         canvas.visibleWordIDs=visibleWordIDs
         canvas.lightInk=lightInk
         canvas.headings=headings
-        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onBlank=onBlank;canvas.onPage=onPage
+        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onPageTap=onPageTap;canvas.onBlank=onBlank;canvas.onPage=onPage
         if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }
         }
         let coordinator=context.coordinator
@@ -411,7 +414,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         @objc func doubleTap(_ recognizer:UITapGestureRecognizer) {
             guard let canvas,let scroll=canvas.superview as? UIScrollView else { return }
             let point=recognizer.location(in:canvas)
-            guard canvas.hit(point) == nil else { return }
+            if let word=canvas.hit(point) {if canvas.onPageTap != nil {canvas.onWord?(word,false)};return}
             if scroll.zoomScale > 1 { scroll.setZoomScale(1,animated:true) }
             else { scroll.zoom(to:CGRect(x:point.x-90,y:point.y-120,width:180,height:240),animated:true) }
         }

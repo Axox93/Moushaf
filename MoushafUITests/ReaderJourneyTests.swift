@@ -62,6 +62,8 @@ final class ReaderJourneyTests:XCTestCase {
         for _ in 0..<4 {if start.isHittable {break};app.swipeUp()}
         let enabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"enabled == true"),object:start)
         XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:15),.completed);start.tap()
+        XCTAssertTrue(app.staticTexts["Prêt à réciter ?"].waitForExistence(timeout:5))
+        let countdown=XCTAttachment(screenshot:app.screenshot());countdown.name="Tilawa-Countdown";countdown.lifetime = .keepAlways;add(countdown)
         let microphone=app.buttons["memory-microphone"]
         XCTAssertTrue(microphone.waitForExistence(timeout:15))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","microphone est désactivé")).firstMatch.waitForExistence(timeout:8))
@@ -184,7 +186,7 @@ final class ReaderJourneyTests:XCTestCase {
         turnBook(app,forward:true)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label BEGINSWITH %@","Page 521 ·")).firstMatch.waitForExistence(timeout:8))
         let word=app.buttons["quran-word-51:7:1"]
-        XCTAssertTrue(word.waitForExistence(timeout:8));word.tap()
+        XCTAssertTrue(word.waitForExistence(timeout:8));word.doubleTap()
         XCTAssertTrue(app.staticTexts["51:7"].waitForExistence(timeout:5))
         let image=XCTAttachment(screenshot:app.screenshot());image.name="Page-tournée-et-traduction";image.lifetime = .keepAlways;add(image)
     }
@@ -327,12 +329,23 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertEqual(word.frame.width,before.width,accuracy:3,"Tafsir must preserve the reader’s zoom")
         let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="Retour-du-Tafsir";attachment.lifetime = .keepAlways;add(attachment)
     }
-    func testShortTapShowsRealTranslationInsteadOfAnnotationPalette() {
+    func testFullScreenToggleAndTranslation() {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-523"];app.launch()
         let word=app.buttons["quran-word-52:1:1"]
-        XCTAssertTrue(word.waitForExistence(timeout:15));word.tap()
+        XCTAssertTrue(word.waitForExistence(timeout:15))
+        let dock=app.buttons["reader-microphone"]
+        XCTAssertTrue(dock.waitForExistence(timeout:5))
+        let original=XCTAttachment(screenshot:app.screenshot());original.name="Tilawa-Dock";original.lifetime = .keepAlways;add(original)
+        word.tap()
+        let hidden=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:dock)
+        XCTAssertEqual(XCTWaiter.wait(for:[hidden],timeout:5),.completed)
+        XCTAssertFalse(app.buttons["Menu de lecture"].exists)
+        let full=XCTAttachment(screenshot:app.screenshot());full.name="Tilawa-Immersive";full.lifetime = .keepAlways;add(full)
+        word.tap()
+        XCTAssertTrue(dock.waitForExistence(timeout:5))
+        word.doubleTap()
         XCTAssertTrue(app.staticTexts["52:1"].waitForExistence(timeout:5))
-        XCTAssertFalse(app.buttons["Lire le Tafsir"].exists,"Short tap must not trigger the annotation editor")
+        XCTAssertFalse(app.buttons["Lire le Tafsir"].exists,"Double tap must not trigger the annotation editor")
         XCTAssertTrue(app.buttons["Tafsir"].exists)
     }
     func testRemovingHighlightThenSavingAndRelaunchingKeepsItRemoved() {
@@ -382,7 +395,7 @@ final class ReaderJourneyTests:XCTestCase {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-523","--uitest-deny-microphone"];app.launch()
         let menu=app.buttons["Menu de lecture"]
         XCTAssertTrue(app.buttons["quran-word-51:52:1"].waitForExistence(timeout:15))
-        app.buttons["quran-word-51:55:1"].tap()
+        app.buttons["quran-word-51:55:1"].doubleTap()
         XCTAssertTrue(app.staticTexts["51:55"].waitForExistence(timeout:5))
         let translationImage=XCTAttachment(screenshot:app.screenshot());translationImage.name="Traduction-mot";translationImage.lifetime = .keepAlways;add(translationImage)
         XCTAssertTrue(menu.isHittable);menu.tap()

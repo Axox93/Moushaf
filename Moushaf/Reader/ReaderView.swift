@@ -12,6 +12,8 @@ import SwiftData
     @Query private var annotations:[Annotation]
     @Query private var bookmarks:[Bookmark]
     @State private var model=ReaderModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var immersive=false
     @State private var translationOpen=false
     @State private var learning=LearningProgramStore.shared
     @State private var voice=RecitationController()
@@ -69,7 +71,7 @@ import SwiftData
     init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
     var body:some View {
         VStack(spacing:0) {
-            Group {
+            if !immersive {
                 HStack {
                     Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
                         .popover(isPresented:$readerMenu,attachmentAnchor:.rect(.bounds),arrowEdge:.top) {
@@ -99,11 +101,12 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
+            if !immersive {
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
@@ -150,8 +153,12 @@ import SwiftData
                 }
             }
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
+            }
         }
-        .background(pageBackground)
+        .background(pageBackground.ignoresSafeArea())
+        .statusBarHidden(immersive)
+        .persistentSystemOverlays(immersive ? .hidden : .automatic)
+        .accessibilityAction(named:Text(immersive ? "Afficher les commandes" : "Plein écran")) {toggleImmersion()}
         .preferredColorScheme(isDark ? .dark : .light)
         .task(id:number) { await load() }
         .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
@@ -381,7 +388,12 @@ import SwiftData
         #endif
         do { try await Task.sleep(for:.milliseconds(800));guard model.page?.id==number,!Task.isCancelled else { return };rememberPosition() } catch {}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;annotate=true} else {translationOpen=true} }
+    private func toggleImmersion() {
+        lastInteraction=Date()
+        if translationOpen {model.recitationAnchor=model.selected ?? model.recitationAnchor;translationOpen=false;model.selected=nil}
+        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)) {immersive.toggle()}
+    }
+    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;annotate=true} else {immersive=false;translationOpen=true} }
     private func openTranslation() {
         guard !model.loading else {return}
         if model.selected==nil {model.selected=model.page?.words.first(where:{$0.id==trackingID || $0.id==focusID}) ?? model.page?.words.first}

@@ -33,6 +33,7 @@ enum MushafBookOrder {
     let onWord:(QuranWord,Bool)->Void
     let onBlank:()->Void
     let onPage:(Int)->Void
+    var onPageTap:(()->Void)?
     var highlightsForPage:((QuranPage)->[String:WordHighlight])?=nil
     var maskForPage:((QuranPage)->Set<String>)?=nil
     var allowedPages:Set<Int>?=nil
@@ -69,7 +70,7 @@ enum MushafBookOrder {
         func leaf(_ number:Int)->Leaf? {
             guard parent.allowedPages?.contains(number) ?? true else {return nil}
             guard let data=parent.pages[number] else {missingNeighbors.insert(number);return nil}
-            let content=ZoomableMushaf(page:data.page,vectors:data.vectors,bismillah:parent.bismillah,bismillahVectors:parent.bismillahVectors,headings:parent.headings,selectedID:parent.selectedID,trackingID:parent.trackingID,maskedIDs:parent.maskForPage?(data.page) ?? parent.maskedIDs,visibleWordIDs:parent.visibleWordIDs,errorWordIDs:parent.errorWordIDs,annotations:parent.highlightsForPage?(data.page) ?? (number==parent.page.id ? parent.annotations : [:]),monochrome:parent.monochrome,dark:parent.dark,sepia:parent.sepia,mode:parent.mode,onWord:parent.onWord,onBlank:parent.onBlank,onPage:parent.onPage,bookPaging:true,onZoomChanged:{[weak self] value in self?.zoom=value;self?.gestures()})
+            let content=ZoomableMushaf(page:data.page,vectors:data.vectors,bismillah:parent.bismillah,bismillahVectors:parent.bismillahVectors,headings:parent.headings,selectedID:parent.selectedID,trackingID:parent.trackingID,maskedIDs:parent.maskForPage?(data.page) ?? parent.maskedIDs,visibleWordIDs:parent.visibleWordIDs,errorWordIDs:parent.errorWordIDs,annotations:parent.highlightsForPage?(data.page) ?? (number==parent.page.id ? parent.annotations : [:]),monochrome:parent.monochrome,dark:parent.dark,sepia:parent.sepia,mode:parent.mode,onWord:parent.onWord,onBlank:parent.onBlank,onPage:parent.onPage,onPageTap:parent.onPageTap,bookPaging:true,onZoomChanged:{[weak self] value in self?.zoom=value;self?.gestures()})
             if let existing=controllers[number] {existing.rootView=content;existing.view.backgroundColor=UIColor(parent.background);return existing}
             let value=Leaf(number:number,root:content);value.view.backgroundColor=UIColor(parent.background);controllers[number]=value;return value
         }

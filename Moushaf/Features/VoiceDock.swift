@@ -32,7 +32,7 @@ import SwiftUI
                 Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
-                if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(.gray.opacity(0.04),in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
+                if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.04) : .clear,in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
                 if onListen != nil {Spacer(minLength:0)}
                 if let onValidation {Button(action:onValidation) {
                     HStack(spacing:-7) {
@@ -60,21 +60,28 @@ import SwiftUI
                     if !controlsVisible,let hint {
                         Button(action:hint) {Image(systemName:"lightbulb").font(.subheadline).frame(width:36,height:44)}.accessibilityLabel("Dévoiler le mot suivant").accessibilityIdentifier("reader-hint")
                     }
-                    Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
+                    Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }
                 if onListen != nil {Spacer(minLength:0)}
-                Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(.gray.opacity(0.05),in:Circle())}.accessibilityLabel("Options du suivi vocal")
+                Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityLabel("Options du suivi vocal")
                 if onListen != nil {Spacer(minLength:0)}
                 Button {
                     if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
                     if onListen != nil && !voice.active {
-                        Image(systemName:voice.state == .preparing ? "hourglass" : "mic").font(.system(size:20)).frame(width:44,height:44)
+                        Image(systemName:voice.state == .preparing ? "hourglass" : "mic.fill")
+                            .font(.system(size:21)).foregroundStyle(Palette.brand).frame(width:44,height:44)
+                            .background(LinearGradient(colors:[Color(red:1,green:0.39,blue:0.35),Color(red:1,green:0.68,blue:0.29)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle())
+                            .shadow(color:.orange.opacity(0.28),radius:6,y:2)
                     } else {
                     Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.brand).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
                     }
                 }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.foregroundStyle(onListen == nil ? Color.primary : Palette.burgundy).frame(minHeight:54)
+                .buttonStyle(DockIconStyle(decorated:onListen != nil))
+                .padding(.horizontal,onListen == nil ? 0 : (controlsVisible ? 9 : 3))
+                .background {if onListen != nil {DockOrnament().allowsHitTesting(false)}}
+                .padding(.top,onListen == nil ? 0 : 14)
             .frame(maxWidth:.infinity)
         }.padding(.horizontal,onListen == nil ? 16 : 4).padding(.vertical,4)
 
@@ -95,5 +102,58 @@ import SwiftUI
         .onChange(of:detailed) {_,_ in Task {await voice.pause()}}
         .onChange(of:pronunciation) {_,_ in Task {await voice.pause()}}
         .onChange(of:tajweedCorrections) {_,_ in Task {await voice.pause()}}
+    }
+}
+
+private struct DockIconStyle:ButtonStyle {
+    let decorated:Bool
+    func makeBody(configuration:Configuration)->some View {
+        configuration.label
+            .background {if decorated {Circle().fill(Palette.heroEnd.opacity(0.21)).frame(width:42,height:42)}}
+            .contentShape(Rectangle()).opacity(configuration.isPressed ? 0.52 : 1)
+    }
+}
+
+private struct DockOrnament:View {
+    private let gold=Color(red:0.85,green:0.63,blue:0.32)
+    var body:some View {
+        ZStack {
+            Canvas {context,size in
+                for x in stride(from:0,through:Int(size.width)+24,by:24) {
+                    for y in [-6,18,42,66] {
+                        var rose=Path()
+                        for k in 0..<16 {
+                            let a=Double(k)*Double.pi/8
+                            let r:Double=k.isMultiple(of:2) ? 14 : 9
+                            let point=CGPoint(x:Double(x)+cos(a)*r,y:Double(y)+sin(a)*r)
+                            if k==0 {rose.move(to:point)} else {rose.addLine(to:point)}
+                        }
+                        rose.closeSubpath()
+                        context.stroke(rose,with:.color(gold.opacity(0.085)),lineWidth:0.6)
+                    }
+                }
+            }.padding(.top,-14)
+            Capsule().fill(Palette.ivory.opacity(0.96))
+                .shadow(color:Palette.brand.opacity(0.10),radius:6,y:3)
+                .overlay(Capsule().stroke(gold.opacity(0.52),lineWidth:0.7))
+                .overlay(alignment:.top) {
+                    Canvas {ctx,_ in
+                        var arch=Path()
+                        arch.move(to:CGPoint(x:0,y:15))
+                        arch.addCurve(to:CGPoint(x:22,y:0),control1:CGPoint(x:4,y:4),control2:CGPoint(x:17,y:11))
+                        arch.addCurve(to:CGPoint(x:44,y:15),control1:CGPoint(x:27,y:11),control2:CGPoint(x:40,y:4))
+                        ctx.fill(arch,with:.color(Palette.ivory))
+                        ctx.stroke(arch,with:.color(gold.opacity(0.78)),lineWidth:1.3)
+                        var dome=Path()
+                        dome.move(to:CGPoint(x:15,y:18))
+                        dome.addQuadCurve(to:CGPoint(x:22,y:7),control:CGPoint(x:14,y:11))
+                        dome.addQuadCurve(to:CGPoint(x:29,y:18),control:CGPoint(x:30,y:11))
+                        ctx.fill(dome,with:.color(gold.opacity(0.75)))
+                        for x in [17,21,25] {
+                            ctx.fill(Path(roundedRect:CGRect(x:CGFloat(x),y:14,width:2,height:6),cornerRadius:1),with:.color(Palette.ivory))
+                        }
+                    }.frame(width:44,height:20).offset(y:-15)
+                }
+        }
     }
 }

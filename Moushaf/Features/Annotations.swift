@@ -152,14 +152,29 @@ import SwiftData
     @State private var search=""
     @State private var error:String?
     @State private var highlightUndo:AnnotationUndo?
-    private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (!errorsOnly || $0.review || $0.category==0) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search)) } }
+    private func annotationLabel(_ item:Annotation)->String {
+        let start=item.startID.split(separator:":").compactMap {Int($0)}
+        let end=item.endID.split(separator:":").compactMap {Int($0)}
+        guard start.count>=2 else {return item.startID}
+        let title="\(ChapterNames.name(start[0])) · Verset \(start[1])"
+        guard end.count>=2 else {return title}
+        if start[0] != end[0] {return title+" → \(ChapterNames.name(end[0])) · Verset \(end[1])"}
+        return start[1]==end[1] ? title : "\(ChapterNames.name(start[0])) · Versets \(start[1]) à \(end[1])"
+    }
+    private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (!errorsOnly || $0.review || $0.category==0) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search) || annotationLabel($0).localizedStandardContains(search)) } }
     var body:some View {
         List {
             if let undo=highlightUndo { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }
             if filtered.isEmpty { ContentUnavailableView(reviewOnly ? "Aucun passage à revoir" : "Aucune note",systemImage:"pencil",description:Text("Un appui long sur un mot ouvre les annotations.")) }
             ForEach(filtered) { item in
                 VStack(alignment:.leading,spacing:8) {
-                    Button("\(item.startID) → \(item.endID) · page \(item.page)") { if let openPosition { openPosition(item.page,item.startID) } else { open(item.page) } }.font(.headline)
+                    Button { if let openPosition { openPosition(item.page,item.startID) } else { open(item.page) } } label:{
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(annotationLabel(item)).font(.headline).foregroundStyle(Palette.brand)
+                            let parts=item.startID.split(separator:":")
+                            Text("Page \(item.page)" + (parts.count==3 && item.startID==item.endID ? " · Mot \(parts[2])" : "")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Text(item.note.isEmpty ? Palette.categoryNames[item.category] : item.note)
                     Toggle("Corrigé",isOn:Binding(get:{item.corrected},set:{item.corrected=$0;item.modified=Date();save()}))
                     if item.highlighted { Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { highlightUndo = .init(values:[.init(id:item.id,highlighted:item.highlighted,excluded:item.excludedWordIDs,modified:item.modified)]);item.highlighted=false;item.modified=Date();save() } }

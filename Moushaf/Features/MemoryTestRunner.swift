@@ -42,6 +42,7 @@ struct TestFeedbackSettings:View {
     @State private var visible:Set<String>=[]
     @State private var hinted:Set<String>=[]
     @State private var faults:[String:RecitationAlert]=[:]
+    @State private var revealAll=false
     @State private var hint=false
     @State private var earlierFault=false
     @State private var unavailable=false
@@ -96,7 +97,7 @@ struct TestFeedbackSettings:View {
             Text("Test · Question \(min(index+1,questions.count))/\(questions.count)").font(.system(size:11,weight:.medium)).padding(.horizontal,10).padding(.vertical,4).background(Palette.burgundy.opacity(0.06),in:Capsule()).padding(.top,7)
             Text("Continue après le verset \(question?.prompt.first?.verse ?? 1)").font(.system(size:12,weight:.semibold)).padding(.vertical,7)
             if ready,let page=pageModel.page,let vectors=pageModel.vectors,let question {
-                let shown=MemoryPageVisibility.ids(page:page,question:question,revealed:visible,hinted:hinted)
+                let shown=MemoryPageVisibility.ids(page:page,question:question,revealed:visible,hinted:revealAll ? question.wordIDs : hinted)
                 let bad=Set(faults.values.map {$0.location.wordID}).intersection(question.wordIDs)
                 MushafBookView(page:page,requestedPage:activePage,pages:pageModel.bookPages,bismillah:[],bismillahVectors:nil,headings:Dictionary(uniqueKeysWithValues:(pageModel.navigation?.chapters ?? []).map {($0.id,$0.arabicName)}),selectedID:nil,maskedIDs:bad.subtracting(shown),visibleWordIDs:allShownIDs.union(bad),errorWordIDs:bad,annotations:pageHighlights(page),monochrome:!tajweed,dark:theme=="Nuit" || theme=="OLED",sepia:theme=="Sépia",mode:.vector,onWord:{_,_ in},onBlank:{},onPage:turnPage,allowedPages:Set(pageModel.bookPages.keys),paper:paper)
                     .background(paper).accessibilityIdentifier("memory-mushaf-page")
@@ -108,7 +109,7 @@ struct TestFeedbackSettings:View {
                 control("Écouter","book",id:"memory-listen") {Task {await listen()}}
                 control("Indice","lightbulb",id:"memory-hint",action:showHint)
                 control("Passer","forward.end",id:"memory-skip") {Task {await finishQuestion(skipped:true)}}
-                control("Révéler la suite","eye.slash",id:"memory-reveal") {if let question {hint=true;hinted.formUnion(question.wordIDs)}}
+                control(revealAll ? "Masquer la suite" : "Révéler la suite",revealAll ? "eye" : "eye.slash",id:"memory-reveal") {hint=true;revealAll.toggle();if !revealAll {hinted=[]}}
                 control("Terminer et vérifier","checkmark.circle",id:"memory-finish") {Task {await finishQuestion(skipped:false)}}
                 Button {Task {await toggleMicrophone()}} label:{Image(systemName:voice.active ? "waveform" : "mic.fill").font(.system(size:23)).foregroundStyle(.white).frame(width:48,height:48).background(voice.active ? Palette.brand : Color.orange,in:Circle())}.accessibilityLabel(voice.active ? "Mettre la récitation en pause" : "Réciter la suite").accessibilityIdentifier("memory-microphone")
             }.disabled(busy || !ready).padding(.horizontal,12).padding(.vertical,10)
@@ -120,7 +121,7 @@ struct TestFeedbackSettings:View {
     }
     private var allShownIDs:Set<String> {
         guard let question else {return []}
-        return pageModel.bookPages.values.reduce(into:Set<String>()) {$0.formUnion(MemoryPageVisibility.ids(page:$1.page,question:question,revealed:visible,hinted:hinted))}
+        return pageModel.bookPages.values.reduce(into:Set<String>()) {$0.formUnion(MemoryPageVisibility.ids(page:$1.page,question:question,revealed:visible,hinted:revealAll ? question.wordIDs : hinted))}
     }
     private func pageHighlights(_ page:QuranPage)->[String:WordHighlight] {
         guard let question else {return [:]}
@@ -139,7 +140,7 @@ struct TestFeedbackSettings:View {
     private func turnPage(_ number:Int) {guard pageModel.bookPages[number] != nil else {return};activePage=number;pageModel.adoptPreparedPage(number)}
     private func loadQuestion()async {
         generation=UUID();endTask?.cancel();endTask=nil
-        correct=[];visible=[];hinted=[];faults=[:];hint=false;earlierFault=false;unavailable=false;segment=0;message=nil;ready=false;wordPages=[:]
+        correct=[];visible=[];hinted=[];revealAll=false;faults=[:];hint=false;earlierFault=false;unavailable=false;segment=0;message=nil;ready=false;wordPages=[:]
         voice.location=nil;voice.alerts=[];voice.visiblePageStart=nil
         guard let question,let start=question.prompt.first else {return}
         let token=generation
@@ -258,7 +259,7 @@ struct TestFeedbackSettings:View {
     private func advance(_ answer:MemoryTestAnswer)async {
         pending=nil;choices=false;retried=false
         answers.append(answer)
-        if index+1<questions.count {correct=[];visible=[];hinted=[];faults=[:];ready=false;index+=1;busy=false}
+        if index+1<questions.count {correct=[];visible=[];hinted=[];revealAll=false;faults=[:];ready=false;index+=1;busy=false}
         else {await finishTest(finished:true);busy=false}
     }
     private func finishTest(finished:Bool)async {

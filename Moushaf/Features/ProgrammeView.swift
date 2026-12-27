@@ -353,7 +353,7 @@ import SwiftData
             else {
                 Picker("Étape",selection:$draft.stage) { Text("Écouter").tag(0);Text("Lire").tag(1);Text("Réciter").tag(2) }.pickerStyle(.segmented).padding(.horizontal)
                 if let page=reader.page,let vectors=reader.vectors {
-                    MushafBookView(page:page,requestedPage:draft.page,pages:reader.bookPages,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:voiceTracking ? voice.location?.wordID : nil,maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:store.recoveryHighlights(page:page.id),monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) },highlightsForPage:{store.recoveryHighlights(page:$0.id)},maskForPage:{hiddenWords(page:$0.id)},allowedPages:Set(draft.passage.pages),allowsPaging:!reader.loading)
+                    MushafBookView(page:page,requestedPage:draft.page,pages:reader.bookPages,bismillah:reader.bismillah,bismillahVectors:reader.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:audioWordID,trackingID:audio.wordID ?? (voiceTracking ? voice.location?.wordID : nil),maskedIDs:hidden,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:store.recoveryHighlights(page:page.id),monochrome:false,mode:.vector,onWord:{ word,_ in if draft.stage==2 { reveal(word) } else { translation=word } },onBlank:{},onPage:{ step in movePage(step) },highlightsForPage:{store.recoveryHighlights(page:$0.id)},maskForPage:{hiddenWords(page:$0.id)},allowedPages:Set(draft.passage.pages),allowsPaging:!reader.loading)
                 } else { Spacer();ProgressView();Spacer() }
                 if draft.stage==2 {
                     Toggle("Premier mot visible",isOn:$firstWord).padding(.horizontal)
@@ -409,7 +409,7 @@ import SwiftData
     private func save() { draft.mask=mask;draft.firstWordOnly=firstWord;store.update(draft) }
     private func playPassage() {
         guard let first=draft.passage.words.first,let last=draft.passage.words.last else { return }
-        guard let track=audio.tracks.first(where:{$0.chapter==first.chapter && $0.verse==first.verse && $0.reciter.localizedStandardContains(store.archive.configuration?.reciter ?? "Al-Husary")}) ?? audio.tracks.first(where:{$0.chapter==first.chapter && $0.verse==first.verse}) else { audioError="Importez un enregistrement autorisé de ce passage depuis Écoute et téléchargements.";showAudio=true;return }
+
         Task {
             await voice.stop()
             audio.allowedReferenceRange=(first.chapter*1000+first.verse)...(last.chapter*1000+last.verse)
@@ -417,7 +417,8 @@ import SwiftData
             audio.onVerse={ track in
                 if let word=draft.passage.words.first(where:{$0.chapter==track.chapter && $0.verse==track.verse}) { draft.page=word.page;audioWordID=word.id }
             }
-            audio.load(track);audio.play()
+            await audio.playVerse(chapter:first.chapter,verse:first.verse,through:last.chapter*1000+last.verse)
+            audioError=audio.error
         }
     }
     private func movePage(_ step:Int) { let pages=draft.passage.pages;if let i=pages.firstIndex(of:draft.page),pages.indices.contains(i+step) { draft.page=pages[i+step];reader.adoptPreparedPage(draft.page);save() } }

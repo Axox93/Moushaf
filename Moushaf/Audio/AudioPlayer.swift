@@ -12,11 +12,19 @@ struct AudioTrack: Codable, Identifiable, Hashable {
     let filename: String
     let source: String
     let license: String
-    // Word timings deliberately absent until verified against the same recording.
+
 }
 
 @MainActor @Observable final class AudioPlayer: NSObject {
     static let shared = AudioPlayer()
+    var reciter=Reciter.all.first {$0.id==UserDefaults.standard.string(forKey:"audioReciter")} ?? Reciter.all[0] {
+        didSet {UserDefaults.standard.set(reciter.id,forKey:"audioReciter")}
+    }
+    private(set) var wordID:String?
+    private(set) var timed=false
+    var continuous=false
+    var batchStatus=""
+    var batchTask:Task<Void,Never>?
     var tracks:[AudioTrack]=[]
     var current:AudioTrack?
     var playing=false
@@ -73,18 +81,25 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         pause();completed=0
         if let observer { player?.removeTimeObserver(observer);self.observer=nil }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        player=nil;current=nil;progress=0;duration=0
+        wordID=nil;timed=false;player=nil;current=nil;progress=0;duration=0
         let url=directory.appending(path:track.filename)
         guard Self.validFilename(track.filename),FileManager.default.fileExists(atPath:url.path) else { error="Enregistrement absent : importez le fichier autorisé.";return }
         current=track;progress=0;duration=0;error=nil
+        let cues=Reciter.all.first {$0.source(track.chapter,track.verse)==track.source && track.filename==$0.prefix+"-"+String(format:"%03d%03d.mp3",track.chapter,track.verse)}?.timings(chapter:track.chapter,verse:track.verse) ?? []
+        timed = !cues.isEmpty
         let item=AVPlayerItem(url:url);player=AVPlayer(playerItem:item)
-        observer=player?.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.25,preferredTimescale:600),queue:.main) { [weak self] time in
+        observer=player?.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.05,preferredTimescale:600),queue:.main) { [weak self] time in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self,self.player?.currentItem === item,time.seconds.isFinite else { return }
+                let ms=Int(time.seconds*1000)
+                let cue=cues.first {$0.count==3 && $0[1]<=ms && ms<$0[2]}
+                let id=cue.map {"\(track.chapter):\(track.verse):\($0[0])"}
+                if self.wordID != id {self.wordID=id}
+                let previous=Int(self.progress)
                 self.progress=max(0,time.seconds)
                 let seconds=self.player?.currentItem?.duration.seconds ?? 0
                 self.duration=seconds.isFinite ? seconds : 0
-                self.nowPlaying()
+                if previous != Int(self.progress) {self.nowPlaying()}
                 if self.player?.currentItem?.status == .failed { self.error="Impossible de lire cet enregistrement.";self.pause() }
             }
         }
@@ -107,34 +122,64 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         pause()
         if let observer {player?.removeTimeObserver(observer);self.observer=nil}
         if let endObserver {NotificationCenter.default.removeObserver(endObserver);self.endObserver=nil}
-        player=nil;current=nil;progress=0;duration=0
+        wordID=nil;timed=false;player=nil;current=nil;progress=0;duration=0
         MPNowPlayingInfoCenter.default().nowPlayingInfo=nil
     }
-    /// Verse files are downloaded only on explicit listening, never bundled in a public release.
-    func playVerse(chapter:Int,verse:Int)async {
-        guard let navigation=try? QuranNavigation.bundled(),let item=navigation.chapter(chapter),(1...item.verseCount).contains(verse) else {error="Verset indisponible.";return}
+    private func fetch(_ q:Reciter,_ c:Int,_ v:Int,_ page:Int) async throws -> AudioTrack {
+        let source=q.source(c,v)
+        if let local=tracks.first(where:{$0.source==source && FileManager.default.fileExists(atPath:directory.appending(path:$0.filename).path)}) {return local}
+        guard let url=URL(string:source) else {throw URLError(.badURL)}
+        let (data,response)=try await URLSession.shared.data(from:url)
+        try Task.checkCancellation()
+        guard (response as? HTTPURLResponse)?.statusCode==200,data.count>128,data.count<20_000_000,
+              data.starts(with:[0x49,0x44,0x33]) || (data[0]==0xff && data[1]&0xe0==0xe0) else {throw CocoaError(.fileReadCorruptFile)}
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        let filename=q.prefix+"-"+String(format:"%03d%03d.mp3",c,v)
+        try data.write(to:directory.appending(path:filename),options:.atomic)
+        let track=AudioTrack(id:"\(q.prefix)-\(c)-\(v)",reciter:q.name,chapter:c,verse:v,page:page,filename:filename,source:source,license:"EveryAyah · téléchargement personnel")
+        let merged=(tracks.filter {$0.id != track.id}+[track]).sorted {($0.reciter,$0.chapter,$0.verse)<($1.reciter,$1.chapter,$1.verse)}
+        try JSONEncoder().encode(merged).write(to:directory.appending(path:"manifest.json"),options:.atomic)
+        tracks=merged
+        return track
+    }
+
+    func downloadChapter(_ chapter:Int) {
+        guard batchTask==nil,let nav=try? QuranNavigation.bundled(),let count=nav.chapter(chapter)?.verseCount else {return}
+        let q=reciter
+        batchTask=Task {
+            defer {batchTask=nil}
+            do {
+                for v in 1...count {
+                    try Task.checkCancellation()
+                    batchStatus="\(q.name) · \(v)/\(count)"
+                    _=try await fetch(q,chapter,v,nav.pageForReference(chapter:chapter,verse:v) ?? 1)
+                }
+                batchStatus="\(ChapterNames.name(chapter)) · téléchargement terminé"
+            } catch {batchStatus=Task.isCancelled ? "Téléchargement interrompu" : "Téléchargement incomplet. Relancer pour reprendre."}
+        }
+    }
+
+    func playVerse(chapter:Int,verse:Int,through:Int?=nil)async {
+        guard let nav=try? QuranNavigation.bundled(),let item=nav.chapter(chapter),(1...item.verseCount).contains(verse) else {error="Verset indisponible.";return}
+        pause()
+        let token=UUID(),q=reciter
+        downloadGeneration=token;downloading=true;error=nil
+        defer {if downloadGeneration==token {downloading=false}}
         await AudioSessionCoordinator.shared.stopForPlayback()
         let key=chapter*1000+verse
-        allowedReferenceRange=key...key
-        if let track=tracks.first(where:{$0.chapter==chapter && $0.verse==verse}) {load(track);play();return}
-        let token=UUID();downloadGeneration=token;downloading=true;error=nil
-        defer {if downloadGeneration==token {downloading=false}}
-        let name=String(format:"%03d%03d.mp3",chapter,verse)
-        guard let url=URL(string:"https://everyayah.com/data/Husary_64kbps/"+name) else {return}
         do {
-            let (data,response)=try await URLSession.shared.data(from:url)
+            let track=try await fetch(q,chapter,verse,nav.pageForReference(chapter:chapter,verse:verse) ?? 1)
             guard downloadGeneration==token,!Task.isCancelled else {return}
-            guard (response as? HTTPURLResponse)?.statusCode==200,data.count>128,data.count<20_000_000,
-                  data.starts(with:[0x49,0x44,0x33]) || (data[0]==0xff && data[1]&0xe0==0xe0) else {throw CocoaError(.fileReadCorruptFile)}
-            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-            let filename="husary-"+name
-            try data.write(to:directory.appending(path:filename),options:.atomic)
-            let page=navigation.pageForReference(chapter:chapter,verse:verse) ?? 1
-            let track=AudioTrack(id:"husary-\(chapter)-\(verse)",reciter:"Al-Husary",chapter:chapter,verse:verse,page:page,filename:filename,source:url.absoluteString,license:"Récitation publique via EveryAyah · droits du réciteur · téléchargement personnel")
-            let merged=tracks.filter {$0.id != track.id}+[track]
-            try JSONEncoder().encode(merged).write(to:directory.appending(path:"manifest.json"),options:.atomic)
-            tracks=merged;downloading=false;load(track);play()
+            allowedReferenceRange=key...max(key,through ?? key)
+            load(track);play()
         } catch {if downloadGeneration==token {self.error="Téléchargement impossible : \(error.localizedDescription)"}}
+    }
+    func select(_ q:Reciter) {
+        reciter=q
+        if let track=current {
+            let end=allowedReferenceRange?.upperBound
+            Task {await playVerse(chapter:track.chapter,verse:track.verse,through:end)}
+        } else {pause()}
     }
     func setRate(_ value:Float) { rate=value;if playing { player?.rate=value } }
     func seek(_ seconds:Double) { player?.seek(to:CMTime(seconds:max(0,min(seconds,duration)),preferredTimescale:600)) }
@@ -150,7 +195,13 @@ struct AudioTrack: Codable, Identifiable, Hashable {
             guard let self else { return }
             do { try await Task.sleep(for:.seconds(self.silence)) } catch { return }
             guard !Task.isCancelled else { return }
-            if self.loop || self.completed < self.repeatCount { self.seek(0);self.play() } else { self.next(1) }
+            if self.loop || self.completed < self.repeatCount { self.seek(0);self.play() }
+            else if let track=self.current,let end=self.allowedReferenceRange?.upperBound,
+                    track.chapter*1000+track.verse<end,let nav=try? QuranNavigation.bundled(),let chapter=nav.chapter(track.chapter) {
+                let more=track.verse<chapter.verseCount
+                self.continuation=nil
+                await self.playVerse(chapter:more ? track.chapter : track.chapter+1,verse:more ? track.verse+1 : 1,through:end)
+            } else { self.next(1) }
         }
     }
     private func nowPlaying() {

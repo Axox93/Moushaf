@@ -3,6 +3,20 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testReciterTimingsInAppBundle() throws {
+        XCTAssertEqual(Set(Reciter.all.map(\.id)).count,14)
+        for q in Reciter.all {
+            let samples=(1...7).map {q.timings(chapter:1,verse:$0)}
+            XCTAssertTrue(samples.contains {!$0.isEmpty},q.name)
+            for cue in samples.flatMap({$0}) {
+                XCTAssertEqual(cue.count,3)
+                XCTAssertGreaterThan(cue[0],0)
+                XCTAssertGreaterThan(cue[2],cue[1])
+            }
+            XCTAssertTrue(q.timings(chapter:1,verse:8).isEmpty)
+        }
+    }
+
     func testRealMushafOnlyShowsPromptThenRevealedWordsWithoutReflow()async throws {
         let defaults=UserDefaults.standard,old=defaults.object(forKey:"madina1405")
         defer {defaults.set(old,forKey:"madina1405")}

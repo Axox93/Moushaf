@@ -7,7 +7,20 @@ import UniformTypeIdentifiers
         if let track=audio.current {
             HStack {
                 Button { audio.playing ? audio.pause() : audio.play() } label:{ Image(systemName:audio.playing ? "pause.circle.fill" : "play.circle.fill").font(.title).frame(width:44,height:44) }.accessibilityLabel(audio.playing ? "Pause" : "Lecture")
-                VStack(alignment:.leading) { Text(track.reciter).font(.subheadline.bold());Text("\(track.chapter):\(track.verse) · suivi au verset").font(.caption) }
+                Menu {
+                    ForEach(Reciter.all) {q in Button(q.name) {audio.select(q)}}
+                    Menu("Vitesse") {ForEach([Float(0.5),0.75,1,1.25,1.5,1.75,2],id:\.self) {speed in Button("\(speed,specifier:"%.2g")×") {audio.setRate(speed)}}}
+                    Button(audio.continuous ? "Arrêter après ce verset" : "Continuer la sourate") {
+                        audio.continuous.toggle()
+                        let key=track.chapter*1000+track.verse
+                        audio.allowedReferenceRange=key...(audio.continuous ? track.chapter*1000+((try? QuranNavigation.bundled())?.chapter(track.chapter)?.verseCount ?? track.verse) : key)
+                    }
+                } label:{
+                    VStack(alignment:.leading) {
+                        Label(track.reciter,systemImage:"chevron.down").font(.subheadline.bold()).lineLimit(1)
+                        Text("\(track.chapter):\(track.verse) · " + (audio.timed ? "mot par mot" : "suivi au verset")).font(.caption)
+                    }
+                }
                 Spacer();Text(String(format:"%02d:%02d",Int(audio.progress)/60,Int(audio.progress)%60)).font(.caption.monospacedDigit())
                 Button {audio.close()} label:{Image(systemName:"xmark").font(.system(size:12,weight:.semibold)).frame(width:36,height:36)}.accessibilityLabel("Fermer le lecteur audio").accessibilityIdentifier("close-reciter")
             }.padding(.horizontal,16).background(Palette.ivory)
@@ -17,10 +30,23 @@ import UniformTypeIdentifiers
 
 @MainActor struct AudioView:View {
     @State private var audio=AudioPlayer.shared
+    @State private var chapter=1
     @State private var importing=false
     @State private var importError:String?
     var body:some View {
         NavigationStack { List {
+            Section("Réciteur") {
+                Picker("Voix",selection:Binding(get:{audio.reciter},set:{audio.select($0)})) {
+                    ForEach(Reciter.all) {q in Text(q.name).tag(q)}
+                }
+                Toggle("Continuer la sourate dans le Moushaf",isOn:$audio.continuous)
+                Picker("Sourate",selection:$chapter) {
+                    ForEach(1...114,id:\.self) {n in Text("\(n) · \(ChapterNames.name(n))").tag(n)}
+                }
+                Button("Télécharger la sourate",systemImage:"arrow.down.circle") {audio.downloadChapter(chapter)}.disabled(audio.batchTask != nil)
+                if audio.batchTask != nil {Button("Interrompre") {audio.batchTask?.cancel()}}
+                if !audio.batchStatus.isEmpty {Text(audio.batchStatus).font(.caption)}
+            }
             Section {
                 SunsetMosque().frame(height:180).clipShape(RoundedRectangle(cornerRadius:20))
                 if let track=audio.current {
@@ -28,18 +54,18 @@ import UniformTypeIdentifiers
                     Text("\(track.reciter) · verset \(track.verse)")
                     Slider(value:Binding(get:{min(audio.progress,max(audio.duration,1))},set:{audio.seek($0)}),in:0...max(audio.duration,1)).accessibilityLabel("Position de lecture")
                     HStack { Button { audio.next(-1) } label:{ Image(systemName:"backward.end.fill").frame(width:44,height:44) };Spacer();Button { audio.playing ? audio.pause() : audio.play() } label:{ Image(systemName:audio.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size:56)) }.accessibilityLabel(audio.playing ? "Pause" : "Lecture");Spacer();Button { audio.next(1) } label:{ Image(systemName:"forward.end.fill").frame(width:44,height:44) } }
-                    Picker("Vitesse",selection:Binding(get:{audio.rate},set:{audio.setRate($0)})) { ForEach([Float(0.75),1,1.25,1.5],id:\.self) { Text("\($0,specifier:"%.2g")×").tag($0) } }
+                    Picker("Vitesse",selection:Binding(get:{audio.rate},set:{audio.setRate($0)})) { ForEach([Float(0.5),0.75,1,1.25,1.5,1.75,2],id:\.self) { Text("\($0,specifier:"%.2g")×").tag($0) } }
                     Stepper("Répéter \(audio.repeatCount) fois",value:$audio.repeatCount,in:1...20)
                     Toggle("En boucle",isOn:$audio.loop)
                     Stepper("Silence : \(Int(audio.silence)) s",value:$audio.silence,in:0...30)
-                } else { Text("Écouter le Coran").font(.title.bold());Text("Commencez par importer un enregistrement autorisé d’Al-Husary.").foregroundStyle(.secondary) }
+                } else { Text("Écouter le Coran").font(.title.bold());Text("Sélectionne un verset dans le Moushaf ou une récitation locale.").foregroundStyle(.secondary) }
             }
             Section("Récitations locales") {
                 if audio.tracks.isEmpty { Text("Aucun téléchargement. Importez un dossier contenant manifest.json et les fichiers audio. Le format est documenté dans le projet.").font(.callout).foregroundStyle(.secondary) }
-                ForEach(audio.tracks) { track in Button { audio.load(track);audio.play() } label:{ VStack(alignment:.leading) { Text("\(track.chapter):\(track.verse) · \(track.reciter)");Text(track.license).font(.caption).foregroundStyle(.secondary) } } }
+                ForEach(audio.tracks) { track in Button { audio.allowedReferenceRange=nil;audio.load(track);audio.play() } label:{ VStack(alignment:.leading) { Text("\(track.chapter):\(track.verse) · \(track.reciter)");Text(track.license).font(.caption).foregroundStyle(.secondary) } } }
                 Button("Importer un dossier audio",systemImage:"square.and.arrow.down") { importing=true }
             }
-            Section { Text("Synchronisation au verset uniquement, à condition d’importer un fichier par verset. Aucun repère de mot ni alignement français n’est inventé.").font(.caption).foregroundStyle(.secondary) }
+            Section { Text("Le suivi mot par mot dépend des minutages disponibles pour chaque verset. Les autres passages et les imports personnels sont suivis au verset.").font(.caption).foregroundStyle(.secondary) }
             if let error=audio.error ?? importError { Text(error).foregroundStyle(.red) }
         }.navigationTitle("Écoute")
             .fileImporter(isPresented:$importing,allowedContentTypes:[.folder]) { result in

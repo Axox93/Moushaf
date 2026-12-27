@@ -99,7 +99,7 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
@@ -159,6 +159,10 @@ import SwiftData
             flushReading(now)
         }
         .onChange(of:scenePhase) { old,phase in if old == .active {flushReading(Date())};lastTick=Date();if phase != .active { rememberPosition();Task { await voice.stop() } } }
+        .onChange(of:AudioPlayer.shared.current?.id) {_,_ in
+            guard let track=AudioPlayer.shared.current,let target=model.navigation?.pageForReference(chapter:track.chapter,verse:track.verse) else {return}
+            if number != target {jump(target,"\(track.chapter):\(track.verse)")}
+        }
         .onDisappear {flushReading(Date());rememberPosition();if studySession != nil {AudioPlayer.shared.pause()};Task { await voice.dispose() } }
         .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}
         .onChange(of:voice.readableWords) {old,ids in
@@ -415,6 +419,7 @@ import SwiftData
     }
     private func save() { do { try context.save() } catch { self.error=error.localizedDescription } }
     private func play(_ word:QuranWord) {
-        Task {await AudioPlayer.shared.playVerse(chapter:word.chapter,verse:word.verse);if let message=AudioPlayer.shared.error {error=message}}
+        let end=AudioPlayer.shared.continuous ? model.navigation?.chapter(word.chapter).map {word.chapter*1000+$0.verseCount} : nil
+        Task {await AudioPlayer.shared.playVerse(chapter:word.chapter,verse:word.verse,through:end);if let message=AudioPlayer.shared.error {error=message}}
     }
 }

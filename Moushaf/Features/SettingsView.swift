@@ -132,7 +132,7 @@ struct ArchiveDocument:FileDocument {
                 Text("Polices : King Fahad Glorious Quran Printing Complex. Couleurs Tajwid : Dar Al-Maarifah, Dr Taha Subhi. Fontes couleur : Ayman Siddiqui et son équipe, via QUL / Tarteel. Usage non commercial selon leurs conditions.").font(.footnote)
                 Link("Amiri Quran · SIL Open Font License",destination:URL(string:"https://github.com/aliftype/amiri")!)
             }
-            Section("Récitations") {Text("Récitations importées et fichiers Al-Husary téléchargés à la demande depuis EveryAyah. Les droits restent ceux de leurs ayants droit. Aucun enregistrement personnel n’est envoyé à un serveur.").font(.footnote);Link("EveryAyah",destination:URL(string:"https://everyayah.com/")!)}
+            Section("Récitations") {Text("Récitations importées et fichiers audio téléchargés à la demande depuis EveryAyah. Les droits restent ceux de leurs ayants droit. Aucun enregistrement personnel n’est envoyé à un serveur.").font(.footnote);Text("Minutages adaptés par Tilawa · CC BY 4.0").font(.caption);Link("cpfair · quran-align",destination:URL(string:"https://github.com/cpfair/quran-align")!);Link("QuranLife",destination:URL(string:"https://github.com/QuranLife/TimingFilesCode")!);Link("Licence CC BY 4.0",destination:URL(string:"https://creativecommons.org/licenses/by/4.0/")!);Link("EveryAyah",destination:URL(string:"https://everyayah.com/")!)}
             Section {NavigationLink("Notices et crédits détaillés") {OfflineNoticesView()}}
         }.navigationTitle("Sources et licences").navigationBarTitleDisplayMode(.inline)
     }

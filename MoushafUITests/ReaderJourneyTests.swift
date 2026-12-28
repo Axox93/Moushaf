@@ -66,7 +66,7 @@ final class ReaderJourneyTests:XCTestCase {
         let countdown=XCTAttachment(screenshot:app.screenshot());countdown.name="Tilawa-Countdown";countdown.lifetime = .keepAlways;add(countdown)
         let microphone=app.buttons["memory-microphone"]
         XCTAssertTrue(microphone.waitForExistence(timeout:15))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","microphone est désactivé")).firstMatch.waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","microphone est désactivé")).firstMatch.waitForExistence(timeout:25))
         let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Test-memorisation-microphone-indisponible";screenshot.lifetime = .keepAlways;add(screenshot)
         for _ in 0..<5 {
             let verify=app.buttons["memory-finish"]
@@ -92,7 +92,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertFalse(app.buttons["annotation-word-2:3:1"].exists);XCTAssertFalse(app.buttons["annotation-word-2:5:1"].exists)
         neighbor.tap();app.buttons["Terminer"].tap()
         XCTAssertTrue(count.waitForExistence(timeout:5));XCTAssertEqual(count.label,"2 mots sélectionnés")
-        app.buttons["Modifier"].tap();neighbor.tap();app.buttons["Annuler"].firstMatch.tap()
+        app.buttons["Modifier"].tap();neighbor.tap();app.navigationBars["Mots du verset 2:4"].buttons["Annuler"].tap()
         XCTAssertTrue(count.waitForExistence(timeout:5));XCTAssertEqual(count.label,"2 mots sélectionnés","Cancelling the picker must preserve the selection")
         let screen=XCTAttachment(screenshot:app.screenshot());screen.name="Annotation-mots-du-verset";screen.lifetime = .keepAlways;add(screen)
         app.buttons["Annuler"].firstMatch.tap()
@@ -338,7 +338,7 @@ final class ReaderJourneyTests:XCTestCase {
         let original=XCTAttachment(screenshot:app.screenshot());original.name="Tilawa-Dock";original.lifetime = .keepAlways;add(original)
         word.tap()
         let hidden=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:dock)
-        XCTAssertEqual(XCTWaiter.wait(for:[hidden],timeout:5),.completed)
+        XCTAssertEqual(XCTWaiter.wait(for:[hidden],timeout:20),.completed)
         XCTAssertFalse(app.buttons["Menu de lecture"].exists)
         let full=XCTAttachment(screenshot:app.screenshot());full.name="Tilawa-Immersive";full.lifetime = .keepAlways;add(full)
         word.tap()

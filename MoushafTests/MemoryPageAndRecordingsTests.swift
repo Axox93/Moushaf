@@ -3,6 +3,19 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testVerseRecordingSlicesAndUncertainWords() throws {
+        let name=UUID().uuidString+".m4a"
+        var take=RecordedTake(filename:name,created:Date(),seconds:9)
+        XCTAssertNil(take.slice("1:2:1"))
+        take.alignment=[.init(word:"1:1:4",end:2),.init(word:"1:2:1",end:3),.init(word:"1:2:2",end:4),.init(word:"1:2:4",end:6),.init(word:"1:3:1",end:8)]
+        let slice=try XCTUnwrap(take.slice("1:2:2"))
+        XCTAssertEqual(slice.range,2.0..<6.0)
+        XCTAssertEqual(slice.word,3.0..<4.0)
+        XCTAssertNil(take.slice("1:2:4")?.word)
+        XCTAssertNil(take.slice("1:4:1"))
+        let copy=try JSONDecoder().decode(RecordedTake.self,from:JSONEncoder().encode(take))
+        XCTAssertEqual(copy.slice("1:2:2")?.range,slice.range)
+    }
     func testSeparateDailyActivities() {
         let plan=DailyStudyPlan(profileID:UUID(),date:Date(),learning:["a","b"],recent:["c"],acquired:["d"])
         XCTAssertEqual(plan.nextSession(review:false,completed:["a"])?.ids,Set(["b"]))

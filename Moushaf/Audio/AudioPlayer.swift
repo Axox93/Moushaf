@@ -129,6 +129,12 @@ struct AudioTrack: Codable, Identifiable, Hashable {
         wordID=nil;timed=false;player=nil;current=nil;progress=0;duration=0
         MPNowPlayingInfoCenter.default().nowPlayingInfo=nil
     }
+    func referenceFile(_ c:Int,_ v:Int) async throws ->URL {
+        let nav=try QuranNavigation.bundled()
+        let track=try await fetch(reciter,c,v,nav.pageForReference(chapter:c,verse:v) ?? 1)
+        guard Self.validFilename(track.filename) else {throw CocoaError(.fileReadCorruptFile)}
+        return directory.appending(path:track.filename)
+    }
     private func fetch(_ q:Reciter,_ c:Int,_ v:Int,_ page:Int) async throws -> AudioTrack {
         let source=q.source(c,v)
         if let local=tracks.first(where:{$0.source==source && FileManager.default.fileExists(atPath:directory.appending(path:$0.filename).path)}) {return local}

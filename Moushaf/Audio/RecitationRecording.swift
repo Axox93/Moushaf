@@ -5,6 +5,8 @@ struct RecordedTake:Codable,Sendable {
     let filename:String
     let created:Date
     let seconds:Double
+    var alignment:[VoiceAnchor]?=nil
+    var annotationEvents:[String:String]?=nil
 }
 enum RecitationFiles {
     static var directory:URL {URL.applicationSupportDirectory.appending(path:"Tilawa/Recitations",directoryHint:.isDirectory)}

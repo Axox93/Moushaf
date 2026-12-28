@@ -20,17 +20,19 @@ import SwiftUI
     var onListen:(()->Void)?=nil
     var onHome:(()->Void)?=nil
     @State private var details=false
+    @State private var verification=false
+    @AppStorage("voiceSaveTakes.v1") private var retainVoice=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
     @AppStorage("voiceDetailed.v1") private var detailed=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
     @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
     private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
-    private var alert:RecitationAlert? {voice.alerts.last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
+    private var alert:RecitationAlert? {(voice.active ? voice.alerts : voice.reviewQueue).last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
         VStack(spacing:5) {
             if let alert {
-                Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
+                Button {verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
                 if let onHome {Button(action:onHome){Image(systemName:"house").frame(width:44,height:44)}.accessibilityLabel("Revenir à l’accueil").accessibilityIdentifier("reader-home");Spacer(minLength:0)}
@@ -86,9 +88,17 @@ import SwiftUI
             .frame(maxWidth:.infinity)
         }.padding(.horizontal,onListen == nil ? 16 : 4).padding(.vertical,4)
 
-        .sheet(isPresented:$details) {
+        .sheet(isPresented:$verification) {
+            VerseVerification(voice:voice,allowed:allowedWordIDs,confirm:confirm,settings:{details=true},resume:{
+                verification=false
+                Task {await voice.resume()}
+            })
+            .sheet(isPresented:$details) {NavigationStack {VoiceSettingsView().toolbar {Button("Fermer"){details=false}}}}
+        }
+        .sheet(isPresented:Binding(get:{details && !verification},set:{details=$0})) {
             NavigationStack {
                 ScrollView {VStack {
+                    Toggle("Conserver mes enregistrements",isOn:$retainVoice).padding(.horizontal)
                     Toggle("Vérifier les voyelles",isOn:$pronunciation).padding()
                     Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).padding(.horizontal).accessibilityIdentifier("voice-tajweed-corrections")
                     Text("Tilawa v6 · suivi et vérification acoustique sur cet iPhone. Certaines fautes peuvent passer inaperçues : vérifie les signalements.").font(.caption).foregroundStyle(.secondary).padding()

@@ -161,30 +161,199 @@ import SwiftData
         if start[0] != end[0] {return title+" → \(ChapterNames.name(end[0])) · Verset \(end[1])"}
         return start[1]==end[1] ? title : "\(ChapterNames.name(start[0])) · Versets \(start[1]) à \(end[1])"
     }
-    private var filtered:[Annotation] { notes.filter { (!reviewOnly || $0.review) && (!errorsOnly || $0.review || $0.category==0) && (search.isEmpty || $0.note.localizedStandardContains(search) || $0.startID.contains(search) || annotationLabel($0).localizedStandardContains(search)) } }
+    @State private var category=0
+    @State private var counter=0
+    @State private var expanded=Set<String>()
+    @State private var editing:Annotation?
+    @State private var deleting:Annotation?
+    @State private var practice=false
+    @State private var store=LearningProgramStore.shared
+    private func key(_ note:Annotation)->String {String(note.startID.split(separator:":").prefix(2).joined(separator:":"))}
+    private func matches(_ item:Annotation)->Bool {
+        guard (!reviewOnly || item.review) && (!errorsOnly || item.review || item.category==0) else {return false}
+        let q=search.trimmingCharacters(in:.whitespacesAndNewlines)
+        if q.isEmpty || item.note.localizedStandardContains(q) || item.startID.contains(q) || annotationLabel(item).localizedStandardContains(q) || String(item.page)==q || "Page \(item.page)".localizedStandardContains(q) {return true}
+        return ArabicExcerpt.words(key(item)).contains {$0.1.localizedStandardContains(q) || FrenchTranslation.word($0.0)?.localizedStandardContains(q)==true}
+    }
+    private var base:[Annotation] {notes.filter(matches)}
+    private func isNote(_ a:Annotation)->Bool {a.category>1 || !a.note.isEmpty}
+    private func accepts(_ a:Annotation)->Bool {
+        if counter==1 {return a.category<=1 && !a.corrected}
+        if counter==2 {return a.category<=1 && a.corrected}
+        if counter==3 {return isNote(a)}
+        return category==0 || (category==3 ? isNote(a) : a.category==category-1)
+    }
+    private var pending:[Annotation] {base.filter {!$0.corrected && $0.category<=1 && accepts($0)}}
+    private var targets:[LearningWord] {
+        let refs=Set(pending.map(key))
+        return store.words.filter {refs.contains("\($0.chapter):\($0.verse)")}
+    }
     var body:some View {
-        List {
-            if let undo=highlightUndo { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }
-            if filtered.isEmpty { ContentUnavailableView(reviewOnly ? "Aucun passage à revoir" : "Aucune note",systemImage:"pencil",description:Text("Un appui long sur un mot ouvre les annotations.")) }
-            ForEach(filtered) { item in
-                VStack(alignment:.leading,spacing:8) {
-                    Button { if let openPosition { openPosition(item.page,item.startID) } else { open(item.page) } } label:{
-                        VStack(alignment:.leading,spacing:4) {
-                            Text(annotationLabel(item)).font(.headline).foregroundStyle(Palette.brand)
-                            let parts=item.startID.split(separator:":")
-                            Text("Page \(item.page)" + (parts.count==3 && item.startID==item.endID ? " · Mot \(parts[2])" : "")).font(.caption).foregroundStyle(.secondary)
+        let source=base
+        let rows=source.filter(accepts)
+        let grouped=Dictionary(grouping:rows,by:key)
+        let keys=grouped.keys.sorted {(grouped[$0]?.first?.modified ?? .distantPast) > (grouped[$1]?.first?.modified ?? .distantPast)}
+        ScrollView {
+            LazyVStack(spacing:12) {
+                HStack {
+                    Image(systemName:"magnifyingglass")
+                    TextField("Sourate, page ou mot",text:$search)
+                    if !search.isEmpty {Button("Effacer",systemImage:"xmark.circle.fill"){search=""}.labelStyle(.iconOnly)}
+                }.foregroundStyle(.secondary).padding(12).background(Color.secondary.opacity(0.08),in:Capsule())
+                HStack(spacing:5) {
+                    ForEach(0..<4,id:\.self) {n in
+                        Button {category=n;counter=0} label:{
+                            Text(["Toutes","Erreurs","Hésitations","Notes"][n]).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                                .padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:36)
+                                .foregroundStyle(category==n && counter==0 ? Color.white:Palette.burgundy)
+                                .background(category==n && counter==0 ? Palette.brand:Palette.surface,in:Capsule())
                         }
                     }
-                    Text(item.note.isEmpty ? Palette.categoryNames[item.category] : item.note)
-                    Toggle("Corrigé",isOn:Binding(get:{item.corrected},set:{item.corrected=$0;item.modified=Date();save()}))
-                    if item.highlighted { Button("Retirer le surlignage",systemImage:"eraser",role:.destructive) { highlightUndo = .init(values:[.init(id:item.id,highlighted:item.highlighted,excluded:item.excludedWordIDs,modified:item.modified)]);item.highlighted=false;item.modified=Date();save() } }
-                    if !item.note.isEmpty { Button("Retirer uniquement la note",role:.destructive) { item.note="";item.modified=Date();save() } }
-                }.listRowBackground(item.highlighted ? Palette.categories[item.category].opacity(0.08) : Color.clear)
-            }.onDelete { indexes in let selected=filtered;for index in indexes { context.delete(selected[index]) };save() }
-        }.navigationTitle(reviewOnly ? "À revoir" : "Mes notes").searchable(text:$search)
-            .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 { error=nil }})) { Button("Fermer") {} } message:{ Text(error ?? "") }
+                }
+                HStack {
+                    stat(1,"À corriger",source.filter {$0.category<=1 && !$0.corrected}.count,.red)
+                    Divider()
+                    stat(2,"Corrigées",source.filter {$0.category<=1 && $0.corrected}.count,.green)
+                    Divider()
+                    stat(3,"Notes",source.filter(isNote).count,Palette.burgundy)
+                }.studyCard()
+                if highlightUndo != nil {Button("Annuler le retrait du surlignage") {do {if let undo=highlightUndo {try AnnotationService.restore(undo,context:context);highlightUndo=nil}} catch {self.error=error.localizedDescription}}}
+                if keys.isEmpty {ContentUnavailableView("Aucune annotation",systemImage:"pencil")}
+                ForEach(keys,id:\.self) {ref in
+                    if let items=grouped[ref],let first=items.first {
+                        group(ref,items,first)
+                    }
+                }
+            }.padding(15)
+        }.background(Palette.ivory)
+        .navigationTitle(reviewOnly ? "À revoir" : "Mes annotations").navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge:.bottom) {
+            if !pending.isEmpty {
+                Button("Réviser mes erreurs (\(pending.count))",systemImage:"book"){practice=true}.buttonStyle(StudyPrimaryButton()).padding(14).background(Palette.ivory).disabled(store.words.isEmpty)
+            }
+        }
+        .task {await store.prepare()}
+        .sheet(item:$editing) {item in NoteChanges(item:item)}
+        .fullScreenCover(isPresented:$practice) {VersePracticeSession(words:targets,title:"Réviser mes erreurs")}
+        .confirmationDialog("Supprimer cette annotation ?",isPresented:Binding(get:{deleting != nil},set:{if !$0 {deleting=nil}}),presenting:deleting) {item in
+            Button("Supprimer",role:.destructive){context.delete(item);save()}
+        }
+        .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 {error=nil}})) {Button("Fermer") {}} message:{Text(error ?? "")}
     }
-    private func save() { do { try context.save() } catch { self.error=error.localizedDescription } }
+    private func stat(_ n:Int,_ title:String,_ value:Int,_ color:Color)->some View {
+        Button {counter=counter==n ? 0:n;category=0} label:{
+            VStack {Text(String(value)).font(.system(size:26,weight:.bold,design:.serif)).foregroundStyle(color);Text(title).font(.caption)}
+                .frame(maxWidth:.infinity).padding(.vertical,4).background(color.opacity(counter==n ? 0.12:0),in:RoundedRectangle(cornerRadius:10))
+        }
+    }
+    private func words(_ item:Annotation)->Set<String> {
+        let ids=ArabicExcerpt.words(key(item)).map {$0.0}
+        guard let start=ids.firstIndex(of:item.startID) else {return [item.startID]}
+        let end=ids.firstIndex(of:item.endID) ?? ids.count-1
+        return Set(ids[min(start,end)...max(start,end)]).subtracting(item.excludedWordIDs)
+    }
+    private func group(_ ref:String,_ items:[Annotation],_ first:Annotation)->some View {
+        let openCard=expanded.contains(ref)
+        let remaining=items.filter {$0.category<=1 && !$0.corrected}
+        return VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Button {withAnimation {if openCard {expanded.remove(ref)} else {expanded.insert(ref)}}} label:{
+                    HStack {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(annotationLabel(first)).font(.system(size:17,weight:.semibold,design:.serif))
+                            Text("Page \(first.page) · \(items.count) annotation\(items.count>1 ? "s":"")").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName:openCard ? "chevron.up":"chevron.down")
+                    }.contentShape(Rectangle())
+                }
+                Menu {
+                    ForEach(items) {item in
+                        Section("Mot \(item.startID.split(separator:":").last.map(String.init) ?? "")") {
+                            Button("Modifier",systemImage:"pencil"){editing=item}
+                            if item.highlighted {
+                                Button("Retirer le surlignage",systemImage:"eraser"){
+                                    highlightUndo = .init(values:[.init(id:item.id,highlighted:item.highlighted,excluded:item.excludedWordIDs,modified:item.modified)])
+                                    item.highlighted=false;item.modified=Date();save()
+                                }
+                            }
+                            if !item.note.isEmpty {Button("Retirer uniquement la note",role:.destructive){item.note="";item.modified=Date();save()}}
+                            Button("Supprimer",systemImage:"trash",role:.destructive){deleting=item}
+                        }
+                    }
+                } label:{Image(systemName:"ellipsis").frame(width:32,height:36)}
+            }
+            if openCard {
+                ArabicExcerpt(reference:ref,selected:items.reduce(into:Set<String>()) {$0.formUnion(words($1))},tint:remaining.isEmpty ? Palette.brand:.red)
+                ForEach(items) {item in
+                    Button {correct([item],!item.corrected)} label:{
+                        HStack(alignment:.top) {
+                            Image(systemName:item.corrected ? "checkmark.circle.fill":"circle").foregroundStyle(item.corrected ? Color.green:Color.secondary)
+                            VStack(alignment:.leading,spacing:3) {
+                                Text("\(Palette.categoryNames[min(6,max(0,item.category))]) · Mot \(item.startID.split(separator:":").last.map(String.init) ?? "")").font(.subheadline)
+                                if !item.note.isEmpty {Text(item.note).font(.caption).foregroundStyle(.secondary)}
+                            }
+                        }.multilineTextAlignment(.leading)
+                    }
+                    if let clip=store.recordedSession(nil,annotation:item.id)?.slice(item.startID) {
+                        NoteAudio(slice:clip)
+                    }
+                }
+                Divider()
+                HStack {
+                    Button("Voir le verset",systemImage:"book"){if let openPosition {openPosition(first.page,first.startID)} else {open(first.page)}}
+                    Spacer()
+                    if !remaining.isEmpty {Button("Tout corriger",systemImage:"checkmark"){correct(remaining,true)}}
+                }.font(.caption.bold())
+            }
+        }.studyCard().overlay(alignment:.leading) {if !remaining.isEmpty {Capsule().fill(.red.opacity(0.55)).frame(width:3).padding(.vertical,12)}}
+    }
+    private func correct(_ items:[Annotation],_ value:Bool) {
+        for item in items {item.corrected=value;item.modified=Date()}
+        save()
+    }
+    private func save() {do {try context.save()} catch {context.rollback();self.error=error.localizedDescription}}
+}
+
+private struct NoteChanges:View {
+    let item:Annotation
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var note=""
+    @State private var category=0
+    @State private var review=false
+    @State private var error:String?
+    var body:some View {
+        NavigationStack {
+            Form {
+                Picker("Catégorie",selection:$category){ForEach(0..<7,id:\.self){Text(Palette.categoryNames[$0]).tag($0)}}
+                TextField("Note personnelle",text:$note,axis:.vertical)
+                Toggle("À revoir",isOn:$review)
+                if let error {Text(error).foregroundStyle(.red)}
+            }.navigationTitle("Modifier").toolbar {
+                ToolbarItem(placement:.cancellationAction){Button("Annuler"){dismiss()}}
+                ToolbarItem(placement:.confirmationAction){Button("Enregistrer"){
+                    item.note=note;item.category=category;item.review=review;item.modified=Date()
+                    do {try context.save();dismiss()} catch {context.rollback();self.error=error.localizedDescription}
+                }}
+            }
+        }.onAppear {note=item.note;category=item.category;review=item.review}
+    }
+}
+private struct NoteAudio:View {
+    let slice:VoiceSlice
+    @State private var clip:WaveClip?
+    @State private var deck=ClipDeck()
+    var body:some View {
+        Group {
+            if let clip {WaveRow(clip:clip,id:1,deck:deck,marker:slice.marker)}
+            else {Button("Charger ma récitation",systemImage:"waveform") {Task {
+                await AudioSessionCoordinator.shared.stopForPlayback()
+                clip=try? await WaveClip.read(slice.url,range:slice.range)
+                if let clip {deck.play([(1,clip)])}
+            }}}
+        }.onDisappear {deck.stop()}
+    }
 }
 
 @MainActor struct BookmarksView:View {

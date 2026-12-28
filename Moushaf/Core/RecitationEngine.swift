@@ -65,6 +65,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var savedOptions:AVAudioSession.CategoryOptions=[]
     private var preparation=UUID()
     private var eventNamespace=""
+    private var anchors:[VoiceAnchor]=[]
     private var observedCheckerIDs:Set<String>=[]
     private var retainedLexical:[String:RecitationAlert]=[:]
     private var activePassage:RecitationPassage?
@@ -117,7 +118,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         savedCategory=audio.category;savedMode=audio.mode;savedOptions=audio.categoryOptions
         let pair=AsyncThrowingStream<RecitationSignal,Error>.makeStream()
         let namespace=UUID().uuidString+":"
-        eventNamespace=namespace
+        anchors=[];eventNamespace=namespace
         observedCheckerIDs=[]
         retainedLexical=[:]
         // Subscribe before capture; no audio recording or report API is ever enabled.
@@ -126,6 +127,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             do {
                 for try await event in events {
                     guard !Task.isCancelled else { break }
+                    if eventNamespace==namespace,let mark=Self.anchor(event) {anchors.append(mark)}
                     if case .checker(let checker)=event,eventNamespace==namespace { observedCheckerIDs.insert(checker.id) }
                     if let signal=Self.normalized(event,namespace:namespace,passage:passage) {
                         if case .checker(let checker)=event,eventNamespace==namespace {
@@ -144,6 +146,10 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         }
         catch { await stop();throw error }
         return pair.stream
+    }
+    private static func anchor(_ event:TilawaEvent)->VoiceAnchor? {
+        guard case .position(let p)=event,p.state == .locked,p.observed.count==1,let point=p.observed.first,p.timeMs.isFinite else {return nil}
+        return .init(word:location(point.word).wordID,end:p.timeMs/1000)
     }
     static func normalized(_ event:TilawaEvent,namespace:String,passage:RecitationPassage?=nil)->RecitationSignal? {
         switch event {
@@ -187,6 +193,9 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         savedCategory=nil;savedMode=nil
         var finalEvents:[TilawaEvent]=[]
         if let current { finalEvents=(try? await current.end()) ?? [] }
+        if eventNamespace==namespace,recordedTake != nil {
+            recordedTake?.alignment=(anchors+finalEvents.compactMap(Self.anchor)).sorted {$0.end<$1.end}
+        }
         var signals=finalEvents.compactMap {Self.normalized($0,namespace:namespace,passage:bounds)}
         for event in finalEvents {
             guard case .checker(let checker)=event,let signal=Self.normalized(event,namespace:namespace,passage:bounds) else {continue}
@@ -247,6 +256,16 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     var level:Double=0
     var location:RecitationLocation?
     var alerts:[RecitationAlert]=[]
+    var deferred:[RecitationAlert]=[]
+    var alertTakes:[String:String]=[:]
+    var reviewQueue:[RecitationAlert] {
+        alerts + deferred.filter {item in !alerts.contains {$0.id==item.id}}
+    }
+    func decide(_ item:RecitationAlert,later:Bool=false) {
+        ignore(item.id)
+        deferred.removeAll {$0.id==item.id}
+        if later {deferred.append(item)}
+    }
     var error:String?
     var denied=false
     var pronunciationRequested=false
@@ -360,6 +379,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
             coveredWords=[];spanOrigin=nil;spanEnd=nil
+            if resuming {for item in alerts where !deferred.contains(where:{$0.id==item.id}) {deferred.append(item)}}
             practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
             lastTake=nil;startedAt=Date()
             guard generation==token else { await engine.stop();return }
@@ -434,6 +454,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         // word. Never move the cursor after the microphone has stopped.
         for signal in finalSignals {switch signal {case .alert,.withdrawn:consume(signal);default:break}}
         if let id=practiceID {
+            for fault in takeFaults.values {alertTakes[fault.id]=id}
             let valid=stableWords.subtracting(unverifiedWords)
             let seconds=startedAt.map {Date().timeIntervalSince($0)} ?? 0
             LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil)

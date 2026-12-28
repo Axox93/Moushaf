@@ -1,6 +1,7 @@
 import SwiftUI
 
 @MainActor struct VoiceSettingsView:View {
+    @AppStorage("voiceGuidedReader.v1") private var guided=true
     @AppStorage("voiceTracking.v1") private var tracking=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
     @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
@@ -13,6 +14,7 @@ import SwiftUI
     var body:some View {
         Form {
             Section("Pendant la récitation") {
+                Toggle("Vérifier le passage affiché",isOn:$guided)
                 Toggle("Suivi mot par mot",isOn:$tracking)
                 Toggle("Vérifier les voyelles",isOn:$pronunciation)
                 Toggle("Corrections de Tajweed",isOn:$tajweedCorrections).accessibilityIdentifier("voice-tajweed-corrections")

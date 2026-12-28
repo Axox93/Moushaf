@@ -13,7 +13,7 @@ import SwiftData
     var body:some View {
         NavigationStack { Form {
             Section("Verset \(reference)") { TextEditor(text:$note).frame(minHeight:200).accessibilityLabel("Ma note personnelle") }
-            Text("La note est conservée dans Mes notes, indépendamment du surlignage.").font(.caption).foregroundStyle(.secondary)
+            Text("La note est conservée dans Mes annotations, indépendamment du surlignage.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
         }.navigationTitle("Ma note").toolbar {
             ToolbarItem(placement:.cancellationAction) { Button("Annuler") { dismiss() } }

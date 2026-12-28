@@ -4,12 +4,15 @@ import SwiftUI
     let screen:String
     @State private var store=LearningProgramStore.shared
     @State private var seededSession=false
+    @State private var checks=RecitationController()
     @State private var planningScope:PlanningScope?
     var body:some View {
         NavigationStack {
             Group {
                 switch screen {
                 case "Settings":SettingsView()
+                case "VerifyClip":VerseVerification(voice:checks,allowed:nil,confirm:nil,settings:{},resume:{})
+                case "NotesList":NotesView(reviewOnly:false,open:{_ in})
                 case "Appearance":MushafAppearanceView()
                 case "Colors":HighlightColorsView()
                 case "Voice":VoiceSettingsView()
@@ -30,6 +33,9 @@ import SwiftUI
                 }
             }
         }.tint(Palette.burgundy).task {
+            if screen=="VerifyClip" {
+                checks.alerts=[.init(id:"fixture-1",location:.init(chapter:57,verse:15,word:2),rule:"wrong_word",label:"Mot à vérifier"),.init(id:"fixture-2",location:.init(chapter:57,verse:16,word:1),rule:"short_vowel",label:"Voyelle à vérifier")]
+            }
             await store.prepare()
             if (CommandLine.arguments.contains("--uitest-memory-learned") || CommandLine.arguments.contains("--uitest-memory-empty")),!seededSession {
                 seededSession=true

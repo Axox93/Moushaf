@@ -1,8 +1,27 @@
 import XCTest
 import UIKit
+import AVFoundation
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testClipReadsOnlyRequestedSamples() async throws {
+        let url=FileManager.default.temporaryDirectory.appending(path:UUID().uuidString+".caf")
+        defer {try? FileManager.default.removeItem(at:url)}
+        let format=try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate:16000,channels:1))
+        do {
+            let file=try AVAudioFile(forWriting:url,settings:format.settings)
+            let pcm=try XCTUnwrap(AVAudioPCMBuffer(pcmFormat:format,frameCapacity:48000))
+            pcm.frameLength=48000
+            let samples=try XCTUnwrap(pcm.floatChannelData?[0])
+            for i in 0..<48000 {samples[i]=(16000..<32000).contains(i) ? 0 : 0.6}
+            try file.write(from:pcm)
+        }
+        let clip=try await WaveClip.read(url,range:1.0..<2.0)
+        XCTAssertEqual(clip.duration,1,accuracy:0.001)
+        XCTAssertTrue(clip.peaks.allSatisfy {$0==0})
+        let audio=try AVAudioPlayer(data:clip.data)
+        XCTAssertEqual(audio.duration,1,accuracy:0.001)
+    }
     func testVerseRecordingSlicesAndUncertainWords() throws {
         let name=UUID().uuidString+".m4a"
         var take=RecordedTake(filename:name,created:Date(),seconds:9)

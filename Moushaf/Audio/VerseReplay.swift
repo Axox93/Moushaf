@@ -44,6 +44,18 @@ extension RecordedTake {
             return row.id==take
         }?.recording
     }
+    func rejectOccurrence(_ item:RecitationAlert)throws {
+        guard archive.confirmedVoiceEvents?.contains(item.id)==true,
+              let i=archive.errors.firstIndex(where:{$0.profileID==archive.profileID && $0.wordID==item.location.wordID && $0.category==item.label}) else {return}
+        var next=archive
+        if next.errors[i].dates.count<=1 {
+            next.errors[i].recognitionError=true
+        } else {
+            next.errors[i].dates.removeLast()
+            if let date=next.errors[i].dates.last,let correction=next.errors[i].corrections.last,correction>=date {next.errors[i].corrected=true}
+        }
+        try commit(next)
+    }
     func linkClip(_ id:UUID,take:String?,event:String)throws {
         var next=archive
         guard let i=next.recitationPractices?.firstIndex(where:{$0.id==take && $0.profileID==archive.profileID}),
@@ -104,8 +116,11 @@ struct WaveClip:Sendable {
         let same=clips.count==1 && playing==clips.first?.0
         stop()
         guard !same else {return}
+        error=nil
         job=Task {
             do {
+                await AudioSessionCoordinator.shared.stopForPlayback()
+                try Task.checkCancellation()
                 try AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
                 for (id,clip) in clips {

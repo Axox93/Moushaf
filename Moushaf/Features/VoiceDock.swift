@@ -69,7 +69,7 @@ import SwiftUI
                 if onListen != nil {Spacer(minLength:0)}
                 if onHome==nil {Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityLabel("Options du suivi vocal")}
                 Button {
-                    if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
+                    if voice.active {Task {await voice.pause();if !voice.deferred.isEmpty {verification=true}}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
                     if onListen != nil && !voice.active {
                         Image(systemName:voice.state == .preparing ? "hourglass" : "mic.fill")

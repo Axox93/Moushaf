@@ -68,7 +68,7 @@ struct ArabicExcerpt:View {
                             Text(item.label).font(.caption.bold()).padding(6).background(.orange.opacity(0.17),in:Capsule())
                             ArabicExcerpt(reference:loc.reference,selected:[loc.wordID])
                         }.studyCard()
-                        ComparisonPanel(location:loc,take:store.recordedSession(voice.alertTakes[item.id]),deck:deck,retain:retain).id(item.id)
+                        ComparisonPanel(location:loc,rule:item.rule,take:store.recordedSession(voice.alertTakes[item.id]),deck:deck,retain:retain).id(item.id)
                         VStack(spacing:10) {
                             HStack {
                                 action("Lecture correcte","checkmark",.green){resolve(item,correct:true)}
@@ -114,9 +114,7 @@ struct ArabicExcerpt:View {
         let loc=item.location
         if later {deferred.insert(item.id)}
         else if correct {
-            if let signal=store.archive.errors.first(where:{$0.profileID==store.archive.profileID && $0.wordID==loc.wordID && $0.category==item.label && $0.dates.count==1}),store.archive.confirmedVoiceEvents?.contains(item.id)==true {
-                store.markFalseAlarm(signal.id)
-            }
+            do {try store.rejectOccurrence(item)} catch {message=error.localizedDescription;return}
         } else {
             guard let page=(try? QuranNavigation.bundled())?.pageForReference(chapter:loc.chapter,verse:loc.verse),VerifiedVoiceWords.words[loc.wordID] != nil else {message="Mot introuvable.";return}
             let note=Annotation(startID:loc.wordID,endID:loc.wordID,page:page,note:item.label,category:0,review:true)
@@ -133,6 +131,7 @@ struct ArabicExcerpt:View {
 }
 @MainActor struct ComparisonPanel:View {
     let location:RecitationLocation
+    let rule:String
     let take:RecordedTake?
     let deck:ClipDeck
     let retain:Bool
@@ -153,7 +152,7 @@ struct ArabicExcerpt:View {
                 } label:{Text("×\(deck.rate.formatted())").font(.subheadline.bold()).padding(7).background(Palette.brand.opacity(0.1),in:Capsule())}
             }
             if let mine {
-                Text("Verset \(location.verse) uniquement").font(.caption).foregroundStyle(.secondary)
+                Text("Verset \(location.verse) · repères automatiques").font(.caption).foregroundStyle(.secondary)
                 WaveRow(clip:mine,id:1,deck:deck,marker:slice?.marker)
                 if let word {Button("Réécouter le mot",systemImage:"scope"){deck.play([(3,word)])}.foregroundStyle(.orange)}
             } else if loaded {Text(retain ? "Pas de repères fiables pour cet extrait." : "Active « Conserver mes enregistrements » pour les prochaines récitations.").font(.caption)}
@@ -171,7 +170,7 @@ struct ArabicExcerpt:View {
         .task {
             if let slice {
                 mine=try? await WaveClip.read(slice.url,range:slice.range)
-                if let range=slice.word {word=try? await WaveClip.read(slice.url,range:range)}
+                if !["omitted_word","added_word","skipped_passage"].contains(rule),let range=slice.word {word=try? await WaveClip.read(slice.url,range:range)}
             }
             loaded=true
         }.task(id:reload) {

@@ -1,6 +1,26 @@
 import XCTest
 
 final class ReaderJourneyTests:XCTestCase {
+    func testVerificationActionsAndNotesScreen() {
+        let app=XCUIApplication()
+        app.launchArguments=["--uitest-screen-VerifyClip"]
+        app.launch()
+        let later=app.buttons["Vérifier plus tard"]
+        XCTAssertTrue(later.waitForExistence(timeout:35))
+        for _ in 0..<3 {if later.isHittable {break};app.swipeUp()}
+        let view=XCTAttachment(screenshot:app.screenshot());view.name="Tilawa-Verification";view.lifetime = .keepAlways;add(view)
+        later.tap()
+        XCTAssertTrue(app.staticTexts["1 sur 1 à vérifier"].waitForExistence(timeout:12))
+        app.buttons["Confirmer l’erreur"].tap()
+        XCTAssertTrue(app.buttons["Reprendre ma récitation"].exists)
+        app.terminate()
+        app.launchArguments=["--uitest-screen-NotesList"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Mes annotations"].waitForExistence(timeout:25))
+        let review=app.buttons.matching(NSPredicate(format:"label CONTAINS %@", "Réviser mes erreurs")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout:15))
+        let notes=XCTAttachment(screenshot:app.screenshot());notes.name="Tilawa-Notes";notes.lifetime = .keepAlways;add(notes)
+    }
     func testMadina282OriginalAndRefinedComparison() {
         for refined in [false,true] {
             let app=XCUIApplication();app.launchArguments=["--uitest-page-282","-madina1405","YES","-madinaLightInk.v1",refined ? "YES" : "NO"];app.launch()

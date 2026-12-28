@@ -172,11 +172,12 @@ import SwiftData
     private func matches(_ item:Annotation)->Bool {
         guard (!reviewOnly || item.review) && (!errorsOnly || item.review || item.category==0) else {return false}
         let q=search.trimmingCharacters(in:.whitespacesAndNewlines)
+        if let page=Int(q) {return item.page==page}
         if q.isEmpty || item.note.localizedStandardContains(q) || item.startID.contains(q) || annotationLabel(item).localizedStandardContains(q) || String(item.page)==q || "Page \(item.page)".localizedStandardContains(q) {return true}
         return ArabicExcerpt.words(key(item)).contains {$0.1.localizedStandardContains(q) || FrenchTranslation.word($0.0)?.localizedStandardContains(q)==true}
     }
     private var base:[Annotation] {notes.filter(matches)}
-    private func isNote(_ a:Annotation)->Bool {a.category>1 || !a.note.isEmpty}
+    private func isNote(_ a:Annotation)->Bool {a.category>1 || (!a.note.isEmpty && a.category != 0)}
     private func accepts(_ a:Annotation)->Bool {
         if counter==1 {return a.category<=1 && !a.corrected}
         if counter==2 {return a.category<=1 && a.corrected}

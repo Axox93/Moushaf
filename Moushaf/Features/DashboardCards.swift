@@ -75,7 +75,7 @@ extension View {
     private func dailyRow(_ scope:PlanningScope,symbol:String,ids:[String],remaining:[String])->some View {
         let groups=Dictionary(grouping:ids,by:{$0.split(separator:":").prefix(2).joined(separator:":")})
         let pending=Set(remaining),total=groups.count,done=groups.values.filter {$0.allSatisfy {!pending.contains($0)}}.count
-        return Button(action:{show(scope)}) {HStack {Label(scope.rawValue,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}
+        return Button(action:{show(scope)}) {HStack {Label(scope.rawValue,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}.accessibilityIdentifier(scope == .learning ? "open-learning" : "open-review")
     }
 }
 

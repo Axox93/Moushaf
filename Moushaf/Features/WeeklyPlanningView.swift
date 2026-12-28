@@ -85,7 +85,7 @@ enum PlanningScope:String,Identifiable {
         var seen:Set<String>=[]
         let all=(recent+acquired).filter {seen.insert($0.id).inserted}
         return VStack(alignment:.leading,spacing:14) {
-            Label("Réviser",systemImage:"arrow.triangle.2.circlepath").font(.system(size:22,weight:.bold,design:.serif))
+            Label("Réviser",systemImage:"arrow.triangle.2.circlepath").accessibilityIdentifier("heading-Réviser").font(.system(size:22,weight:.bold,design:.serif))
             totals(all,review:true)
             filters(all,review:true)
             if all.isEmpty {Text("Aucune révision prévue ce jour.").foregroundStyle(.secondary)}
@@ -95,7 +95,7 @@ enum PlanningScope:String,Identifiable {
         }.studyCard().accessibilityIdentifier("daily-revision-card")
     }
     private func dayCard(title:String,block:LearningBlock,items:[LearningWord])->some View {
-        VStack(alignment:.leading,spacing:14) {Label(title,systemImage:"book").font(.system(size:22,weight:.bold,design:.serif));totals(items,review:false);filters(items,review:false);if items.isEmpty {Text("Aucun nouvel apprentissage prévu ce jour.").foregroundStyle(.secondary)};passages(items,block:block);sessionButton(items,block:block)}.studyCard()
+        VStack(alignment:.leading,spacing:14) {Label(title,systemImage:"book").accessibilityIdentifier("heading-Apprendre").font(.system(size:22,weight:.bold,design:.serif));totals(items,review:false);filters(items,review:false);if items.isEmpty {Text("Aucun nouvel apprentissage prévu ce jour.").foregroundStyle(.secondary)};passages(items,block:block);sessionButton(items,block:block)}.studyCard()
     }
     private func totals(_ items:[LearningWord],review:Bool)->some View {
         let total=Set(items.map {"\($0.chapter):\($0.verse)"}).count

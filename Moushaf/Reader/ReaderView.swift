@@ -92,7 +92,7 @@ import SwiftData
                         }
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
-                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).accessibilityIdentifier("page-study-status")
+                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).accessibilityLabel(Text(verbatim:pageStudyLabel)).accessibilityIdentifier("page-study-status")
                     } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")

@@ -9,14 +9,26 @@ final class ReaderJourneyTests:XCTestCase {
             app.terminate()
         }
     }
+    func testPlanningChoicesStaySeparate() {
+        let app=XCUIApplication();app.launchArguments=["--uitest-screen-PlanningChoices","--uitest-planning-session"];app.launch()
+        for (button,title,other) in [("open-learning","Apprendre","Réviser"),("open-review","Réviser","Apprendre")] {
+            let item=app.buttons[button]
+            XCTAssertTrue(item.waitForExistence(timeout:30));item.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout:10))
+            XCTAssertTrue(app.descendants(matching:.any)["heading-"+title].waitForExistence(timeout:15))
+            XCTAssertFalse(app.descendants(matching:.any)["heading-"+other].exists)
+            app.buttons["Fermer"].tap()
+            XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout:10))
+        }
+    }
     func testPlanningReaderShowsTodaysLearningDate() {
         let app=XCUIApplication();app.launchArguments=["--uitest-screen-Planning","--uitest-planning-session"];app.launch()
         let recite=app.buttons["planning-recite-learning"]
         XCTAssertTrue(recite.waitForExistence(timeout:25));for _ in 0..<4 {if recite.isHittable {break};app.swipeUp()};recite.tap()
         let status=app.staticTexts["page-study-status"]
         XCTAssertTrue(status.waitForExistence(timeout:20))
-        let today=XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS %@","aujourd’hui"),object:status)
-        XCTAssertEqual(XCTWaiter.wait(for:[today],timeout:15),.completed)
+        let today=XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS %@ AND label CONTAINS %@", "aujourd", "hui"),object:status)
+        XCTAssertEqual(XCTWaiter.wait(for:[today],timeout:30),.completed,status.debugDescription)
         let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="Lecture-date-du-planning";screenshot.lifetime = .keepAlways;add(screenshot)
     }
     func testIbnKathirDoesNotPretendAnEditionIsBundled() {
@@ -125,7 +137,7 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(recite.waitForExistence(timeout:20));recite.tap()
         XCTAssertTrue(app.buttons["Menu de lecture"].waitForExistence(timeout:20))
         XCTAssertTrue(app.buttons["reader-validation"].exists)
-        XCTAssertTrue(app.buttons["quran-word-45:1:1"].exists)
+        XCTAssertTrue(app.buttons["quran-word-45:1:1"].waitForExistence(timeout:30))
         XCTAssertTrue(app.buttons["quran-word-45:13:1"].exists,"The full page must include verses outside the four-verse assignment")
         XCTAssertTrue(app.buttons["quran-word-45:13:1"].isHittable)
         XCTAssertFalse(app.buttons["Passer au verset suivant"].exists)

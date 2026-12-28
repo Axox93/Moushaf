@@ -4,6 +4,7 @@ import SwiftUI
     let screen:String
     @State private var store=LearningProgramStore.shared
     @State private var seededSession=false
+    @State private var planningScope:PlanningScope?
     var body:some View {
         NavigationStack {
             Group {
@@ -14,6 +15,11 @@ import SwiftUI
                 case "Voice":VoiceSettingsView()
                 case "Errors":ErrorsScreen()
                 case "Signal":if let signal=store.archive.errors.first {SignalDetailView(signalID:signal.id,open:{_,_ in})}
+                case "PlanningChoices":
+                    PlanningCard(store:store,configure:{},show:{planningScope=$0})
+                        .sheet(item:$planningScope) {scope in
+                            NavigationStack {WeeklyPlanningView(store:store,open:{_ in},scope:scope).toolbar {Button("Fermer"){planningScope=nil}}}
+                        }
                 case "Planning":WeeklyPlanningView(store:store,open:{_ in})
                 case "MemorySetup":MemoryTestSetup(store:store)
                 case "Progress":ProgressScreen()
@@ -34,7 +40,7 @@ import SwiftUI
             if CommandLine.arguments.contains("--uitest-planning-session"),!seededSession {
                 seededSession=true
                 var testProfile=store.archive;testProfile.profileID=UUID();try? store.commit(testProfile)
-                var config=LearningConfiguration();config.chapter=45;config.startPage=499;config.endPage=502;config.startReference="45:1";config.endReference="45:4";config.quantityMode="Versets";config.quantity=4;config.dailyLines=15
+                var config=LearningConfiguration();config.weekdays=[1,2,3,4,5,6,7];config.chapter=45;config.startPage=499;config.endPage=502;config.startReference="45:1";config.endReference="45:4";config.quantityMode="Versets";config.quantity=4;config.dailyLines=15
                 store.configure(config);store.ensureCurrentDayPlan()
                 return
             }

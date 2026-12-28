@@ -42,7 +42,7 @@ extension View {
             Text("\(store.acquiredVerseCount) / 6 236 versets acquis").font(.caption.bold()).accessibilityIdentifier("programme-acquired-summary")
         }.padding(22).frame(maxWidth:.infinity,alignment:.leading)
             .foregroundStyle(.white)
-            .background {ZStack {LinearGradient(colors:[Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
+            .background {ZStack {LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)] : [Palette.brand,Palette.brand.opacity(0.88)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
             .clipShape(RoundedRectangle(cornerRadius:24))
     }
 }

@@ -335,11 +335,14 @@ final class ReaderJourneyTests:XCTestCase {
         XCTAssertTrue(word.waitForExistence(timeout:15))
         let dock=app.buttons["reader-microphone"]
         XCTAssertTrue(dock.waitForExistence(timeout:5))
+        let originalFrame=word.frame
         let original=XCTAttachment(screenshot:app.screenshot());original.name="Tilawa-Dock";original.lifetime = .keepAlways;add(original)
         word.tap()
         let hidden=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:dock)
         XCTAssertEqual(XCTWaiter.wait(for:[hidden],timeout:20),.completed)
         XCTAssertFalse(app.buttons["Menu de lecture"].exists)
+        XCTAssertEqual(word.frame.minY,originalFrame.minY,accuracy:0.5)
+        XCTAssertEqual(word.frame.height,originalFrame.height,accuracy:0.5)
         let full=XCTAttachment(screenshot:app.screenshot());full.name="Tilawa-Immersive";full.lifetime = .keepAlways;add(full)
         word.tap()
         XCTAssertTrue(dock.waitForExistence(timeout:5))

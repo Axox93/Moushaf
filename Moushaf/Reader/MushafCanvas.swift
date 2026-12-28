@@ -50,6 +50,7 @@ enum MushafPageGeometry {
     var bismillahVectors: PageVectors?
     var headings:[Int:String]=[:]
     var selectedID: String?
+    var westernVerses=false
     var trackingID:String?
     var maskedIDs:Set<String>=[]
     var visibleWordIDs:Set<String>?=nil
@@ -285,6 +286,26 @@ enum MushafPageGeometry {
                     ctx.restoreGState(); offset += advance*scale
                 }
             }
+            if westernVerses && word.isMarker {
+                var rect=ink
+                if !nativeLines.isEmpty {
+                    let box=boxes[index]
+                    rect=CGRect(x:x+(1.5+box.minX)*sizeFactor,y:y+height/2+((commonTop+commonBottom)/2-box.maxY)*sizeFactor,width:box.width*sizeFactor,height:box.height*sizeFactor)
+                }
+                let d=min(rect.width,rect.height)
+                if d>0 && d.isFinite {
+                    let digits=String(word.verse) as NSString
+                    let center=CGRect(x:rect.midX-d*0.36,y:rect.midY-d*0.31,width:d*0.72,height:d*0.62)
+                    ctx.saveGState()
+                    ctx.setFillColor((dark ? UIColor.black : sepia ? UIColor(red:1,green:0.97,blue:0.9,alpha:1) : UIColor.white).cgColor)
+                    ctx.fillEllipse(in:center)
+                    let font=UIFont.systemFont(ofSize:d*(digits.length==3 ? 0.32 : 0.43),weight:.medium)
+                    let attrs:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:dark ? UIColor.white : UIColor.black]
+                    let size=digits.size(withAttributes:attrs)
+                    digits.draw(at:CGPoint(x:rect.midX-size.width/2,y:rect.midY-size.height/2),withAttributes:attrs)
+                    ctx.restoreGState()
+                }
+            }
             x -= gap
         }
     }
@@ -339,6 +360,7 @@ enum MushafPageGeometry {
 }
 
 struct ZoomableMushaf: UIViewRepresentable {
+    @AppStorage("westernVerses") private var westernVerses=false
     let page: QuranPage
     let vectors: PageVectors
     let bismillah: [QuranWord]
@@ -379,7 +401,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         context.coordinator.bookPaging=bookPaging;context.coordinator.onZoomChanged=onZoomChanged
         scroll.panGestureRecognizer.isEnabled = !bookPaging || scroll.zoomScale>1.01
         for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {recognizer.isEnabled = !bookPaging && scroll.zoomScale<=1.01}
-        let changed=canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings || canvas.lightInk != lightInk
+        let changed=canvas.westernVerses != westernVerses || canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings || canvas.lightInk != lightInk
         let animate = !bookPaging && canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         let apply = {
@@ -387,7 +409,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         canvas.visibleWordIDs=visibleWordIDs
         canvas.lightInk=lightInk
         canvas.headings=headings
-        canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onPageTap=onPageTap;canvas.onBlank=onBlank;canvas.onPage=onPage
+        canvas.westernVerses=westernVerses;canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onPageTap=onPageTap;canvas.onBlank=onBlank;canvas.onPage=onPage
         if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }
         }
         let coordinator=context.coordinator

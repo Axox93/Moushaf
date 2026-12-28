@@ -69,9 +69,18 @@ import SwiftData
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
     init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
+    @Environment(\.colorScheme) private var interfaceScheme
+    @State private var normalSize=CGSize.zero
     var body:some View {
+        GeometryReader { proxy in
+            readerContent.frame(width:proxy.size.width,height:immersive && normalSize.width==proxy.size.width ? normalSize.height : proxy.size.height)
+                .frame(maxHeight:.infinity,alignment:.bottom)
+                .onChange(of:proxy.size,initial:true) {_,size in if !immersive {normalSize=size}}
+        }.background(pageBackground.ignoresSafeArea()).statusBarHidden(immersive)
+    }
+    private var readerContent:some View {
         VStack(spacing:0) {
-            if !immersive {
+            VStack(spacing:0) {
                 HStack {
                     Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
                         .popover(isPresented:$readerMenu,attachmentAnchor:.rect(.bounds),arrowEdge:.top) {
@@ -85,7 +94,7 @@ import SwiftData
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12).background(pageBackground).zIndex(1)
-            }
+            }.opacity(immersive ? 0 : 1).allowsHitTesting(!immersive).accessibilityHidden(immersive)
             #if DEBUG
             if CommandLine.arguments.contains("--uitest-voice-pagination") {
                 HStack {
@@ -106,7 +115,7 @@ import SwiftData
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
-            if !immersive {
+            VStack(spacing:0) {
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
@@ -148,18 +157,18 @@ import SwiftData
                         LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
                     },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
                         if let word=model.page?.words.first(where:{$0.id==(trackingID ?? focusID)}) ?? model.activeWord {play(word)}
-                    })
+                    },onHome:{rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)})
                     }
                 }
             }
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
-            }
+            }.opacity(immersive ? 0 : 1).allowsHitTesting(!immersive).accessibilityHidden(immersive)
         }
         .background(pageBackground.ignoresSafeArea())
         .statusBarHidden(immersive)
         .persistentSystemOverlays(immersive ? .hidden : .automatic)
         .accessibilityAction(named:Text(immersive ? "Afficher les commandes" : "Plein écran")) {toggleImmersion()}
-        .preferredColorScheme(isDark ? .dark : .light)
+        .preferredColorScheme(theme=="Blanc" ? nil : (isDark ? .dark : .light))
         .task(id:number) { await load() }
         .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
             pageEvidence=calculatePageEvidence()
@@ -190,7 +199,7 @@ import SwiftData
         .onChange(of:validationChoices) {_,_ in lastTick=Date()}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$showSection) {readerSection}
-        .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) }) }
+        .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) },modal:true) }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected,focusTouchedWord:annotationWordFocused) } }
         .fullScreenCover(item:$tafsirDestination) { target in UnifiedTafsirReader(reference:target.reference) }
         .sheet(isPresented:$pagePicker) {
@@ -233,10 +242,10 @@ import SwiftData
         case "Crème": Color(red:1,green:0.98,blue:0.93)
         case "Nuit":Color(red:0.10,green:0.075,blue:0.10)
         case "OLED":.black
-        default: .white
+        default: isDark ? Color(white:0.08) : .white
         }
     }
-    private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
+    private var isDark:Bool { theme=="Nuit" || theme=="OLED" || (theme=="Blanc" && interfaceScheme == .dark) }
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private var readerPassage:RecitationPassage? {
         if let studySession {
@@ -390,7 +399,6 @@ import SwiftData
     }
     private func toggleImmersion() {
         lastInteraction=Date()
-        if translationOpen {model.recitationAnchor=model.selected ?? model.recitationAnchor;translationOpen=false;model.selected=nil}
         withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)) {immersive.toggle()}
     }
     private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;annotate=true} else {immersive=false;translationOpen=true} }

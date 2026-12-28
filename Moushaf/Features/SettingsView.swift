@@ -14,7 +14,7 @@ struct ArchiveDocument:FileDocument {
     @AppStorage("readingTheme") private var theme="Blanc"
     var body:some View {
         Form {
-            Section("Personnalisation") {NavigationLink {Form {TextField("Prénom facultatif",text:$name).textContentType(.givenName)}.navigationTitle("Prénom")} label:{row("Prénom","person",detail:name.isEmpty ? "Non renseigné" : name)}}
+            Section("Personnalisation") {NavigationLink {ThemeSettings()} label:{row("Thèmes et apparence","paintpalette",detail:AppTheme.shared.name)};NavigationLink {Form {TextField("Prénom facultatif",text:$name).textContentType(.givenName)}.navigationTitle("Prénom")} label:{row("Prénom","person",detail:name.isEmpty ? "Non renseigné" : name)}}
             Section("Lecture") {
                 NavigationLink {MushafAppearanceView()} label:{row("Apparence du Moushaf","book",detail:theme)}
                 NavigationLink {HighlightColorsView()} label:{row("Couleurs de surlignage","square.3.layers.3d")}
@@ -34,6 +34,7 @@ struct ArchiveDocument:FileDocument {
     @AppStorage(MadinaInkRenderer.preferenceKey) private var lightInk=true
     @AppStorage("madina1405") private var madina=false
     @AppStorage("readingTheme") private var theme="Blanc"
+    @AppStorage("westernVerses") private var western=false
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
     private var selected:String {theme=="Nuit" || theme=="OLED" ? "Sombre" : theme=="Sépia" || theme=="Papier" ? "Sépia" : !tajweed ? "Monochrome" : "Blanc"}
@@ -70,6 +71,7 @@ struct ArchiveDocument:FileDocument {
                 Menu("Autres nuances") {ForEach(["Crème","Papier","OLED"],id:\.self) {value in Button(value) {theme=value}}}.font(.caption)
             }
             Section {
+                Picker("Chiffres des versets",selection:$western) {Text("١ ٢ ٣ · Orientaux").tag(false);Text("1 2 3 · Occidentaux").tag(true)}
                 Toggle("Tajwid en couleur",isOn:$tajweed)
                 Toggle("Afficher mes annotations",isOn:$annotations)
                 NavigationLink("Légende des couleurs du Tajwid") {TajweedLegendView()}
@@ -123,7 +125,7 @@ struct ArchiveDocument:FileDocument {
                 Text("Mot à mot français : Dr Usama Nonnenmacher. Édition libre de droits, conservée séparément de la traduction complète.")
                 Link("Attribution et licence du mot à mot",destination:URL(string:"https://qul.tarteel.ai/resources/translation/french-wbw-translation?tab=licence")!)
                 Text("As-Sa’di est le seul tafsir embarqué. Sa traduction française assistée par IA peut contenir des erreurs.").font(.footnote)
-                Text("Ibn Kathir : lecteur d’édition française JSON importée localement. Aucun texte de cette édition n’est embarqué ou téléchargé automatiquement.").font(.footnote)
+                Link("Tafsir Ibn Kathir abrégé · traduction française de Tafsir.be",destination:URL(string:"https://tafsir.be/")!)
             }
             Section("Texte et polices") {
                 Link("Tanzil · texte coranique conservé",destination:URL(string:"https://tanzil.net")!)

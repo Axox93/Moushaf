@@ -18,6 +18,7 @@ import SwiftUI
     var validationDouble=false
     var pageFaultCount:Int?=nil
     var onListen:(()->Void)?=nil
+    var onHome:(()->Void)?=nil
     @State private var details=false
     @AppStorage("voiceManualProfile.v1") private var manual=false
     @AppStorage("voiceGuidedReader.v1") private var guided=true
@@ -32,7 +33,8 @@ import SwiftUI
                 Button {details=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
-                if let onTranslation {Button(action:onTranslation) {Image(systemName:"book").font(.system(size:21)).frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.04) : .clear,in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
+                if let onHome {Button(action:onHome){Image(systemName:"house").frame(width:44,height:44)}.accessibilityLabel("Revenir à l’accueil").accessibilityIdentifier("reader-home");Spacer(minLength:0)}
+                if let onTranslation {Button(action:onTranslation) {Text("A/ع").font(.system(size:16,weight:.semibold)).frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.04) : .clear,in:Circle())}.accessibilityLabel("Afficher la traduction").accessibilityIdentifier("reader-show-translation")}
                 if onListen != nil {Spacer(minLength:0)}
                 if let onValidation {Button(action:onValidation) {
                     HStack(spacing:-7) {
@@ -51,7 +53,7 @@ import SwiftUI
                 if let onListen {
                     Spacer(minLength:0)
                     Button(action:onListen) {
-                        Image(systemName:"play").font(.system(size:19)).frame(width:40,height:44)
+                        Image(systemName:"play").font(.system(size:19)).frame(width:44,height:44)
                     }.accessibilityLabel("Écouter").accessibilityIdentifier("reader-listen").disabled(!startEnabled)
                     Spacer(minLength:0)
                 } else {Spacer()}
@@ -63,15 +65,14 @@ import SwiftUI
                     Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }
                 if onListen != nil {Spacer(minLength:0)}
-                Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityLabel("Options du suivi vocal")
-                if onListen != nil {Spacer(minLength:0)}
+                if onHome==nil {Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityLabel("Options du suivi vocal")}
                 Button {
                     if voice.active {Task {await voice.pause()}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
                     if onListen != nil && !voice.active {
                         Image(systemName:voice.state == .preparing ? "hourglass" : "mic.fill")
                             .font(.system(size:21)).foregroundStyle(Palette.brand).frame(width:44,height:44)
-                            .background(LinearGradient(colors:[Color(red:1,green:0.39,blue:0.35),Color(red:1,green:0.68,blue:0.29)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle())
+                            .background(LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:1,green:0.39,blue:0.35),Color(red:1,green:0.68,blue:0.29)] : [AppTheme.shared.colors.solid,AppTheme.shared.colors.soft],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle())
                             .shadow(color:.orange.opacity(0.28),radius:6,y:2)
                     } else {
                     Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.brand).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)

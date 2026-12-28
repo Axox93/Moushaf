@@ -3,6 +3,14 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testEmbeddedTafsir() throws {
+        for c in try QuranNavigation.bundled().chapters {
+            let book=try IbnKathirFR.load(c.id)
+            for v in 1...c.verseCount {
+                XCTAssertTrue(book.passages.contains {$0.start<=v && v<=$0.end && !$0.paragraphs.isEmpty})
+            }
+        }
+    }
     func testPartialTimingDoesNotDiscardAtTalaqSix() throws {
         let q=try XCTUnwrap(Reciter.all.first {$0.id=="Abu_Bakr_Ash-Shaatree_128kbps"})
         let cues=q.timings(chapter:65,verse:6)

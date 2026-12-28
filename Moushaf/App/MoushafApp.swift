@@ -42,13 +42,13 @@ import UIKit
 
 enum Palette {
     /// Filled controls retain the original brand; text and surfaces follow iOS.
-    static let brand=Color(red:0.35,green:0.035,blue:0.16)
-    static let burgundy=adaptive(light:0x590929,dark:0xF2B7CD)
+    static var brand:Color {AppTheme.shared.colors.solid}
+    static var burgundy:Color {AppTheme.shared.colors.text}
     static let ivory=adaptive(light:0xFCF7F0,dark:0x191519)
     static let surface=adaptive(light:0xFFFFFF,dark:0x292329)
     static let gold=adaptive(light:0xA56C18,dark:0xF1C677)
     static let heroStart=adaptive(light:0xFFF5DB,dark:0x382730)
-    static let heroEnd=adaptive(light:0xFFC9AB,dark:0x56313E)
+    static var heroEnd:Color {AppTheme.shared.name=="Bordeaux" ? adaptive(light:0xFFC9AB,dark:0x56313E) : AppTheme.shared.colors.soft}
     static func adaptive(light:UInt32,dark:UInt32)->Color {
         Color(UIColor { traits in
             let rgb=traits.userInterfaceStyle == .dark ? dark : light
@@ -61,6 +61,7 @@ enum Palette {
 
 struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
 @MainActor struct RootView:View {
+    @AppStorage("appMode") private var appMode=AppMode.auto
     @State private var tab=0
     @State private var programmeSection = -1
     @State private var destination:PageDestination?
@@ -76,6 +77,8 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             ProgrammeView(open:open,initialSection:programmeSection,openPosition:openPosition).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             ProgressScreen(open:openPosition).tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
         }
+        .preferredColorScheme(appMode.scheme)
+        .tint(Palette.burgundy)
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
         }
@@ -100,7 +103,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
         }
         #if DEBUG
-        .preferredColorScheme(CommandLine.arguments.contains("--uitest-dark") ? .dark : nil)
+        .preferredColorScheme(CommandLine.arguments.contains("--uitest-dark") ? .dark : appMode.scheme)
         .sheet(isPresented:Binding(get:{studyPreview != nil},set:{if !$0 {studyPreview=nil}})) {if let studyPreview {StudyPreview(screen:studyPreview)}}
         .task {if let argument=CommandLine.arguments.first(where:{$0.hasPrefix("--uitest-screen-")}) {studyPreview=String(argument.dropFirst("--uitest-screen-".count))}}
         #endif

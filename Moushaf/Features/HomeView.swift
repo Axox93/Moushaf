@@ -4,7 +4,8 @@ import SwiftData
 /// Independent procedural illustration. Every contour is drawn locally.
 @MainActor struct SunsetMosque:View {
     let hour:Int
-    init(hour:Int=Calendar.current.component(.hour,from:Date())) {self.hour=hour}
+    let preview:Color?
+    init(hour:Int=Calendar.current.component(.hour,from:Date()),preview:Color?=nil) {self.hour=hour;self.preview=preview}
     @Environment(\.colorScheme) private var scheme
     var body:some View {
         Canvas { context,size in
@@ -12,7 +13,7 @@ import SwiftData
             let night=hour<6 || hour>=21
             let dark=night || scheme == .dark
             let day=hour>=11 && hour<17
-            let sky:Color=night ? Color(red:0.19,green:0.15,blue:0.34) : day ? .cyan : hour<11 ? .pink : .orange
+            let sky:Color=preview ?? (AppTheme.shared.name != "Bordeaux" ? AppTheme.shared.colors.soft : night ? Color(red:0.19,green:0.15,blue:0.34) : day ? .cyan : hour<11 ? .pink : .orange)
             let base:Color=dark ? Color(red:0.16,green:0.07,blue:0.15) : Color(red:1,green:0.93,blue:0.84)
             context.fill(Path(CGRect(origin:.zero,size:size)),with:.color(base))
             context.fill(Path(CGRect(origin:.zero,size:size)),with:.linearGradient(Gradient(colors:[base,base,sky.opacity(dark ? 0.48 : 0.32)]),startPoint:.zero,endPoint:CGPoint(x:w,y:0)))
@@ -25,7 +26,7 @@ import SwiftData
             var orb=Path(ellipseIn:sun)
             if night {orb=orb.subtracting(Path(ellipseIn:sun.offsetBy(dx:8,dy:-7)))}
             context.fill(orb,with:.color(Color(red:1,green:0.86,blue:0.5)))
-            let pigment:Color=dark ? .black : day ? .orange : Palette.brand
+            let pigment:Color=preview ?? (AppTheme.shared.name=="Bordeaux" ? (dark ? .black : day ? .orange : Palette.brand) : Palette.burgundy)
             for i in 0..<3 {
                 let y=h*(0.61+CGFloat(i)*0.13)
                 var hill=Path();hill.move(to:CGPoint(x:w*0.32,y:h))
@@ -143,7 +144,7 @@ import SwiftData
             HStack {Text("Coran lu");Spacer();Text("\(verseCount(spoken)) / 6 236 versets")}.font(.caption)
             ProgressView(value:Double(verseCount(spoken)),total:6236).tint(Color(red:1,green:0.76,blue:0.44))
         }.padding(15).foregroundStyle(.white)
-            .background {ZStack {LinearGradient(colors:[Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
+            .background {ZStack {LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)] : [Palette.brand,Palette.brand.opacity(0.88)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
             .clipShape(RoundedRectangle(cornerRadius:24))
     }
     private func statistic(_ value:String,_ label:String)->some View {VStack(alignment:.leading,spacing:8) {Text(value).font(.system(size:21,weight:.semibold)).foregroundStyle(Color(red:1,green:0.76,blue:0.44));Text(label).font(.caption).lineLimit(2)}.frame(maxWidth:.infinity,alignment:.leading)}

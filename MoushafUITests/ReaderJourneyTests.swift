@@ -15,8 +15,8 @@ final class ReaderJourneyTests:XCTestCase {
             let item=app.buttons[button]
             XCTAssertTrue(item.waitForExistence(timeout:30));item.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout:10))
-            XCTAssertTrue(app.descendants(matching:.any)["heading-"+title].waitForExistence(timeout:15))
-            XCTAssertFalse(app.descendants(matching:.any)["heading-"+other].exists)
+            XCTAssertTrue(app.descendants(matching:.any)[title=="Réviser" ? "daily-revision-card" : "heading-Apprendre"].firstMatch.waitForExistence(timeout:15))
+            XCTAssertFalse(app.descendants(matching:.any)[other=="Réviser" ? "daily-revision-card" : "heading-Apprendre"].firstMatch.exists)
             app.buttons["Fermer"].tap()
             XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout:10))
         }

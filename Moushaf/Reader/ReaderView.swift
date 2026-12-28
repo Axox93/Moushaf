@@ -70,6 +70,8 @@ import SwiftData
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
     init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
     @Environment(\.colorScheme) private var interfaceScheme
+    @State private var topSpace:CGFloat=0
+    @State private var bottomSpace:CGFloat=0
     @State private var normalSize=CGSize.zero
     var body:some View {
         GeometryReader { proxy in
@@ -80,6 +82,7 @@ import SwiftData
     }
     private var readerContent:some View {
         VStack(spacing:0) {
+            if immersive { Color.clear.frame(height:topSpace) } else {
             VStack(spacing:0) {
                 HStack {
                     Button {readerMenu.toggle()} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).accessibilityLabel("Menu de lecture")
@@ -94,7 +97,8 @@ import SwiftData
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
                 }.padding(.horizontal,12).background(pageBackground).zIndex(1)
-            }.opacity(immersive ? 0 : 1).allowsHitTesting(!immersive).accessibilityHidden(immersive)
+            }.onGeometryChange(for:CGFloat.self) { $0.size.height } action: { topSpace=$0 }.transition(.opacity)
+            }
             #if DEBUG
             if CommandLine.arguments.contains("--uitest-voice-pagination") {
                 HStack {
@@ -115,6 +119,7 @@ import SwiftData
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
+            if immersive { Color.clear.frame(height:bottomSpace) } else {
             VStack(spacing:0) {
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
@@ -162,7 +167,8 @@ import SwiftData
                 }
             }
             if highlightUndo != nil { HStack { Text("Surlignage retiré");Spacer();Button("Annuler") { if let undo=highlightUndo { do { try AnnotationService.restore(undo,context:context);highlightUndo=nil } catch { self.error=error.localizedDescription } } } }.font(.subheadline).padding(12).background(Palette.burgundy).foregroundStyle(.white) }
-            }.opacity(immersive ? 0 : 1).allowsHitTesting(!immersive).accessibilityHidden(immersive)
+            }.onGeometryChange(for:CGFloat.self) { $0.size.height } action: { bottomSpace=$0 }.transition(.opacity)
+            }
         }
         .background(pageBackground.ignoresSafeArea())
         .statusBarHidden(immersive)

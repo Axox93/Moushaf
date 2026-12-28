@@ -49,33 +49,33 @@ extension View {
 
 @MainActor struct PlanningCard:View {
     let store:LearningProgramStore
-    let openDay:()->Void
-    let openWeek:()->Void
+    let configure:()->Void
+    let show:(PlanningScope)->Void
     private var planned:Bool {store.archive.configuration?.weekdays.contains(store.clock.calendar.component(.weekday,from:store.clock.now())) ?? false}
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
                 Label("Mon planning",systemImage:"calendar").font(.system(size:19,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy)
                 Spacer()
-                Button(action:openWeek) {HStack(spacing:4) {Text("Voir la semaine");Image(systemName:"chevron.right")}.font(.caption.bold())}
+                Button(action:{show(.all)}) {HStack(spacing:4) {Text("Voir la semaine");Image(systemName:"chevron.right")}.font(.caption.bold())}
             }
             Divider()
-            if store.archive.configuration==nil {Button("Créer mon programme",action:openDay)}
+            if store.archive.configuration==nil {Button("Créer mon programme",action:configure)}
             else if !planned {Text("Jour de repos").font(.body)}
             else {
                 let plan=store.currentDayPlan
                 let learning=plan?.learning ?? [],reviews=(plan?.recent ?? [])+(plan?.acquired ?? [])
-                dailyRow("Apprendre",symbol:"book",ids:learning,remaining:store.today(.sabaq)?.words.map(\.id) ?? [])
+                dailyRow(.learning,symbol:"book",ids:learning,remaining:store.today(.sabaq)?.words.map(\.id) ?? [])
                 Divider()
-                dailyRow("Réviser",symbol:"arrow.triangle.2.circlepath",ids:reviews,remaining:(store.today(.sabqi)?.words.map(\.id) ?? [])+(store.today(.manzil)?.words.map(\.id) ?? []))
+                dailyRow(.review,symbol:"arrow.triangle.2.circlepath",ids:reviews,remaining:(store.today(.sabqi)?.words.map(\.id) ?? [])+(store.today(.manzil)?.words.map(\.id) ?? []))
             }
 
         }.dashboardCard()
     }
-    private func dailyRow(_ title:String,symbol:String,ids:[String],remaining:[String])->some View {
+    private func dailyRow(_ scope:PlanningScope,symbol:String,ids:[String],remaining:[String])->some View {
         let groups=Dictionary(grouping:ids,by:{$0.split(separator:":").prefix(2).joined(separator:":")})
         let pending=Set(remaining),total=groups.count,done=groups.values.filter {$0.allSatisfy {!pending.contains($0)}}.count
-        return Button(action:openDay) {HStack {Label(title,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}
+        return Button(action:{show(scope)}) {HStack {Label(scope.rawValue,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}
     }
 }
 

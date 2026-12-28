@@ -13,10 +13,15 @@ struct StudySessionDestination:Identifiable {
     }
     func nextChapter(after chapter:Int)->Int? {guard let index=chapters.firstIndex(of:chapter),chapters.indices.contains(index+1) else {return nil};return chapters[index+1]}
 }
+enum PlanningScope:String,Identifiable {
+    case all="Mon planning",learning="Apprendre",review="Réviser"
+    var id:String {rawValue}
+}
 @MainActor struct WeeklyPlanningView:View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var store:LearningProgramStore
     let open:(Int)->Void
+    var scope:PlanningScope = .all
     @State private var selected=Calendar.current.startOfDay(for:Date())
     @State private var week=Calendar.current.dateInterval(of:.weekOfYear,for:Date())?.start ?? Date()
     @State private var forecast:[DailyStudyGroup]=[]
@@ -46,11 +51,11 @@ struct StudySessionDestination:Identifiable {
                 HStack(spacing:4) {ForEach(days,id:\.self) {date in let active=Calendar.current.isDate(date,inSameDayAs:selected);Button {selected=date} label:{VStack(spacing:10) {Text(date,format:.dateTime.weekday(.narrow)).font(.caption);Text(date,format:.dateTime.day()).font(.headline)}.frame(maxWidth:.infinity).padding(.vertical,10).background(active ? .white.opacity(0.18) : Color.clear,in:RoundedRectangle(cornerRadius:13))}.accessibilityLabel(date.formatted(date:.complete,time:.omitted))}}
             }.padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)
             Text(selected.formatted(date:.complete,time:.omitted).capitalized).studyHeading()
-            dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))
-            revisionCard
-            if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text("Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Les révisions utilisent tes échéances enregistrées.").font(.caption).foregroundStyle(.secondary)}
+            if scope != .review {dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))}
+            if scope != .learning {revisionCard}
+            if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text(scope == .review ? "Les révisions utilisent tes échéances enregistrées." : scope == .learning ? "Prévision si les séances précédentes sont terminées." : "Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Les révisions utilisent tes échéances enregistrées.").font(.caption).foregroundStyle(.secondary)}
             if selected>store.clock.adding(30,to:store.clock.day(store.clock.now())) {Text("Les prévisions détaillées couvrent les 31 prochains jours.").font(.subheadline).foregroundStyle(.secondary)}
-        }.padding(18)}.background(Palette.ivory).navigationTitle("Mon planning").navigationBarTitleDisplayMode(.inline)
+        }.padding(18)}.background(Palette.ivory).navigationTitle(scope.rawValue).navigationBarTitleDisplayMode(.inline)
         .task(id:fingerprint) {await store.prepare();store.ensureCurrentDayPlan();forecast=PlannedLearning.grouped(store.forecast(days:31))}
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
         .sheet(item:$validationPart) {part in

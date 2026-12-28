@@ -3,6 +3,14 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testSeparateDailyActivities() {
+        let plan=DailyStudyPlan(profileID:UUID(),date:Date(),learning:["a","b"],recent:["c"],acquired:["d"])
+        XCTAssertEqual(plan.nextSession(review:false,completed:["a"])?.ids,Set(["b"]))
+        XCTAssertEqual(plan.nextSession(review:true,completed:[])?.ids,Set(["c"]))
+        XCTAssertEqual(plan.nextSession(review:true,completed:["c"])?.ids,Set(["d"]))
+        XCTAssertNil(plan.nextSession(review:true,completed:["c","d"]))
+        XCTAssertNil(plan.nextSession(review:false,completed:["a","b"]))
+    }
     func testEmbeddedTafsir() throws {
         for c in try QuranNavigation.bundled().chapters {
             let book=try IbnKathirFR.load(c.id)

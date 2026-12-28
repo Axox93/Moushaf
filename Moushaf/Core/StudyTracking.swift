@@ -22,6 +22,14 @@ struct DailyStudyPlan:Codable,Identifiable {
     let acquired:[String]
     var schedulerVersion:Int?=nil
     var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
+    func nextSession(review:Bool,completed:Set<String>)->(block:LearningBlock,ids:Set<String>)? {
+        let blocks:[LearningBlock]=review ? [.sabqi,.manzil] : [.sabaq]
+        for block in blocks {
+            let remaining=Set(ids(block)).subtracting(completed)
+            if !remaining.isEmpty {return (block,remaining)}
+        }
+        return nil
+    }
     func ids(_ block:LearningBlock)->[String] {switch block {case .sabaq:learning;case .sabqi:recent;case .manzil:acquired}}
 }
 enum SignalReviewStatus:String,CaseIterable,Identifiable {

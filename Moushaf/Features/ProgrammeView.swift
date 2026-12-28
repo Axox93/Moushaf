@@ -8,7 +8,7 @@ import SwiftData
     @State private var store=LearningProgramStore.shared
     @State private var section = -1
     @State private var setup=false
-    @State private var weekly=false
+    @State private var weekly:PlanningScope?
     @State private var advancedSetup=false
     @State private var presentedDraft:LearningDraft?
     @State private var date=Date()
@@ -70,7 +70,7 @@ import SwiftData
                 }
                 #endif
             }
-            .sheet(isPresented:$weekly) {NavigationStack {WeeklyPlanningView(store:store,open:open).toolbar {Button("Fermer") {weekly=false}}}}
+            .sheet(item:$weekly) {scope in NavigationStack {WeeklyPlanningView(store:store,open:open,scope:scope).toolbar {Button("Fermer") {weekly=nil}}}}
             .sheet(isPresented:$setup) { ProgrammeWizard(store:store) }
             .onChange(of:initialSection) {_,value in section=value}
             .sheet(isPresented:$advancedSetup) { ProgrammeSetup(store:store) }
@@ -80,7 +80,7 @@ import SwiftData
     private var overview:some View {
         VStack(alignment:.leading,spacing:22) {
             ProgrammeSummaryCard(store:store)
-            PlanningCard(store:store,openDay:{weekly=true},openWeek:{weekly=true})
+            PlanningCard(store:store,configure:{setup=true},show:{weekly=$0})
             VStack(alignment:.leading,spacing:16) {
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
                 Divider()

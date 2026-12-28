@@ -35,27 +35,33 @@ import SwiftUI
                 Text("Toutes tes séances sont terminées").font(.caption)
                 NavigationLink {MemoryTestSetup(store:store)} label:{Label("Tester ma mémoire",systemImage:"brain")}.buttonStyle(StudyPrimaryButton())
             } else {
-                row("Apprentissage","book",learn,learned)
-                row("Révision","arrow.triangle.2.circlepath",review,revised)
-                Button {
-                    let block:LearningBlock = !learn.isSubset(of:learned) ? .sabaq : !recent.isSubset(of:revised) ? .sabqi : .manzil
-                    let ids=Set(today?.ids(block) ?? []).subtracting(block == .sabaq ? learned : revised)
-                    let words=store.words.filter {ids.contains($0.id)}
-                    if words.isEmpty {plan()} else {session = .init(words:words,block:block,scheduledDate:now)}
-                } label:{Label("Continuer ma séance",systemImage:"play.fill")}.buttonStyle(StudyPrimaryButton())
+                if let today {
+                    row("Continuer mon apprentissage","book",learn,learned,plan:today,review:false)
+                    row("Continuer ma révision","arrow.triangle.2.circlepath",review,revised,plan:today,review:true)
+                }
             }
         }.dashboardCard()
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
     }
-    private func row(_ title:String,_ icon:String,_ ids:Set<String>,_ done:Set<String>)->some View {
+    private func row(_ title:String,_ icon:String,_ ids:Set<String>,_ done:Set<String>,plan day:DailyStudyPlan,review:Bool)->some View {
         let pages=Dictionary(grouping:store.words.filter {ids.contains($0.id)},by:\.page)
         let count=pages.values.filter {$0.allSatisfy {done.contains($0.id)}}.count
-        return HStack {
+        let complete = !ids.isEmpty && ids.isSubset(of:done)
+        return Button {
+            guard let next=day.nextSession(review:review,completed:done) else {return}
+            let words=store.words.filter {next.ids.contains($0.id)}
+            if words.isEmpty {plan()} else {session = .init(words:words,block:next.block,scheduledDate:day.date)}
+        } label: {
+            HStack(spacing:8) {
             Image(systemName:icon).foregroundStyle(Palette.brand).frame(width:30,height:30).background(Palette.brand.opacity(0.08),in:Circle())
             VStack(spacing:3) {
-                HStack {Text(title).bold();Spacer();Text("\(count)/\(pages.count) pages")}.font(.caption)
+                HStack {Text(complete ? (review ? "Révision terminée" : "Apprentissage terminé") : ids.isEmpty ? (review ? "Aucune révision prévue" : "Aucun apprentissage prévu") : title).bold().multilineTextAlignment(.leading);Spacer();Text("\(count)/\(pages.count) pages")}.font(.caption)
                 ProgressView(value:Double(ids.intersection(done).count)/Double(max(1,ids.count))).tint(Palette.brand)
             }
-        }
+            if complete {Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)}
+            else if !ids.isEmpty {Image(systemName:"play.circle.fill").foregroundStyle(Palette.brand)}
+            }.frame(minHeight:44).padding(.horizontal,9).background(Palette.brand.opacity(0.06),in:RoundedRectangle(cornerRadius:13)).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(complete || ids.isEmpty)
+        .accessibilityIdentifier(review ? "today-review" : "today-learning")
     }
 }

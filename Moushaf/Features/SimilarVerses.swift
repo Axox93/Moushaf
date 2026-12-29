@@ -1,6 +1,15 @@
 import SwiftUI
 
 enum SimilarIndex {
+    // Références contrôlées dans voice-word-map.json (voir MOUTACHABIHAT.md).
+    static let pairs=["2:35|7:19","2:48|2:123","2:58|7:161","2:136|3:84","6:151|17:31"]
+    static func match(_ ref:String)->String? {
+        for key in pairs {
+            let parts=key.components(separatedBy:"|")
+            if parts.contains(ref) {return parts.first{$0 != ref}}
+        }
+        return nil
+    }
     static func normalize(_ s:String)->String {
         String(s.unicodeScalars.filter{(0x621...0x64A).contains($0.value) || $0.value==0x671}.map{ "أإآٱ".unicodeScalars.contains($0) ? "ا":String($0)}.joined())
     }
@@ -27,6 +36,7 @@ enum SimilarIndex {
         let q=normalize(query)
         var scores=[(String,Double)]()
         for (key,tokens) in index where key != ref {
+            if key==match(ref) {continue}
             if !query.isEmpty && !key.hasPrefix(query) && (q.isEmpty || !tokens.joined().contains(q)) {continue}
             let words=Set(tokens)
             let score=Double(keys.intersection(words).count)/Double(max(1,keys.union(words).count))
@@ -102,6 +112,9 @@ struct SimilarVerses:View {
                 Picker("Mode",selection:$tab){Text("Comparer").tag(0);Text("Mes confusions").tag(1);Text("Exercices").tag(2)}.pickerStyle(.segmented)
                 if tab==0 {
                     TextField("Texte arabe ou 2:58",text:$query).textFieldStyle(.roundedBorder)
+                    DisclosureGroup("Paires vérifiées dans le texte local"){
+                        ForEach(SimilarIndex.pairs,id:\.self){key in pick(key)}
+                    }
                     DisclosureGroup("Suggestions automatiques"){
                         ForEach(results,id:\.self){r in
                             Button {second=r;stop()} label:{Text(r+" · "+ArabicExcerpt.words(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
@@ -109,6 +122,7 @@ struct SimilarVerses:View {
                     }
                     if !favorites.isEmpty {DisclosureGroup("Favoris"){ForEach(favorites,id:\.self){key in pick(key)}}}
                     if !second.isEmpty {
+                        Text(SimilarIndex.match(first)==second ? "Paire vérifiée dans le texte local":counts[pair] != nil ? "Confusion personnelle":"Suggestion automatique").font(.caption.bold())
                         card(first,second)
                         card(second,first)
                         HStack {
@@ -121,7 +135,7 @@ struct SimilarVerses:View {
                         Toggle("Répéter",isOn:Binding(get:{deck.loop},set:{deck.loop=$0}))
                         Button("Ajouter à réviser"){do {try store.addRevision([first,second]);message="Ajouté au programme du jour"} catch {message=error.localizedDescription}}
                     }
-                    Text("Suggestions par vocabulaire commun du Moushaf local. Aucun catalogue externe vérifié.").font(.caption).foregroundStyle(.secondary)
+                    Text("5 paires contrôlées dans le corpus local Tanzil/QUL. Autres rapprochements par vocabulaire commun.").font(.caption).foregroundStyle(.secondary)
                 } else if tab==1 {
                     if counts.isEmpty {Text("Aucune confusion confirmée.")}
                     ForEach(counts.keys.sorted(),id:\.self){key in HStack {pick(key);Spacer();Text("\(counts[key] ?? 0) fois")}.studyCard()}
@@ -136,7 +150,7 @@ struct SimilarVerses:View {
             try? await Task.sleep(for:.milliseconds(180))
             guard !Task.isCancelled else {return}
             let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
-            if !Task.isCancelled {results=list;if second.isEmpty {second=list.first ?? ""}}
+            if !Task.isCancelled {results=list;if second.isEmpty {second=SimilarIndex.match(a) ?? list.first ?? ""}}
         }.onChange(of:tab){stop()}.onChange(of:first){show=false;answer=""}.onDisappear{stop()}
     }
     private func pick(_ key:String)->some View {

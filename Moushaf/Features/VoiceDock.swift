@@ -33,7 +33,7 @@ import SwiftUI
     var body:some View {
         VStack(spacing:5) {
             if let alert {
-                Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
+                Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("À vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
                 if let onHome {Button(action:onHome){Image(systemName:"house").frame(width:44,height:44)}.accessibilityLabel("Revenir à l’accueil").accessibilityIdentifier("reader-home");Spacer(minLength:0)}
@@ -70,7 +70,7 @@ import SwiftUI
                 if onListen != nil {Spacer(minLength:0)}
                 if onHome==nil {Button {details=true} label:{Image(systemName:"slider.horizontal.3").frame(width:42,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityLabel("Options du suivi vocal")}
                 Button {
-                    if voice.active {Task {await voice.pause();if !voice.deferred.isEmpty {verification=true}}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
+                    if voice.active {Task {await voice.pause();if !voice.deferred.isEmpty {verification=true}}} else {Task {if voice.state == .paused {await voice.resume()} else {await voice.startOrResume(passage:selectedPassage)}}}
                 } label:{
                     if onListen != nil && !voice.active {
                         Image(systemName:voice.state == .preparing ? "hourglass" : voice.state == .paused ? "play.fill":"mic.fill")

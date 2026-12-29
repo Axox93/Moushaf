@@ -97,7 +97,7 @@ import SwiftData
                         }
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
-                        if showBadge && (studySession != nil || pageEvidence.nextLearning != nil || pageEvidence.nextReview != nil || pageEvidence.due || pageEvidence.learned || pageEvidence.reviewedToday) {
+                        if showBadge && (studySession?.words.contains(where:{$0.page==number})==true || pageEvidence.nextLearning != nil || pageEvidence.nextReview != nil || pageEvidence.due || pageEvidence.learned || pageEvidence.reviewedToday) {
                             Text(pageStudyLabel).font(.system(size:10,weight:.medium)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal,8).padding(.vertical,2).background(pageStudyColor.opacity(0.11),in:Capsule()).accessibilityLabel(Text(verbatim:pageStudyLabel)).accessibilityIdentifier("page-study-status")
                         }
                     } }.foregroundStyle(.primary)
@@ -164,10 +164,7 @@ import SwiftData
                     if AudioPlayer.shared.current != nil || AudioPlayer.shared.downloading {
                         ReadingAudioBar()
                     } else {
-                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:{ alert in
-                        guard let page=model.navigation?.pageForReference(chapter:alert.location.chapter,verse:alert.location.verse),VerifiedVoiceWords.words[alert.location.wordID] != nil else {return}
-                        LearningProgramStore.shared.confirmError(wordID:alert.location.wordID,page:page,category:alert.label,eventID:alert.id)
-                    },allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
+                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:nil,allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
                         if let word=model.page?.words.first(where:{$0.id==(trackingID ?? focusID)}) ?? model.activeWord {play(word)}
                     },onHome:{rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)})
                     }
@@ -324,6 +321,7 @@ import SwiftData
     private func calculatePageEvidence()->ReaderStudyStatus {
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])
         let scoped=studySession.map {ids.intersection($0.wordIDs)} ?? ids
+        if scoped.isEmpty {return learning.readerStatus(wordIDs:ids)}
         return learning.readerStatus(wordIDs:scoped,block:studySession?.block,scheduledDate:studySession?.scheduledDate)
     }
     private var pageStudyColor:Color {
@@ -362,7 +360,7 @@ import SwiftData
     private func navigate(_ step:Int) { let target=number+step;if (1...604).contains(target),target != number {rememberPosition();lastInteraction=Date();focusID=nil;model.adoptPreparedPage(target);number=target} }
     private func jump(_ page:Int,_ reference:String?) {
         rememberPosition();session=UUID();browsing=false
-        if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;rememberPosition() }
+        if number==page { focusID=model.page?.words.first { $0.id==reference || $0.verseKey==reference }?.id;model.selected=nil;model.recitationAnchor=model.page?.words.first{$0.id==focusID};rememberPosition() }
         else { pendingReference=reference;number=page }
     }
     private func followVoice() async {

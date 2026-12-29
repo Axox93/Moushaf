@@ -5,9 +5,9 @@ import UIKit
 @MainActor private func microphoneCue(_ count:Int)async {
     guard UserDefaults.standard.object(forKey:"microSignals") as? Bool != false else {return}
     for _ in 0..<count {
-        UIImpactFeedbackGenerator(style:.light).impactOccurred()
+
         await withCheckedContinuation { (done:CheckedContinuation<Void,Never>) in
-            AudioServicesPlaySystemSoundWithCompletion(1104){done.resume()}
+            AudioServicesPlayAlertSoundWithCompletion(1104){done.resume()}
         }
         try? await Task.sleep(for:.milliseconds(75))
     }
@@ -54,7 +54,7 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
             }
         }
     }
-    func stop() { let active=queue.sync {let wasActive=installed;close();return wasActive};if active {Task {await microphoneCue(2)}} }
+    func stop() async {let active=queue.sync {let wasActive=installed;close();return wasActive};if active {await microphoneCue(2)} }
     private func close() {
         audioEngine.stop()
         if installed { audioEngine.inputNode.removeTap(onBus:0);installed=false }

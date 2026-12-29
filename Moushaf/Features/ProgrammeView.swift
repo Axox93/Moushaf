@@ -316,6 +316,7 @@ import SwiftData
     @AppStorage("voiceTracking.v1") private var voiceTracking=true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @State private var checking:RecitationAlert?
     @State var draft:LearningDraft
     @State private var store=LearningProgramStore.shared
     @State private var reader=ReaderModel()
@@ -393,6 +394,7 @@ import SwiftData
         .onChange(of:phase) { _,phase in if phase != .active { save();Task { await voice.stop() } };lastTick=Date() }
         .onDisappear { if !finished { save() };audio.onVerse=nil;audio.allowedReferenceRange=nil;Task { await voice.dispose() } }
         .sheet(isPresented:$showAudio) { AudioView() }
+        .sheet(item:$checking){entry in VerseVerification(voice:voice,allowed:nil,confirm:nil,settings:{},resume:{checking=nil},selectedID:entry.id)}
         .sheet(item:$translation) { word in VerseTranslationPanel(reference:word.verseKey) }
     }
     private var voicePassage:RecitationPassage? {
@@ -435,7 +437,7 @@ import SwiftData
                 ForEach(voice.alerts.filter { alert in draft.passage.words.contains {$0.id==alert.location.wordID} }) { alert in
                     VStack(alignment:.leading,spacing:8) {
                         Text(alert.label);Text("\(alert.location.wordID) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage")")
-                        HStack { Button("Confirmer") { store.confirmError(wordID:alert.location.wordID,page:draft.passage.words.first {$0.id==alert.location.wordID}?.page ?? draft.page,category:alert.label,eventID:alert.id);voice.ignore(alert.id) };Button("Ignorer") { voice.ignore(alert.id) } }
+                        Button("À vérifier"){checking=alert}
                     }
                 }
             }

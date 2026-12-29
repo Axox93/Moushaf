@@ -187,7 +187,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         var retained=retainedLexical
         session=nil;activePassage=nil
         let listener=eventTask;eventTask=nil
-        let capture=microphone;microphone=nil;capture?.stop()
+        let capture=microphone;microphone=nil;await capture?.stop()
         recordedTake=capture?.recording
         let category=savedCategory,mode=savedMode,options=savedOptions
         savedCategory=nil;savedMode=nil
@@ -313,6 +313,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var originalPassage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
     private var handledAlerts:Set<String>=[]
+    private var sessionID=UUID()
     private var practiceID:String?
     private var stableWords:Set<String>=[]
     private var takeFaults:[String:RecitationAlert]=[:]
@@ -359,7 +360,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
         let token=UUID();generation=token;state = .preparing;progress=0
         self.passage=passage
-        if !resuming {originalPassage=passage}
+        if !resuming {originalPassage=passage;sessionID=UUID()}
         if let passage,location?.chapter != passage.chapter {location=nil;relocationCandidate=nil}
         denied=false;error=nil
         let allowed=await requestPermission()
@@ -378,7 +379,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             verifierAvailable=engine.verifierAssetAvailable
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
-            coveredWords=[];spanOrigin=nil;spanEnd=nil
+            if !resuming {coveredWords=[]};spanOrigin=nil;spanEnd=nil
             if resuming {for item in alerts where !deferred.contains(where:{$0.id==item.id}) {deferred.append(item)}}
             practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
             lastTake=nil;startedAt=Date()
@@ -405,7 +406,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             guard stable else { return }
             if let floor=visiblePageStart,(value.chapter,value.verse)<(floor.chapter,floor.verse) {
                 let expected=location ?? floor
-                consume(.alert(.init(id:"previous-page-\(expected.reference)-\(value.reference)",location:expected,rule:"wrong_word",label:"Retour à un verset précédent · \(value.reference)")))
+                consume(.alert(.init(id:"\(practiceID ?? sessionID.uuidString)-previous-page-\(expected.reference)-\(value.reference)",location:expected,rule:"wrong_word",label:"Retour à un verset précédent · \(value.reference)")))
                 return
             }
             if let current=location,(value.chapter != current.chapter || abs(value.verse-current.verse)>3) {
@@ -457,7 +458,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             for fault in takeFaults.values {alertTakes[fault.id]=id}
             let valid=stableWords.subtracting(unverifiedWords)
             let seconds=startedAt.map {Date().timeIntervalSince($0)} ?? 0
-            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil)
+            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil,sessionID:sessionID)
             lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values),seconds:seconds)
         }
         startedAt=nil

@@ -199,7 +199,7 @@ import SwiftData
         if counter==5 {return store.voiceReports.contains{$0.annotation==a.id && $0.other != nil}}
         if counter==6 {return false}
         if counter==2 {return a.category<=1 && a.corrected}
-        if counter==3 {return isNote(a)}
+        if counter==3 {return a.category>1}
         return category==0 || (category==3 ? isNote(a) : a.category==category-1)
     }
     private var pending:[Annotation] {base.filter {!$0.corrected && $0.category<=1 && accepts($0)}}
@@ -233,7 +233,7 @@ import SwiftData
                     stat(1,"Erreurs confirmées",source.filter {$0.category==0 && !$0.corrected}.count,.red)
                     stat(6,"À vérifier",doubts.count,.orange)
                     stat(4,"Hésitations",source.filter {$0.category==1 && !$0.corrected}.count,.yellow)
-                    stat(3,"Notes personnelles",source.filter(isNote).count,.blue)
+                    stat(3,"Notes personnelles",source.filter{$0.category>1}.count,.blue)
                     stat(5,"Versets similaires",source.filter {n in store.voiceReports.contains{$0.annotation==n.id && $0.other != nil}}.count,.purple)
                     stat(2,"Corrigées",source.filter {$0.category<=1 && $0.corrected}.count,.green)
                 }.studyCard()
@@ -339,8 +339,22 @@ import SwiftData
         }.studyCard().overlay(alignment:.leading) {if !remaining.isEmpty {Capsule().fill(.red.opacity(0.55)).frame(width:3).padding(.vertical,12)}}
     }
     private func correct(_ items:[Annotation],_ value:Bool) {
+        let ids=Set(items.map(\.id))
+        var next=store.archive
         for item in items {item.corrected=value;item.modified=Date()}
-        save()
+        for link in store.voiceReports {
+            guard let annotation=link.annotation,ids.contains(annotation),
+                  let note=items.first(where:{$0.id==annotation}),
+                  let i=next.errors.firstIndex(where:{$0.profileID==link.profile && $0.wordID==link.alert.location.wordID && $0.category==note.note}) else {continue}
+            let stillOpen=notes.contains{$0.id != annotation && !$0.corrected && $0.note==note.note && $0.startID==note.startID}
+            next.errors[i].corrected=value && !stillOpen
+            if value {next.errors[i].corrections.append(Date())}
+        }
+        let previous=store.archive
+        do {
+            try store.commit(next)
+            do {try context.save()} catch {try store.commit(previous);throw error}
+        } catch {context.rollback();self.error=error.localizedDescription}
     }
     private func save() {do {try context.save()} catch {context.rollback();self.error=error.localizedDescription}}
 }

@@ -161,6 +161,7 @@ struct ArabicExcerpt:View {
                 } label:{Text("×\(deck.rate.formatted())").font(.subheadline.bold()).padding(7).background(Palette.brand.opacity(0.1),in:Capsule())}
             }
             if let mine {
+                if comparing {Label(deck.playing==1 ? "Ma voix":deck.playing==2 ? "Modèle":"Comparaison",systemImage:"waveform").font(.caption.bold())}
                 Text("Verset \(location.verse) · repères automatiques").font(.caption).foregroundStyle(.secondary)
                 WaveRow(clip:mine,id:1,deck:deck,marker:slice?.marker)
                 if let word {Button("Réécouter le mot",systemImage:"scope"){deck.play([(3,word)])}.foregroundStyle(.orange)}
@@ -184,6 +185,7 @@ struct ArabicExcerpt:View {
                 Button("Comparer les deux extraits",systemImage:"arrow.left.arrow.right"){deck.stop();comparing=true}.buttonStyle(.bordered).disabled(mine==nil || reference==nil)
             }
         }.studyCard()
+        .onDisappear{deck.stop();deck.loop=false}
         .task {
             if let slice {
                 mine=try? await WaveClip.read(slice.url,range:slice.range)

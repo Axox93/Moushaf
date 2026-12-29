@@ -46,6 +46,7 @@ import SwiftUI
     var allowedWordIDs:Set<String>?=nil
     var confirm:((RecitationAlert)->Void)?=nil
     @AppStorage("voiceManualProfile.v1") private var manual=false
+    @State private var checking:RecitationAlert?
     @State private var playbackError:String?
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
@@ -83,7 +84,10 @@ import SwiftUI
                     Text("\(alert.location.reference) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage à vérifier")").font(.body)
                     Text("Une alerte conservée en fin de prise guidée sera gardée pour la prochaine lecture. Ignorez-la si elle est incorrecte.").font(.caption)
                     HStack {
-                        if let confirm { Button("Confirmer l’erreur") { confirm(alert);voice.ignore(alert.id) } }
+                        Button("À vérifier") {checking=alert}
+                            .sheet(item:$checking){entry in
+                                VerseVerification(voice:voice,allowed:allowedWordIDs,confirm:nil,settings:{},resume:{checking=nil;Task{await voice.resume()}},selectedID:entry.id)
+                            }
                         Button("Ignorer") { voice.ignore(alert.id) }
                     }
                     HStack {

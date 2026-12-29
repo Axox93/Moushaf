@@ -146,6 +146,7 @@ struct RecitationPractice:Codable,Identifiable {
     var seconds:Double?=nil
     var recording:RecordedTake?=nil
     var guided:Bool?=nil
+    var sessionID:UUID?=nil
 }
 struct VoiceDoubt:Codable,Identifiable {
     let profile:UUID
@@ -358,7 +359,7 @@ enum LearningSchedule {
     func correctError(_ id:UUID) { guard let i=archive.errors.firstIndex(where:{$0.id==id}) else { return };archive.errors[i].corrected=true;archive.errors[i].corrections.append(clock.now());persist() }
     /// Only stable words actually observed in a finished guided take qualify.
     /// A jump, silence, page turn or repeated event within one take cannot heal an error.
-    func recordRecitation(takeID:String,wordIDs:Set<String>,faults:[RecitationAlert],seconds:Double=0,recording:RecordedTake?=nil,guided:Bool=true) {
+    func recordRecitation(takeID:String,wordIDs:Set<String>,faults:[RecitationAlert],seconds:Double=0,recording:RecordedTake?=nil,guided:Bool=true,sessionID:UUID?=nil) {
         guard !(archive.recitationPractices ?? []).contains(where:{$0.id==takeID}) else {return}
         let valid=wordIDs.filter {VerifiedVoiceWords.words[$0] != nil}
         let faultWords=Set(faults.map {$0.location.wordID})
@@ -384,7 +385,7 @@ enum LearningSchedule {
             }
         }
         var practices=archive.recitationPractices ?? []
-        practices.append(.init(id:takeID,profileID:archive.profileID,date:clock.now(),wordIDs:valid.sorted(),seconds:max(0,seconds),recording:recording,guided:guided))
+        practices.append(.init(id:takeID,profileID:archive.profileID,date:clock.now(),wordIDs:valid.sorted(),seconds:max(0,seconds),recording:recording,guided:guided,sessionID:sessionID))
         archive.recitationPractices=practices
         persist()
     }

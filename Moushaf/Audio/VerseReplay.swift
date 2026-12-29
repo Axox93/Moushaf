@@ -113,6 +113,11 @@ struct WaveClip:Sendable {
     private var job:Task<Void,Never>?
     var paused=false
     var loop=false
+    func seek(_ seconds:Double){
+        guard let player else {return}
+        player.currentTime=min(max(0,player.duration-0.05),max(0,seconds))
+        time=player.currentTime
+    }
     func togglePause(){
         guard let player else {return}
         paused.toggle()

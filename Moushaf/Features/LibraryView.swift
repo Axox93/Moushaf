@@ -46,7 +46,7 @@ import SwiftData
 
                     if query.isEmpty {
                         resumeSection.padding(.bottom,9)
-                        if let openStudy {StudyStrip(store:learning,open:openStudy).padding(.horizontal,inset)}
+                        if let openStudy {StudyStrip(store:learning,open:openStudy).padding(.horizontal,inset)} else {QuranDailyLinks(store:learning,open:open).padding(.horizontal,inset)}
                     }
                     Section {
                         if !query.isEmpty { searchResults }
@@ -61,6 +61,13 @@ import SwiftData
             .background(Palette.ivory)
             .toolbar(.hidden,for:.navigationBar)
             .tint(Palette.burgundy)
+            .sheet(isPresented:$allHistory){
+                NavigationStack {
+                    ReadingTimeline {p,id in allHistory=false;openPosition(p,id)}
+                        .navigationTitle("Historique de lecture").navigationBarTitleDisplayMode(.inline)
+                        .toolbar{Button("Fermer"){allHistory=false}}
+                }.tint(Palette.burgundy)
+            }
             .task(id:learning.revision) {
                 await learning.prepare()
                 let known=learning.learned
@@ -129,14 +136,14 @@ import SwiftData
             HStack {
                 Text("Lectures récentes").font(.headline)
                 Spacer()
-                if history.positions.count>3 {Button(allHistory ? "Réduire" : "Tout voir") {allHistory.toggle()}.font(.caption.bold())}
+                if !history.positions.isEmpty {Button("Tout voir") {allHistory=true}.font(.caption.bold())}
             }.foregroundStyle(Palette.burgundy).padding(.horizontal,inset)
             if history.positions.isEmpty {
                 Text("Tes vingt dernières lectures apparaîtront ici.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal,inset).padding(.vertical,10)
             } else {
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack(spacing:12) {
-                        ForEach(Array(history.positions.prefix(allHistory ? 20 : 3).enumerated()),id:\.element.id) { index,position in
+                        ForEach(Array(history.positions.prefix(3).enumerated()),id:\.element.id) { index,position in
                             Button { openPosition(position.page,position.wordID ?? position.reference) } label:{
                                 VStack(alignment:.leading,spacing:9) {
                                     HStack { Text(catalog?.chapter(position.chapter)?.name ?? ChapterNames.name(position.chapter)).font(.subheadline.bold()).lineLimit(1);Spacer(minLength:8);Image(systemName:"arrow.up.right").font(.caption.bold()).foregroundStyle(index==0 ? Palette.gold : .secondary) }
@@ -238,7 +245,7 @@ import SwiftData
     }
 }
 
-private struct SuraRosette:Shape {
+struct SuraRosette:Shape {
     func path(in rect:CGRect)->Path {
         var path=Path()
         for i in 0..<16 {

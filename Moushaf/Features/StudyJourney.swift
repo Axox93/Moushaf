@@ -154,18 +154,7 @@ struct PlannedPage:Identifiable {
                 metric(String(Set(parts.map(\.verseRef)).count),"À revoir")
                 metric(results.first.map {$0.activeSeconds>0 ? "\(Int($0.activeSeconds)/60) min \(Int($0.activeSeconds)%60) s":"—"} ?? "—","Dernière séance")
             }
-            let ranked=results.filter{$0.unrated != true}.prefix(8)
-            if !ranked.isEmpty {
-                VStack(alignment:.leading){
-                    Text("Évolution des dernières séances").font(.caption.bold())
-                    HStack(alignment:.bottom){
-                        ForEach(Array(ranked.reversed())){r in
-                            let i=LearningGrade.allCases.firstIndex(of:r.grade) ?? 0
-                            RoundedRectangle(cornerRadius:4).fill([Color.red,.orange,.mint,.green][i]).frame(height:CGFloat(i+1)*12).accessibilityLabel(r.grade.rawValue)
-                        }
-                    }
-                }.studyCard()
-            }
+            MasteryTimeline(results:results,errors:errors)
             Text("Parcours de la page").font(.headline)
             if list.isEmpty {Text("Aucune séance ni erreur sur cette page.").studyCard()}
             ForEach(list) {e in
@@ -174,6 +163,7 @@ struct PlannedPage:Identifiable {
                 }
             }
             if let next=status.nextReview ?? results.first?.due {Label("Prochaine révision · "+next.formatted(date:.long,time:.omitted),systemImage:"calendar").font(.subheadline).studyCard()}
+            PageRecordings(number:number,words:words,annotations:annotations)
         }.padding()}.background(Palette.ivory).navigationTitle("Historique de la page").navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge:.bottom) {
             Button(parts.isEmpty ? "Réviser maintenant":"Revoir les passages") {if parts.isEmpty {dismiss();open(number,nil)} else {practice=true}}.buttonStyle(StudyPrimaryButton()).padding().accessibilityIdentifier("page-history-open")

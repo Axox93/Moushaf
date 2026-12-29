@@ -4,6 +4,18 @@ import AVFoundation
 @testable import Moushaf
 
 @MainActor final class MemoryPageAndRecordingsTests:XCTestCase {
+    func testPageRangeAndDiscontinuousReading(){
+        let take=RecordedTake(filename:"x",created:Date(),seconds:9,alignment:[.init(word:"a",end:2),.init(word:"b",end:4),.init(word:"c",end:7)])
+        XCTAssertEqual(PageTake.bounds(take,ids:["b"]),2.0..<4.0)
+        XCTAssertEqual(PageTake.bounds(take,ids:["c"]),4.0..<9.0)
+        XCTAssertNil(PageTake.bounds(take,ids:["a","c"]))
+        XCTAssertNil(PageTake.bounds(take,ids:["d"]))
+    }
+    func testReadingHistorySearch(){
+        let p=ReadingPosition(id:UUID(),chapter:2,verse:4,page:2,updatedAt:Date())
+        for q in ["2:4","4","Page 2","baqara"]{XCTAssertTrue(ReadingTimeline.matches(p,query:q))}
+        XCTAssertFalse(ReadingTimeline.matches(p,query:"24"))
+    }
     func testClipReadsOnlyRequestedSamples() async throws {
         let url=FileManager.default.temporaryDirectory.appending(path:UUID().uuidString+".caf")
         defer {try? FileManager.default.removeItem(at:url)}

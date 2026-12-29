@@ -252,15 +252,9 @@ import SwiftData
                 case "Mes signets":BookmarksView(open:{selectLocation($0,nil)},openPosition:selectLocation)
                 case "Mes annotations":NotesView(reviewOnly:false,open:{selectLocation($0,nil)},openPosition:selectLocation)
                 default:
-                    List {
-                        let positions=ReadingHistoryStore.shared.positions
-                        if positions.isEmpty {Text("Aucune lecture récente")}
-                        ForEach(positions) {p in
-                            Button("\(ChapterNames.name(p.chapter)) · v. \(p.verse) · p. \(p.page)") {selectLocation(p.page,p.wordID ?? p.reference)}
-                        }
-                    }
+                    ReadingTimeline(open:selectLocation)
                 }
-            }.navigationTitle(sectionName).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {showSection=false}}
+            }.navigationTitle(sectionName=="Historique" ? "Historique de lecture":sectionName).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {showSection=false}}
         }.tint(Palette.burgundy)
     }
     private func menuAction(_ action:@escaping @MainActor ()->Void) {

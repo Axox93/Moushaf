@@ -14,6 +14,7 @@ struct ArchiveDocument:FileDocument {
     @AppStorage("readingTheme") private var theme="Blanc"
     var body:some View {
         Form {
+            Section("Famille"){NavigationLink("Mode enfant"){FamilySetup()}}
             Section("Personnalisation") {NavigationLink {ThemeSettings()} label:{row("Thèmes et apparence","paintpalette",detail:AppTheme.shared.name)};NavigationLink {Form {TextField("Prénom facultatif",text:$name).textContentType(.givenName)}.navigationTitle("Prénom")} label:{row("Prénom","person",detail:name.isEmpty ? "Non renseigné" : name)}}
             Section("Lecture") {
                 NavigationLink {MushafAppearanceView()} label:{row("Apparence du Moushaf","book",detail:theme)}

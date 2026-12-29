@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>NSFaceIDUsageDescription</key><string>Accéder à l’espace parents de Tilawa.</string>
 <key>CFBundleDisplayName</key><string>Tilawa</string>
 <key>NSMicrophoneUsageDescription</key><string>Tilawa utilise le microphone à votre demande pour suivre votre récitation sur cet iPhone. Votre voix reste sur cet appareil.</string>
 <key>LSRequiresIPhoneOS</key><true/>

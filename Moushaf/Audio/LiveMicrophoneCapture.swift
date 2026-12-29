@@ -23,7 +23,7 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
     private var savedFeedback:Bool?
     private var recorder:RecitationRecordingWriter?
     private(set) var recording:RecordedTake?
-    func start(push:@escaping @Sendable (AVAudioPCMBuffer)->Void,level:@escaping @Sendable (Double)->Void) async throws {
+    func start(privatePractice:Bool=false,push:@escaping @Sendable (AVAudioPCMBuffer)->Void,level:@escaping @Sendable (Double)->Void) async throws {
         await microphoneCue(1)
         try Task.checkCancellation()
         try await withCheckedThrowingContinuation { (continuation:CheckedContinuation<Void,Error>) in
@@ -34,7 +34,7 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
                     try session.setCategory(.playAndRecord,mode:.measurement,options:[.defaultToSpeaker])
                     try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                     try session.setActive(true)
-                    recorder=UserDefaults.standard.bool(forKey:"voiceSaveTakes.v1") ? RecitationRecordingWriter() : nil
+                    recorder = !privatePractice && UserDefaults.standard.bool(forKey:"voiceSaveTakes.v1") ? RecitationRecordingWriter() : nil
                     recording=nil
                     let input=audioEngine.inputNode,format=input.outputFormat(forBus:0)
                     guard format.sampleRate>0,format.channelCount>0 else { throw CorpusError.database("Aucune entrée microphone disponible.") }

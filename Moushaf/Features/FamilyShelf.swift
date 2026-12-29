@@ -1,0 +1,129 @@
+import SwiftUI
+import LocalAuthentication
+import AVFoundation
+
+struct ChildPath:Codable,Equatable {
+    var verse=1,stage=0,reviews=0
+    var due:Date?
+    var learned:Bool {due != nil}
+    var key:String {"\(reviews)-\(stage)-\(verse)"}
+    mutating func advance(key:String,count:Int,date:Date,assisted:Bool=false){
+        guard key==self.key,count>0 else{return}
+        if stage<3 {stage+=1;return}
+        if verse<count {verse+=1;stage=learned ? 4:0;return}
+        if let due {
+            guard date>=due else{return}
+            reviews+=1
+        }
+        let days=assisted ? 1:[1,2,4,7,14,30][min(5,reviews)]
+        due=Calendar.current.date(byAdding:.day,value:days,to:Calendar.current.startOfDay(for:date))
+        verse=1;stage=4
+    }
+}
+struct ChildProfile:Codable,Identifiable {
+    var id=UUID()
+    var name=""
+    var chapters=[112,113,114]
+    var current=112,minutes=5,level=0,world=0
+    var spoken=true
+    var paths=[Int:ChildPath]()
+    var games=Set(0..<6)
+    var prizes=Set<String>()
+    var placements=[Int:CGPoint]()
+    var mission:Int {
+        if chapters.contains(current),let path=paths[current],!path.learned || (path.due ?? .distantFuture)<=Date(){return current}
+        return chapters.first{(paths[$0]?.due ?? .distantFuture)<=Date()} ?? chapters.first{paths[$0]?.learned != true} ?? chapters.first ?? 112
+    }
+    var flowers:Int {paths.values.filter(\.learned).count}
+    var reviews:Int {paths.values.reduce(0){$0+$1.reviews}}
+    var symbol:String {["🌸","🪐","🐬","🌳"][world]}
+    static let worlds=["Jardin","Espace","Océan","Forêt"]
+    static let gamesList=["Mot manquant","Versets dans l’ordre","Sourate mystère","La suite","Sons des lettres","Jeu de paires"]
+    static var catalog:[NavigationChapter] {(try? QuranNavigation.bundled().chapters) ?? []}
+}
+@MainActor @Observable final class FamilyShelf {
+    static let shared=FamilyShelf()
+    private let defaults:UserDefaults
+    var profiles:[ChildProfile] {didSet{if let data=try? JSONEncoder().encode(profiles){defaults.set(data,forKey:"family.v1")}}}
+    var active:UUID? {didSet{defaults.set(active?.uuidString,forKey:"family.active")}}
+    init(defaults:UserDefaults = .standard){
+        self.defaults=defaults
+        profiles=defaults.data(forKey:"family.v1").flatMap{try? JSONDecoder().decode([ChildProfile].self,from:$0)} ?? []
+        active=defaults.string(forKey:"family.active").flatMap{UUID(uuidString:$0)}
+    }
+    func save(_ child:ChildProfile){
+        if let i=profiles.firstIndex(where:{$0.id==child.id}){profiles[i]=child}else{profiles.append(child)}
+    }
+    static func authorize() async -> Bool {
+        let context=LAContext()
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Ouvrir l’espace parents de Tilawa")) == true
+    }
+}
+struct FamilySetup:View {
+    @State private var shelf=FamilyShelf.shared
+    @State private var unlocked=false
+    @State private var message=""
+    @Environment(\.scenePhase) private var phase
+    var body:some View {
+        List {
+            if unlocked {
+                ForEach(shelf.profiles){p in
+                    NavigationLink {ChildEditor(child:p)} label:{
+                        VStack(alignment:.leading){Text(p.name).bold();Text("\(p.flowers) sourates apprises · \(p.reviews) révisions").font(.caption)}
+                    }
+                }
+                NavigationLink("Ajouter un profil"){ChildEditor(child:ChildProfile())}
+            } else {
+                Button("Déverrouiller l’espace parents",systemImage:"lock"){Task{
+                    unlocked=await FamilyShelf.authorize()
+                    if !unlocked {message="Utilise Face ID ou le code de l’iPhone."}
+                }}
+                Text(message)
+            }
+        }.navigationTitle("Mode enfant").onChange(of:phase){if phase == .background {unlocked=false}}
+    }
+}
+struct ChildEditor:View {
+    @State var child:ChildProfile
+    @Environment(\.dismiss) private var dismiss
+    var body:some View {
+        Form {
+            TextField("Prénom",text:$child.name)
+            Stepper("Durée · \(child.minutes) min",value:$child.minutes,in:1...45)
+            Toggle("Lire les consignes",isOn:$child.spoken)
+            Picker("Difficulté",selection:$child.level){Text("Découverte").tag(0);Text("Avancé").tag(1)}
+            Picker("Univers",selection:$child.world){ForEach(0..<4,id:\.self){i in Text(ChildProfile.worlds[i]).tag(i)}}
+            NavigationLink("Sourates (\(child.chapters.count))"){
+                List(ChildProfile.catalog){c in Toggle(c.name,isOn:Binding(get:{child.chapters.contains(c.id)},set:{on in if on {child.chapters.append(c.id)}else{child.chapters.removeAll{$0==c.id}}}))}
+            }
+            Section("Mes jeux"){
+                ForEach(0..<6,id:\.self){i in Toggle(ChildProfile.gamesList[i],isOn:Binding(get:{child.games.contains(i)},set:{on in if on {child.games.insert(i)}else{child.games.remove(i)}}))}
+            }
+            Section("Suivi parental"){
+                ForEach(child.chapters,id:\.self){c in
+                    let path=child.paths[c] ?? ChildPath()
+                    Text("\(ChapterNames.name(c)) · v. \(path.verse) · \(path.reviews) révisions")
+                    if let due=path.due {Text("À revoir le \(due.formatted(date:.abbreviated,time:.omitted))").font(.caption)}
+                }
+            }
+            Section {
+                Button("Enregistrer"){FamilyShelf.shared.save(child);dismiss()}
+                Button("Démarrer le mode enfant"){
+                    FamilyShelf.shared.save(child);AudioPlayer.shared.pause();FamilyShelf.shared.active=child.id
+                }
+            }.disabled(child.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || child.chapters.isEmpty)
+        }.navigationTitle("Espace parents")
+    }
+}
+struct ChildBanner:View {
+    let child:ChildProfile
+    var body:some View {
+        GeometryReader {g in
+            Image("ChildWorlds").resizable().frame(width:g.size.width*1.6,height:g.size.height*4)
+                .offset(x: -g.size.width*0.6,y: -CGFloat(child.world)*g.size.height)
+                .overlay(alignment:.leading){
+                    VStack(alignment:.leading){Text("Salam \(child.name)").font(.title2.bold());Text("⭐ \(child.prizes.count)   \(child.symbol) \(child.flowers)")}.padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:20)).padding(10)
+                }
+        }.frame(height:120).clipShape(RoundedRectangle(cornerRadius:24))
+    }
+}

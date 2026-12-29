@@ -7,7 +7,8 @@ import UIKit
     var body:some Scene {
         WindowGroup {
             Group {
-                if let container=startup.container { RootView().modelContainer(container).tint(Palette.burgundy) }
+                if FamilyShelf.shared.active != nil { ChildHome() }
+                else if let container=startup.container { RootView().modelContainer(container).tint(Palette.burgundy) }
                 else {PersonalStoreRecoveryView(startup:startup)}
             }
             .onReceive(NotificationCenter.default.publisher(for:UIApplication.protectedDataDidBecomeAvailableNotification)) {_ in startup.retry()}

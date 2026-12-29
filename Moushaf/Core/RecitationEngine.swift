@@ -58,6 +58,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var preparationTask:Task<Void,Error>?
     private var preparationTaskID=UUID()
     private var session:TilawaSession?
+    var privatePractice=false
     private var microphone:LiveMicrophoneCapture?
     private var eventTask:Task<Void,Never>?
     private var savedCategory:AVAudioSession.Category?
@@ -142,7 +143,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         }
         do {
             let capture=LiveMicrophoneCapture();microphone=capture
-            try await capture.start(push:{ current.pushAudio($0) },level:{ pair.continuation.yield(.level($0)) })
+            try await capture.start(privatePractice:privatePractice,push:{ current.pushAudio($0) },level:{ pair.continuation.yield(.level($0)) })
         }
         catch { await stop();throw error }
         return pair.stream
@@ -306,6 +307,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private var warmTask:Task<Void,Never>?
     private var generation=UUID()
     private let engine:any RecitationEngine
+    var privatePractice=false {didSet{(engine as? OfficialRecitationEngine)?.privatePractice=privatePractice}}
     private let requestPermission:@MainActor ()async->Bool
     private let notifyError:@MainActor ()->Void
     private var task:Task<Void,Never>?
@@ -458,7 +460,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             for fault in takeFaults.values {alertTakes[fault.id]=id}
             let valid=stableWords.subtracting(unverifiedWords)
             let seconds=startedAt.map {Date().timeIntervalSince($0)} ?? 0
-            LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil,sessionID:sessionID)
+            if !privatePractice {LearningProgramStore.shared.recordRecitation(takeID:id,wordIDs:valid,faults:Array(takeFaults.values),seconds:seconds,recording:engine.recordedTake,guided:passage != nil,sessionID:sessionID)}
             lastTake = .init(id:id,words:valid,faults:Array(takeFaults.values),seconds:seconds)
         }
         startedAt=nil

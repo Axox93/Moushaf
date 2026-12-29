@@ -4,6 +4,11 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class AdaptivePlanningTests:XCTestCase {
+    func testNearestPagesStayTogetherByDeadline(){
+        let words=[1,496,500,501,502,587].map{p in LearningWord(id:"\(p)",page:p,line:1,chapter:1,verse:p,position:1)}
+        let sorted=ReviewPacing.grouped(words,deadlines:[501:.distantPast,1:Date()])
+        XCTAssertEqual(sorted.map(\.page),[500,501,502,1,496,587])
+    }
     func testReviewAndReverseLearningOrder()throws {
         let words=[1,496,500,502,502].enumerated().map {i,p in LearningWord(id:"\(i+1):1:1",page:p,line:1,chapter:i+1,verse:1,position:1)}
         let ids=words.map(\.id)

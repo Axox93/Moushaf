@@ -83,7 +83,7 @@ enum PlanningScope:String,Identifiable {
     private var revisionCard:some View {
         let recent=words(.sabqi),acquired=words(.manzil)
         var seen:Set<String>=[]
-        let all=(recent+acquired).filter {seen.insert($0.id).inserted}.sorted{($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+        let all=store.orderedReviews((recent+acquired).filter {seen.insert($0.id).inserted},on:selected)
         return VStack(alignment:.leading,spacing:14) {
             Label("Réviser",systemImage:"arrow.triangle.2.circlepath").accessibilityIdentifier("heading-Réviser").font(.system(size:22,weight:.bold,design:.serif))
             totals(all,review:true)

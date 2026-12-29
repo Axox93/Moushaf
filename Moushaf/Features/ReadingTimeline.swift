@@ -92,7 +92,8 @@ struct QuranDailyLinks:View {
         let pages=Dictionary(grouping:ids.compactMap{map[$0]},by:\.page)
         let count=pages.values.filter{$0.allSatisfy{done.contains($0.id)}}.count
         let pending=day.nextSession(review:review,completed:done)
-        let words=day.pendingWords(review:review,completed:done,words:store.words)
+        let remaining=day.pendingWords(review:review,completed:review ? []:done,words:store.words)
+            let words=review ? store.orderedReviews(remaining,on:day.date).filter{!done.contains($0.id)}:remaining
         let first=words.first
         let color:Color=review ? .green:Palette.brand
         return Button {

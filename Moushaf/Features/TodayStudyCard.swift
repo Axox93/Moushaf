@@ -49,7 +49,8 @@ import SwiftUI
         let complete = !ids.isEmpty && ids.isSubset(of:done)
         return Button {
             guard let next=day.nextSession(review:review,completed:done) else {return}
-            let words=day.pendingWords(review:review,completed:done,words:store.words)
+            let remaining=day.pendingWords(review:review,completed:review ? []:done,words:store.words)
+            let words=review ? store.orderedReviews(remaining,on:day.date).filter{!done.contains($0.id)}:remaining
             if words.isEmpty {plan()} else {session = .init(words:words,block:review && !day.acquired.isEmpty ? .manzil:next.block,scheduledDate:day.date)}
         } label: {
             HStack(spacing:8) {

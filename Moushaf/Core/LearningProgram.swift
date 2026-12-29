@@ -104,6 +104,7 @@ struct LearningResult:Codable,Identifiable {
     var localizedWords:[String]?=nil
     var declared:Bool?=nil
     var manualValidation:Bool?=nil
+    var unrated:Bool?=nil
     var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
 }
 struct LearningDraft:Codable,Identifiable {
@@ -146,7 +147,17 @@ struct RecitationPractice:Codable,Identifiable {
     var recording:RecordedTake?=nil
     var guided:Bool?=nil
 }
+struct VoiceDoubt:Codable,Identifiable {
+    let profile:UUID
+    let alert:RecitationAlert
+    let take:String
+    var id:String {alert.id}
+    var annotation:UUID?
+    var other:String?
+    var resolved=false
+}
 struct LearningArchive:Codable {
+    var doubts:[VoiceDoubt]?=nil
     var version=1
     var profileID=UUID()
     var configuration:LearningConfiguration?=nil
@@ -237,6 +248,8 @@ enum LearningSchedule {
         if archive.configuration==nil && archive.results.isEmpty { archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
         var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
         var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
+        var doubtIDs=Set((archive.doubts ?? []).map(\.id))
+        archive.doubts=(archive.doubts ?? [])+(incoming.doubts ?? []).filter {doubtIDs.insert($0.id).inserted}
         var practiceIDs=Set((archive.recitationPractices ?? []).map(\.id))
         var quizIDs=Set((archive.quizResults ?? []).map(\.id))
         archive.quizResults=(archive.quizResults ?? [])+(incoming.quizResults ?? []).filter {quizIDs.insert($0.id).inserted}
@@ -351,12 +364,12 @@ enum LearningSchedule {
         let faultWords=Set(faults.map {$0.location.wordID})
         let expected=Dictionary(grouping:words,by:{"\($0.chapter):\($0.verse)"}).mapValues {Set($0.map(\.id))}
         let faultVerses=Set(faults.map {$0.location.reference})
-        for fault in faults {
-            guard VerifiedVoiceWords.words[fault.location.wordID] != nil,
-                  let page=(try? QuranNavigation.bundled())?.pageForReference(chapter:fault.location.chapter,verse:fault.location.verse) else {continue}
-            confirmError(wordID:fault.location.wordID,page:page,category:fault.label,eventID:fault.id)
-            if let file=recording?.filename,let i=archive.errors.firstIndex(where:{$0.wordID==fault.location.wordID && $0.category==fault.label && $0.profileID==archive.profileID}) {archive.errors[i].recordingFile=file}
+        var doubts=archive.doubts ?? []
+        var seen=Set(doubts.map(\.id))
+        for fault in faults where !fault.provisional && seen.insert(fault.id).inserted {
+            doubts.append(.init(profile:archive.profileID,alert:fault,take:takeID))
         }
+        archive.doubts=doubts
         for i in archive.errors.indices where guided && archive.errors[i].profileID==archive.profileID && !archive.errors[i].corrected && archive.errors[i].recognitionError != true {
             let id=archive.errors[i].wordID
             guard archive.errors[i].lastPracticeTake != takeID else {continue}

@@ -34,6 +34,7 @@ struct ArchiveDocument:FileDocument {
     @AppStorage(MadinaInkRenderer.preferenceKey) private var lightInk=true
     @AppStorage("madina1405") private var madina=false
     @AppStorage("readingTheme") private var theme="Blanc"
+    @AppStorage("readerStudyBadge") private var showStudyBadge=true
     @AppStorage("westernVerses") private var western=false
     @AppStorage("tajweed") private var tajweed=true
     @AppStorage("showAnnotations") private var annotations=true
@@ -71,6 +72,7 @@ struct ArchiveDocument:FileDocument {
                 Menu("Autres nuances") {ForEach(["Crème","Papier","OLED"],id:\.self) {value in Button(value) {theme=value}}}.font(.caption)
             }
             Section {
+                Toggle("Afficher le statut d’apprentissage et de révision",isOn:$showStudyBadge)
                 Picker("Chiffres des versets",selection:$western) {Text("١ ٢ ٣ · Orientaux").tag(false);Text("1 2 3 · Occidentaux").tag(true)}
                 Toggle("Tajwid en couleur",isOn:$tajweed)
                 Toggle("Afficher mes annotations",isOn:$annotations)

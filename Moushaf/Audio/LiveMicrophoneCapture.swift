@@ -1,4 +1,18 @@
 import AVFoundation
+import AudioToolbox
+import UIKit
+
+@MainActor private func microphoneCue(_ count:Int)async {
+    guard UserDefaults.standard.object(forKey:"microSignals") as? Bool != false else {return}
+    for _ in 0..<count {
+        UIImpactFeedbackGenerator(style:.light).impactOccurred()
+        await withCheckedContinuation { (done:CheckedContinuation<Void,Never>) in
+            AudioServicesPlaySystemSoundWithCompletion(1104){done.resume()}
+        }
+        try? await Task.sleep(for:.milliseconds(75))
+    }
+}
+
 
 /// PCM remains ephemeral unless local recording is explicitly enabled.
 final class LiveMicrophoneCapture:@unchecked Sendable {
@@ -10,6 +24,8 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
     private var recorder:RecitationRecordingWriter?
     private(set) var recording:RecordedTake?
     func start(push:@escaping @Sendable (AVAudioPCMBuffer)->Void,level:@escaping @Sendable (Double)->Void) async throws {
+        await microphoneCue(1)
+        try Task.checkCancellation()
         try await withCheckedThrowingContinuation { (continuation:CheckedContinuation<Void,Error>) in
             queue.async { [self] in
                 do {
@@ -38,7 +54,7 @@ final class LiveMicrophoneCapture:@unchecked Sendable {
             }
         }
     }
-    func stop() { queue.sync { close() } }
+    func stop() { let active=queue.sync {let wasActive=installed;close();return wasActive};if active {Task {await microphoneCue(2)}} }
     private func close() {
         audioEngine.stop()
         if installed { audioEngine.inputNode.removeTap(onBus:0);installed=false }

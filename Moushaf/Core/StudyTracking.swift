@@ -18,7 +18,7 @@ struct DailyStudyPlan:Codable,Identifiable {
     let profileID:UUID
     let date:Date
     let learning:[String]
-    let recent:[String]
+    var recent:[String]
     let acquired:[String]
     var schedulerVersion:Int?=nil
     var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
@@ -114,7 +114,7 @@ extension PlannedLearning {
         let previous=wordIDs.compactMap {index.latest[$0]?.interval}
         return LearningSchedule.interval(grade:assessment.grade,previous:previous.count==wordIDs.count ? previous.min() : nil,overrides:archive.configuration?.reviewIntervals)
     }
-    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,activeSeconds:Double?=nil,id:UUID=UUID())throws {
+    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,activeSeconds:Double?=nil,id:UUID=UUID(),unrated:Bool=false)throws {
         guard error==nil else {throw CocoaError(.fileWriteUnknown)}
         guard !archive.results.contains(where:{$0.id==id}) else {return}
         let selected=words.filter {wordIDs.contains($0.id)}
@@ -123,8 +123,8 @@ extension PlannedLearning {
         ensureCurrentDayPlan()
         var next=archive
         let interval=manualReviewInterval(wordIDs:wordIDs,assessment:assessment)
-        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:seconds,hints:[],note:"Validation manuelle · \(assessment.rawValue)",manualValidation:true))
-        if block != .sabaq,(assessment == .fluent || assessment == .good) {
+        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:seconds,hints:[],note:unrated ? "Validation sans évaluation":"Validation manuelle · \(assessment.rawValue)",manualValidation:true,unrated:unrated))
+        if !unrated,block != .sabaq,(assessment == .fluent || assessment == .good) {
             for i in next.errors.indices where next.errors[i].profileID==archive.profileID && wordIDs.contains(next.errors[i].wordID) && next.errors[i].recognitionError != true && !next.errors[i].corrected {
                 next.errors[i].successfulReads=min(2,(next.errors[i].successfulReads ?? 0)+1);next.errors[i].corrected=next.errors[i].successfulReads==2;next.errors[i].manualCorrection=true;next.errors[i].corrections.append(clock.now())
             }

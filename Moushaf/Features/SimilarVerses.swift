@@ -1,0 +1,181 @@
+import SwiftUI
+
+enum SimilarIndex {
+    static func normalize(_ s:String)->String {
+        String(s.unicodeScalars.filter{(0x621...0x64A).contains($0.value) || $0.value==0x671}.map{ "أإآٱ".unicodeScalars.contains($0) ? "ا":String($0)}.joined())
+    }
+    static func differences(_ a:[String],_ b:[String])->Set<Int>{
+        let rhs=b.map(normalize)
+        let lhs=a.map(normalize)
+        let diff=lhs.difference(from:rhs)
+        return Set(diff.insertions.compactMap{if case let .insert(i,_,_)=$0 {return i};return nil})
+    }
+    static let index:[String:[String]]={
+        var result=[String:[String]]()
+        for (k,v) in VerifiedVoiceWords.words {
+            result[k.split(separator:":").prefix(2).joined(separator:":"),default:[]].append(normalize(v))
+        }
+        return result
+    }()
+    static func suggestions(_ ref:String,_ query:String)->[String]{
+        let keys=Set(index[ref] ?? [])
+        let q=normalize(query)
+        var scores=[(String,Double)]()
+        for (key,tokens) in index where key != ref {
+            if !query.isEmpty && !key.hasPrefix(query) && (q.isEmpty || !tokens.joined().contains(q)) {continue}
+            let words=Set(tokens)
+            let score=Double(keys.intersection(words).count)/Double(max(1,keys.union(words).count))
+            if score>0 || !query.isEmpty {scores.append((key,score))}
+        }
+        return scores.sorted{$0.1==$1.1 ? $0.0<$1.0:$0.1>$1.1}.prefix(15).map{$0.0}
+    }
+}
+private struct VerseInk:UIViewRepresentable {
+    let page:QuranPage
+    let selected:Set<String>
+    @Environment(\.colorScheme) var scheme
+    func makeUIView(context:Context)->MushafCanvas {MushafCanvas(frame:.zero)}
+    func updateUIView(_ canvas:MushafCanvas,context:Context){
+        canvas.backgroundColor = .clear
+        canvas.dark=scheme == .dark
+        canvas.page=page
+        canvas.vectors=try? FontStore.shared.vectors(page.id)
+        canvas.annotations=Dictionary(uniqueKeysWithValues:selected.map{($0,WordHighlight(category:1,opacity:0.3))})
+        canvas.setNeedsDisplay()
+    }
+}
+private struct PairText:View {
+    let ref:String
+    let other:String
+    let page:Int
+    @State private var excerpt:QuranPage?
+    var body:some View {
+        let a=ArabicExcerpt.words(ref)
+        let delta=SimilarIndex.differences(a.map{$0.1},ArabicExcerpt.words(other).map{$0.1})
+        let ids=Set(delta.map{a[$0].0})
+        Group {
+            if let excerpt {VerseInk(page:excerpt,selected:ids).frame(height:CGFloat(excerpt.lines.count)*49).id(ref)}
+            else {ArabicExcerpt(reference:ref,selected:ids)}
+        }.task(id:ref){
+            excerpt=nil
+            guard let p=try? await CorpusRepository.shared.page(page),!Task.isCancelled else {return}
+            var lines=[QuranLine]()
+            for l in p.lines {
+                let w=l.words.filter{$0.verseKey==ref}
+                if !w.isEmpty {lines.append(.init(number:lines.count+1,kind:l.kind,centered:true,chapter:l.chapter,words:w))}
+            }
+            if !lines.isEmpty {excerpt=QuranPage(id:page,lines:lines)}
+        }
+    }
+}
+struct SimilarVerses:View {
+    let initial:String
+    let open:(Int,String?)->Void
+    @State private var store=LearningProgramStore.shared
+    @State private var tab=0
+    @State private var first=""
+    @State private var second=""
+    @State private var query=""
+    @State private var results=[String]()
+    @State private var deck=ClipDeck()
+    @State private var job:Task<Void,Never>?
+    @State private var message=""
+    @State private var answer=""
+    @State private var practice=false
+    @State private var show=false
+    @AppStorage("similarStars") private var stars=""
+    private var pair:String {[first,second].sorted().joined(separator:"|")}
+    private var favorites:[String]{stars.split(separator:",").map(String.init)}
+    private var counts:[String:Int]{
+        var c=[String:Int]()
+        for r in store.voiceReports {if let o=r.other {c[[r.alert.location.reference,o].sorted().joined(separator:"|"),default:0]+=1}}
+        return c
+    }
+    var body:some View {
+        ScrollView {
+            VStack(spacing:14){
+                Picker("Mode",selection:$tab){Text("Comparer").tag(0);Text("Mes confusions").tag(1);Text("Exercices").tag(2)}.pickerStyle(.segmented)
+                if tab==0 {
+                    TextField("Texte arabe ou 2:58",text:$query).textFieldStyle(.roundedBorder)
+                    DisclosureGroup("Suggestions automatiques"){
+                        ForEach(results,id:\.self){r in
+                            Button {second=r;stop()} label:{Text(r+" · "+ArabicExcerpt.words(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
+                        }
+                    }
+                    if !favorites.isEmpty {DisclosureGroup("Favoris"){ForEach(favorites,id:\.self){key in pick(key)}}}
+                    if !second.isEmpty {
+                        card(first,second)
+                        card(second,first)
+                        HStack {
+                            Button("Enchaîner",systemImage:"play"){listen([first,second])}
+                            Button("Arrêter"){stop()}
+                            Button(favorites.contains(pair) ? "Retirer":"Favori",systemImage:"star"){
+                                stars=(favorites.contains(pair) ? favorites.filter{$0 != pair}:favorites+[pair]).joined(separator:",")
+                            }
+                        }.font(.caption.bold())
+                        Toggle("Répéter",isOn:Binding(get:{deck.loop},set:{deck.loop=$0}))
+                        Button("Ajouter à réviser"){do {try store.addRevision([first,second]);message="Ajouté au programme du jour"} catch {message=error.localizedDescription}}
+                    }
+                    Text("Suggestions par vocabulaire commun du Moushaf local. Aucun catalogue externe vérifié.").font(.caption).foregroundStyle(.secondary)
+                } else if tab==1 {
+                    if counts.isEmpty {Text("Aucune confusion confirmée.")}
+                    ForEach(counts.keys.sorted(),id:\.self){key in HStack {pick(key);Spacer();Text("\(counts[key] ?? 0) fois")}.studyCard()}
+                } else {exercises}
+                Text(message).font(.caption)
+            }.padding()
+        }.background(Palette.ivory).navigationTitle("Versets similaires").navigationBarTitleDisplayMode(.inline)
+        .onAppear{if first.isEmpty {first=initial}}
+        .task(id:first+"|"+query){
+            let a=first,q=query
+            guard !a.isEmpty else {return}
+            try? await Task.sleep(for:.milliseconds(180))
+            guard !Task.isCancelled else {return}
+            let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
+            if !Task.isCancelled {results=list;if second.isEmpty {second=list.first ?? ""}}
+        }.onChange(of:tab){stop()}.onChange(of:first){show=false;answer=""}.onDisappear{stop()}
+    }
+    private func pick(_ key:String)->some View {
+        Button(key.replacingOccurrences(of:"|",with:" ↔ ")){stop();let p=key.components(separatedBy:"|");if p.count==2 {first=p[0];second=p[1];tab=0}}
+    }
+    @ViewBuilder private func card(_ ref:String,_ other:String)->some View {
+        if let w=store.words.first(where:{$0.verseRef==ref}) {
+            VStack {
+                HStack {Button("\(ChapterNames.name(w.chapter)) · \(ref) · p. \(w.page)"){open(w.page,ref)};Spacer();Button("Écouter",systemImage:"play.circle"){listen([ref])}.labelStyle(.iconOnly)}.font(.subheadline.bold())
+                PairText(ref:ref,other:other,page:w.page)
+            }.studyCard()
+        }
+    }
+    private var exercises:some View {
+        let words=ArabicExcerpt.words(first).map{$0.1}
+        let n=words.count/2
+        let scope=store.words.filter{$0.verseRef==first}
+        return VStack(spacing:16){
+            Text("Continue le verset · "+first)
+            Text(words.prefix(n).joined(separator:" ")).font(.title2)
+            Button("Vérifier la suite"){show.toggle()}
+            if show {Text(words.dropFirst(n).joined(separator:" ")).font(.title2)}
+            if words.indices.contains(n){
+                TextField("Retrouver le mot suivant",text:$answer).textFieldStyle(.roundedBorder)
+                if !answer.isEmpty {Text(SimilarIndex.normalize(answer)==SimilarIndex.normalize(words[n]) ? "Correct":"Réessaie")}
+            }
+            Button("Réciter la suite au micro"){practice=true}.buttonStyle(StudyPrimaryButton()).disabled(scope.isEmpty)
+        }.studyCard().fullScreenCover(isPresented:$practice){VersePracticeSession(words:Array(scope.dropFirst(n)),title:first)}
+    }
+    private func stop(){job?.cancel();deck.stop()}
+    private func listen(_ refs:[String]){
+        stop()
+        job=Task {
+            do {
+                var clips=[(Int,WaveClip)]()
+                for r in refs {
+                    let p=r.split(separator:":").compactMap{Int($0)}
+                    guard p.count==2 else {return}
+                    let url=try await AudioPlayer.shared.referenceFile(p[0],p[1])
+                    clips.append((clips.count+1,try await WaveClip.read(url)))
+                }
+                try Task.checkCancellation()
+                deck.play(clips)
+            } catch {if !Task.isCancelled {message=error.localizedDescription}}
+        }
+    }
+}

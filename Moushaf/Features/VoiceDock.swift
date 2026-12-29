@@ -28,11 +28,12 @@ import SwiftUI
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
     @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
     private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
+    @State private var selectedID:String?
     private var alert:RecitationAlert? {(voice.active ? voice.alerts : voice.reviewQueue).last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
         VStack(spacing:5) {
             if let alert {
-                Button {verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
+                Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("Vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
                 if let onHome {Button(action:onHome){Image(systemName:"house").frame(width:44,height:44)}.accessibilityLabel("Revenir à l’accueil").accessibilityIdentifier("reader-home");Spacer(minLength:0)}
@@ -72,12 +73,12 @@ import SwiftUI
                     if voice.active {Task {await voice.pause();if !voice.deferred.isEmpty {verification=true}}} else {Task {await voice.startOrResume(passage:selectedPassage)}}
                 } label:{
                     if onListen != nil && !voice.active {
-                        Image(systemName:voice.state == .preparing ? "hourglass" : "mic.fill")
+                        Image(systemName:voice.state == .preparing ? "hourglass" : voice.state == .paused ? "play.fill":"mic.fill")
                             .font(.system(size:21)).foregroundStyle(Palette.brand).frame(width:44,height:44)
                             .background(LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:1,green:0.39,blue:0.35),Color(red:1,green:0.68,blue:0.29)] : [AppTheme.shared.colors.solid,AppTheme.shared.colors.soft],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle())
                             .shadow(color:.orange.opacity(0.28),radius:6,y:2)
                     } else {
-                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "waveform" : "mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.brand).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
+                    Image(systemName:voice.state == .preparing ? "hourglass" : voice.active ? "pause.fill" : voice.state == .paused ? "play.fill":"mic.fill").font(.system(size:23,weight:.semibold)).foregroundStyle(voice.active ? .white : Palette.brand).frame(width:52,height:52).background(LinearGradient(colors:voice.active ? [Palette.brand,Color(red:0.78,green:0.13,blue:0.32)] : [Color(red:1,green:0.53,blue:0.38),Color(red:1,green:0.72,blue:0.34)],startPoint:.bottomLeading,endPoint:.topTrailing),in:Circle()).overlay(Circle().stroke(voice.active ? Palette.burgundy.opacity(0.18) : .clear,lineWidth:6)).shadow(color:.orange.opacity(0.17),radius:8,y:3)
                     }
                 }.accessibilityLabel(voice.active ? "Mettre le micro en pause" : "Activer le micro").accessibilityIdentifier("reader-microphone").disabled(!startEnabled && !voice.active)
             }.foregroundStyle(onListen == nil ? Color.primary : Palette.burgundy).frame(minHeight:54)
@@ -88,11 +89,14 @@ import SwiftUI
             .frame(maxWidth:.infinity)
         }.padding(.horizontal,onListen == nil ? 16 : 4).padding(.vertical,4)
 
+        .safeAreaInset(edge:.top) {
+            if voice.state == .paused {Button("Terminer la séance",systemImage:"stop.circle"){Task {await voice.stop()}}.font(.caption)}
+        }
         .sheet(isPresented:$verification) {
             VerseVerification(voice:voice,allowed:allowedWordIDs,confirm:confirm,settings:{details=true},resume:{
                 verification=false
                 Task {await voice.resume()}
-            })
+            },selectedID:selectedID)
             .sheet(isPresented:$details) {NavigationStack {VoiceSettingsView().toolbar {Button("Fermer"){details=false}}}}
         }
         .sheet(isPresented:Binding(get:{details && !verification},set:{details=$0})) {

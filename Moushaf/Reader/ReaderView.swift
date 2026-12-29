@@ -5,7 +5,12 @@ import SwiftData
     var startReciting=false
     let initialPage:Int
     let initialReference:String?
-    let studySession:StudySessionDestination?
+    @State private var studySession:StudySessionDestination?
+    @AppStorage("readerStudyBadge") private var showBadge=true
+    @State private var through:String?
+    @State private var hiddenVerses=Set<String>()
+    @State private var panel:ReaderPanel?
+    @State private var bookmarkRequest:BookmarkTarget?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
@@ -68,7 +73,7 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;self.studySession=studySession;_number=State(initialValue:initialPage) }
+    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;_studySession=State(initialValue:studySession);_number=State(initialValue:initialPage) }
     @Environment(\.colorScheme) private var interfaceScheme
     @State private var topSpace:CGFloat=0
     @State private var bottomSpace:CGFloat=0
@@ -92,7 +97,9 @@ import SwiftData
                         }
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
-                        Text(pageStudyLabel).font(.system(size:10)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).accessibilityLabel(Text(verbatim:pageStudyLabel)).accessibilityIdentifier("page-study-status")
+                        if showBadge && (studySession != nil || pageEvidence.nextLearning != nil || pageEvidence.nextReview != nil || pageEvidence.due || pageEvidence.learned || pageEvidence.reviewedToday) {
+                            Text(pageStudyLabel).font(.system(size:10,weight:.medium)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal,8).padding(.vertical,2).background(pageStudyColor.opacity(0.11),in:Capsule()).accessibilityLabel(Text(verbatim:pageStudyLabel)).accessibilityIdentifier("page-study-status")
+                        }
                     } }.foregroundStyle(.primary)
                     Spacer()
                     Button(action:toggleBookmark) { Image(systemName:bookmarks.contains { $0.page==number && $0.wordID==nil } ? "bookmark.fill" : "bookmark").frame(width:44,height:44) }.accessibilityLabel("Marque-page de cette page")
@@ -119,7 +126,7 @@ import SwiftData
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
             }
-            if immersive { Color.clear.frame(height:bottomSpace) } else {
+            if immersive { Text("Page \(number)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(height:bottomSpace,alignment:.center).accessibilityIdentifier("immersive-page") } else {
             VStack(spacing:0) {
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
@@ -137,7 +144,7 @@ import SwiftData
                         Button {tafsirDestination = .init(reference:selected.verseKey)} label:{VStack(spacing:2) {Image(systemName:"book.closed");Text("Tafsir").font(.caption)}}.frame(width:48,height:44)
                         Menu {
                             Button("Annoter",systemImage:"pencil") {annotate=true}
-                            Button("Signet de verset",systemImage:"bookmark") {context.insert(Bookmark(page:number,wordID:selected.id));save()}
+                            Button("Signet de verset",systemImage:"bookmark") {bookmarkRequest=BookmarkTarget(page:number,word:selected.id)}
                             if !selected.isMarker,VerifiedVoiceWords.words[selected.id] != nil {Button("Ajouter au carnet de vocabulaire",systemImage:"character.book.closed") {VocabularyStore.shared.add(selected)}}
                             Button("Écouter le verset",systemImage:"play") {play(selected)}
                             Menu("Répéter le verset",systemImage:"repeat") {
@@ -201,11 +208,32 @@ import SwiftData
         }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
-        .sheet(isPresented:$validationChoices) {ReaderValidationFlow(page:number,reference:model.activeWord?.verseKey,assignment:studySession,seconds:validationSeconds,lastReview:pageEvidence.last,onSaved:{workSeconds=0;studySeconds=0;validationChoices=false})}
-        .onChange(of:validationChoices) {_,_ in lastTick=Date()}
+        .sheet(isPresented:$validationChoices) {PortionValidation(page:number,assignment:studySession,seconds:validationSeconds,through:through,review:pageEvidence.learned || pageEvidence.due) {next in
+            workSeconds=0;studySeconds=0;validationChoices=false
+            if let next {jump(next.page,next.id)}
+        }}
+        .onChange(of:validationChoices) {_,shown in lastTick=Date();if !shown {through=nil}}
         .sheet(item:$validation) {kind in ManualValidationSheet(kind:kind,page:number,reference:model.activeWord?.verseKey)}
         .sheet(isPresented:$showSection) {readerSection}
-        .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) },modal:true) }
+        .sheet(isPresented:$browsing) { LibraryView(open:{ jump($0,nil) },openReference:{ chapter,verse in Task { if let page=try? await CorpusRepository.shared.pageForReference(chapter:chapter,verse:verse) { jump(page,"\(chapter):\(verse)") } } },openPosition:{ jump($0,$1) },modal:true,openStudy:{ target in
+            guard let first=target.words.first else {return}
+            studySession=target;jump(first.page,first.id)
+        }) }
+        .sheet(item:$bookmarkRequest) {BookmarkChooser(target:$0)}
+        .sheet(item:$panel) {choice in
+            PassagePanel(word:choice.word,hidden:hiddenVerses.contains(choice.word.verseKey)) {action in
+                panel=nil
+                switch action {
+                case .annotate:annotate=true
+                case .hide:
+                    if !hiddenVerses.insert(choice.word.verseKey).inserted {hiddenVerses.remove(choice.word.verseKey)}
+                    model.selected=nil
+                case .validate:through=choice.word.verseKey;openValidation()
+                case .similar:sectionName="Versets similaires";showSection=true
+                case .close:model.selected=nil
+                }
+            }
+        }
         .sheet(isPresented:$annotate) { if let selected=model.selected,let page=model.page { AnnotationEditor(page:page,word:selected,focusTouchedWord:annotationWordFocused) } }
         .fullScreenCover(item:$tafsirDestination) { target in UnifiedTafsirReader(reference:target.reference) }
         .sheet(isPresented:$pagePicker) {
@@ -221,6 +249,8 @@ import SwiftData
         NavigationStack {
             Group {
                 switch sectionName {
+                case "Historique de la page":PageJourney(number:number,open:selectLocation)
+                case "Versets similaires":SimilarVerses(initial:model.selected?.verseKey ?? model.activeWord?.verseKey ?? "1:1",open:selectLocation)
                 case "Apparence":MushafAppearanceView()
                 case "Mes signets":BookmarksView(open:{selectLocation($0,nil)},openPosition:selectLocation)
                 case "Mes annotations":NotesView(reviewOnly:false,open:{selectLocation($0,nil)},openPosition:selectLocation)
@@ -289,7 +319,7 @@ import SwiftData
         let start=words.firstIndex {$0.id == (trackingID ?? model.selected?.id ?? focusID)} ?? 0
         if let next=words.dropFirst(start).first(where:{hidden.contains($0.id)}) {hints.insert(next.id)}
     }
-    private func maskedWords(_ page:QuranPage)->Set<String> {textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})).subtracting(hints) : []}
+    private func maskedWords(_ page:QuranPage)->Set<String> {Set(page.words.filter {hiddenVerses.contains($0.verseKey) && !$0.isMarker}.map(\.id)).union(textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})).subtracting(hints) : [])}
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
     private func calculatePageEvidence()->ReaderStudyStatus {
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])
@@ -407,7 +437,7 @@ import SwiftData
         lastInteraction=Date()
         withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)) {immersive.toggle()}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;annotate=true} else {immersive=false;translationOpen=true} }
+    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;panel=ReaderPanel(word:word)} else {immersive=false;translationOpen=true} }
     private func openTranslation() {
         guard !model.loading else {return}
         if model.selected==nil {model.selected=model.page?.words.first(where:{$0.id==trackingID || $0.id==focusID}) ?? model.page?.words.first}
@@ -430,10 +460,7 @@ import SwiftData
         lastWord=word.id
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }
-    private func toggleBookmark() {
-        if let mark=bookmarks.first(where:{$0.page==number && $0.wordID==nil}) { context.delete(mark) }
-        else { context.insert(Bookmark(page:number)) };save()
-    }
+    private func toggleBookmark() {bookmarkRequest=BookmarkTarget(page:number,word:nil)}
     private func flushReading(_ now:Date) {
         defer {lastTick=now}
         guard model.page != nil,!validationChoices,validation==nil,now.timeIntervalSince(lastInteraction)<60 else {return}

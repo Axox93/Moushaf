@@ -9,14 +9,14 @@ private final class VoiceNotificationBag:@unchecked Sendable {
     deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
 }
 
-struct RecitationLocation:Equatable,Sendable {
+struct RecitationLocation:Codable,Equatable,Sendable {
     let chapter:Int
     let verse:Int
     let word:Int
     var reference:String { "\(chapter):\(verse)" }
     var wordID:String { "\(reference):\(word)" }
 }
-struct RecitationAlert:Identifiable,Equatable,Sendable {
+struct RecitationAlert:Codable,Identifiable,Equatable,Sendable {
     let id:String
     let location:RecitationLocation
     let rule:String

@@ -32,6 +32,11 @@ import SwiftData
     @State private var colorChanged=false
     @State private var selectionChanged=false
     @State private var undo:AnnotationUndo?
+    @State private var bookmark=false
+    @State private var folder=""
+    @Query private var folders:[BookmarkCollection]
+    @AppStorage("noteFolders") private var assignments=Data()
+    private var mapping:[String:String] {(try? JSONDecoder().decode([String:String].self,from:assignments)) ?? [:]}
     private var verseIDs:Set<String> {Set(page.words.filter {$0.verseKey==word.verseKey}.map(\.id))}
     private var selectedWords:[QuranWord] {page.words.filter {selected.contains($0.id)}}
     var body:some View {
@@ -39,6 +44,10 @@ import SwiftData
             ScrollView {
                 VStack(spacing:12) {
                     Text("\(ChapterNames.name(word.chapter)) · \(word.verseKey) · Page \(page.id)").font(.subheadline).foregroundStyle(.secondary)
+                    ArabicExcerpt(reference:word.verseKey,selected:selected).studyCard()
+                    Picker("Type",selection:$category){Text("Erreur").tag(0);Text("Hésitation").tag(1);Text("Note").tag(4)
+                        if ![0,1,4].contains(category){Text("Autre").tag(category)}
+                    }.pickerStyle(.segmented)
                     quickActions
                     selectionCard
                     highlightCard
@@ -46,6 +55,8 @@ import SwiftData
                     VStack(alignment:.leading,spacing:9) {
                         Text("Note personnelle").font(.headline)
                         ZStack(alignment:.topLeading) {if note.isEmpty {Text("Écrire une note…").font(.subheadline).foregroundStyle(.secondary).padding(8)};TextEditor(text:$note).scrollContentBackground(.hidden).frame(minHeight:74).accessibilityLabel("Ma note")}.padding(3).background(Palette.ivory,in:RoundedRectangle(cornerRadius:10))
+                        Text("\(note.count) caractères").font(.caption)
+                        HStack {TextField("Dossier",text:$folder);Menu("Choisir"){Button("Sans dossier"){folder=""};ForEach(Array(Set(folders.map(\.name)+Array(mapping.values))).sorted(),id:\.self){f in Button(f){folder=f}}}}
                         Divider();Toggle("À revoir manuellement",isOn:$review).font(.subheadline.bold())
                     }.studyCard()
                     VStack(spacing:13) {
@@ -56,9 +67,9 @@ import SwiftData
                     if let undo {HStack {Text("Surlignage retiré").font(.caption);Spacer();Button("Annuler le retrait") {do {try AnnotationService.restore(undo,context:context);self.undo=nil;highlightEnabled=true} catch {self.error=error.localizedDescription}}}.font(.subheadline)}
                     if let error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(16)
-            }.scrollDismissesKeyboard(.interactively).background(Palette.ivory).navigationTitle("Annoter").navigationBarTitleDisplayMode(.inline)
+            }.scrollDismissesKeyboard(.interactively).background(Palette.ivory).navigationTitle(existingID==nil ? "Nouvelle annotation":"Modifier").navigationBarTitleDisplayMode(.inline)
                 .toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {dismiss()}};ToolbarItem(placement:.confirmationAction) {Button("Enregistrer",action:save).disabled(selected.isEmpty)}}
-                .onAppear(perform:load)
+                .sheet(isPresented:$bookmark){BookmarkChooser(target:BookmarkTarget(page:page.id,word:word.id))}.onAppear(perform:load)
                 .fullScreenCover(isPresented:$tafsir) {UnifiedTafsirReader(reference:word.verseKey)}
                 .sheet(isPresented:$choosing) {AnnotationWordPicker(words:page.words.filter {$0.verseKey==word.verseKey && !$0.isMarker},reference:word.verseKey,selection:$selected,onDone:{selectionChanged=true})}
         }.tint(Palette.burgundy).presentationDetents([.large]).presentationDragIndicator(.visible)
@@ -67,7 +78,7 @@ import SwiftData
         HStack(spacing:9) {
             quick("Lire le Tafsir","book") {tafsir=true}
             quick("Écouter","play") {dismiss();Task {await AudioPlayer.shared.listen(word.chapter,word.verse)}}
-            quick("Favoris","bookmark") {do {let values=try context.fetch(FetchDescriptor<Bookmark>());if !values.contains(where:{$0.page==page.id && $0.wordID==word.id}) {context.insert(Bookmark(page:page.id,wordID:word.id));try context.save()}} catch {self.error=error.localizedDescription}}
+            quick("Favoris","bookmark") {bookmark=true}
         }
     }
     private func quick(_ title:String,_ symbol:String,action:@escaping ()->Void)->some View {Button(action:action) {VStack(spacing:8) {Image(systemName:symbol).font(.system(size:24));Text(title).font(.system(size:12,weight:.medium))}.frame(maxWidth:.infinity,minHeight:68).padding(5).background(Palette.burgundy.opacity(0.035),in:RoundedRectangle(cornerRadius:15))}.buttonStyle(.plain)}
@@ -103,7 +114,7 @@ import SwiftData
                 let ids=Set(page.words[min(a,b)...max(a,b)].map(\.id));let covered=ids.subtracting(item.excludedWordIDs);let scope=covered.isEmpty ? ids : covered
                 // A word edit must not shrink a wider note or erase neighboring highlights.
                 // Saving creates an override for the selected word; the original note stays intact.
-                if scope.isSubset(of:verseIDs) && (!focusTouchedWord || scope==[word.id]) {existingID=item.id;note=item.note;selected=scope}
+                if scope.isSubset(of:verseIDs) && (!focusTouchedWord || scope==[word.id]) {existingID=item.id;folder=mapping[item.id.uuidString] ?? "";note=item.note;selected=scope}
             }
         } catch {self.error=error.localizedDescription}
     }
@@ -122,7 +133,7 @@ import SwiftData
             if highlightEnabled && (existingID==nil || selectionChanged || highlightChanged || colorChanged) {_ = try AnnotationService.remove(words:selected,page:page,context:context,excluding:[item.id],saveChanges:false)}
             if selectionChanged || (highlightChanged && highlightEnabled) {if let a=page.words.firstIndex(where:{$0.id==item.startID}),let b=page.words.firstIndex(where:{$0.id==item.endID}) {item.excludedWordIDs=page.words[min(a,b)...max(a,b)].map(\.id).filter {!selected.contains($0)}}}
             item.note=note;item.category=category;item.opacity=opacity;item.review=review;item.highlighted=highlightEnabled;item.modified=Date()
-            try context.save();AnnotationStyle.setColor(color,for:item.id);dismiss()
+            try context.save();var map=mapping;map[item.id.uuidString]=folder.isEmpty ? nil:folder;assignments=try JSONEncoder().encode(map);AnnotationStyle.setColor(color,for:item.id);dismiss()
         } catch {context.rollback();self.error=error.localizedDescription}
     }
 }
@@ -169,17 +180,24 @@ import SwiftData
     @State private var practice=false
     @State private var store=LearningProgramStore.shared
     private func key(_ note:Annotation)->String {String(note.startID.split(separator:":").prefix(2).joined(separator:":"))}
+    @AppStorage("noteFolders") private var folderData=Data()
+    @State private var replay:RecitationController?
+    private var doubts:[VoiceDoubt] {store.voiceReports.filter{!$0.resolved}}
+    private func folderName(_ item:Annotation)->String {(try? JSONDecoder().decode([String:String].self,from:folderData))?[item.id.uuidString] ?? ""}
     private func matches(_ item:Annotation)->Bool {
         guard (!reviewOnly || item.review) && (!errorsOnly || item.review || item.category==0) else {return false}
         let q=search.trimmingCharacters(in:.whitespacesAndNewlines)
         if let page=Int(q) {return item.page==page}
-        if q.isEmpty || item.note.localizedStandardContains(q) || item.startID.contains(q) || annotationLabel(item).localizedStandardContains(q) || String(item.page)==q || "Page \(item.page)".localizedStandardContains(q) {return true}
+        if q.isEmpty || folderName(item).localizedStandardContains(q) || item.note.localizedStandardContains(q) || item.startID.contains(q) || annotationLabel(item).localizedStandardContains(q) || String(item.page)==q || "Page \(item.page)".localizedStandardContains(q) {return true}
         return ArabicExcerpt.words(key(item)).contains {$0.1.localizedStandardContains(q) || FrenchTranslation.word($0.0)?.localizedStandardContains(q)==true}
     }
     private var base:[Annotation] {notes.filter(matches)}
     private func isNote(_ a:Annotation)->Bool {a.category>1 || (!a.note.isEmpty && a.category != 0)}
     private func accepts(_ a:Annotation)->Bool {
-        if counter==1 {return a.category<=1 && !a.corrected}
+        if counter==1 {return a.category==0 && !a.corrected}
+        if counter==4 {return a.category==1 && !a.corrected}
+        if counter==5 {return store.voiceReports.contains{$0.annotation==a.id && $0.other != nil}}
+        if counter==6 {return false}
         if counter==2 {return a.category<=1 && a.corrected}
         if counter==3 {return isNote(a)}
         return category==0 || (category==3 ? isNote(a) : a.category==category-1)
@@ -211,15 +229,26 @@ import SwiftData
                         }
                     }
                 }
-                HStack {
-                    stat(1,"À corriger",source.filter {$0.category<=1 && !$0.corrected}.count,.red)
-                    Divider()
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)){
+                    stat(1,"Erreurs confirmées",source.filter {$0.category==0 && !$0.corrected}.count,.red)
+                    stat(6,"À vérifier",doubts.count,.orange)
+                    stat(4,"Hésitations",source.filter {$0.category==1 && !$0.corrected}.count,.yellow)
+                    stat(3,"Notes personnelles",source.filter(isNote).count,.blue)
+                    stat(5,"Versets similaires",source.filter {n in store.voiceReports.contains{$0.annotation==n.id && $0.other != nil}}.count,.purple)
                     stat(2,"Corrigées",source.filter {$0.category<=1 && $0.corrected}.count,.green)
-                    Divider()
-                    stat(3,"Notes",source.filter(isNote).count,Palette.burgundy)
                 }.studyCard()
+                .sheet(isPresented:Binding(get:{replay != nil},set:{if !$0 {replay=nil}})){
+                    if let replay {VerseVerification(voice:replay,allowed:nil,confirm:nil,settings:{},resume:{self.replay=nil})}
+                }
+                if counter==6 {
+                    ForEach(doubts){d in
+                        Button {let v=RecitationController();v.alerts=[d.alert];v.alertTakes[d.id]=d.take;replay=v} label:{
+                            Text("\(ChapterNames.name(d.alert.location.chapter)) · \(d.alert.location.reference) · \(d.alert.label)").studyCard()
+                        }
+                    }
+                }
                 if highlightUndo != nil {Button("Annuler le retrait du surlignage") {do {if let undo=highlightUndo {try AnnotationService.restore(undo,context:context);highlightUndo=nil}} catch {self.error=error.localizedDescription}}}
-                if keys.isEmpty {ContentUnavailableView("Aucune annotation",systemImage:"pencil")}
+                if keys.isEmpty && counter != 6 {ContentUnavailableView("Aucune annotation",systemImage:"pencil")}
                 ForEach(keys,id:\.self) {ref in
                     if let items=grouped[ref],let first=items.first {
                         group(ref,items,first)
@@ -292,7 +321,7 @@ import SwiftData
                             Image(systemName:item.corrected ? "checkmark.circle.fill":"circle").foregroundStyle(item.corrected ? Color.green:Color.secondary)
                             VStack(alignment:.leading,spacing:3) {
                                 Text("\(Palette.categoryNames[min(6,max(0,item.category))]) · Mot \(item.startID.split(separator:":").last.map(String.init) ?? "")").font(.subheadline)
-                                if !item.note.isEmpty {Text(item.note).font(.caption).foregroundStyle(.secondary)}
+                                if !folderName(item).isEmpty {Text(folderName(item)).font(.caption)};if !item.note.isEmpty {Text(item.note).font(.caption).foregroundStyle(.secondary)}
                             }
                         }.multilineTextAlignment(.leading)
                     }
@@ -355,36 +384,4 @@ private struct NoteAudio:View {
             }}}
         }.onDisappear {deck.stop()}
     }
-}
-
-@MainActor struct BookmarksView:View {
-    let open:(Int)->Void
-    var openPosition:((Int,String?)->Void)?=nil
-    @Environment(\.modelContext) private var context
-    @Query(sort:\Bookmark.created,order:.reverse) private var marks:[Bookmark]
-    @Query private var collections:[BookmarkCollection]
-    @State private var search=""
-    @State private var collectionName=""
-    @State private var collectionColor=0
-    @State private var selectedCollection:UUID?
-    @State private var error:String?
-    private var filtered:[Bookmark] { marks.filter { (selectedCollection==nil || $0.collectionID==selectedCollection) && (search.isEmpty || ($0.wordID ?? "Page \($0.page)").localizedStandardContains(search)) } }
-    var body:some View {
-        NavigationStack { List {
-            Section("Collections") {
-                HStack { TextField("Nouvelle collection",text:$collectionName);Picker("Couleur",selection:$collectionColor) { ForEach(0..<7,id:\.self) { Text(Palette.categoryNames[$0]).tag($0) } }.labelsHidden();Button("Créer") { context.insert(BookmarkCollection(name:collectionName,color:collectionColor));collectionName="";save() }.disabled(collectionName.trimmingCharacters(in:.whitespaces).isEmpty) }
-                Picker("Filtrer",selection:$selectedCollection) { Text("Tous les signets").tag(nil as UUID?);ForEach(collections) { Text($0.name).tag(Optional($0.id)) } }
-            }
-            Section("Mes signets") {
-                if filtered.isEmpty { Text("Aucun signet. Utilisez le marque-page ou le menu d’un verset dans le lecteur.").foregroundStyle(.secondary) }
-                ForEach(filtered) { mark in
-                    HStack { Button { if let openPosition { openPosition(mark.page,mark.wordID) } else { open(mark.page) } } label:{ Label(mark.wordID ?? "Page \(mark.page)",systemImage:mark.wordID==nil ? "bookmark.fill" : "bookmark").font(.headline) };Spacer();Menu { Button("Sans collection") { mark.collectionID=nil;save() };ForEach(collections) { collection in Button(collection.name) { mark.collectionID=collection.id;save() } } } label:{ Image(systemName:"folder") } }
-                }.onDelete { indexes in let values=filtered;for index in indexes { context.delete(values[index]) };save() }
-            }
-            NavigationLink("Notes et surlignages") { NotesView(reviewOnly:false,open:open,openPosition:openPosition) }
-        }.navigationTitle("Mes signets").searchable(text:$search)
-            .alert("Enregistrement impossible",isPresented:Binding(get:{error != nil},set:{if !$0 {error=nil}})) { Button("Fermer") {} } message:{Text(error ?? "")}
-        }
-    }
-    private func save() { do { try context.save() } catch { self.error=error.localizedDescription } }
 }

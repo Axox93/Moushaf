@@ -35,10 +35,12 @@ struct ArabicExcerpt:View {
     let confirm:((RecitationAlert)->Void)?
     let settings:()->Void
     let resume:()->Void
+    var selectedID:String?=nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var store=LearningProgramStore.shared
     @State private var deck=ClipDeck()
+    @State private var qualifying:RecitationAlert?
     @State private var index=0
     @State private var ready=false
     @State private var retry=false
@@ -56,7 +58,7 @@ struct ArabicExcerpt:View {
                         Spacer()
                         if !queue.isEmpty {
                             Button {deck.stop();index=max(0,index-1)} label:{Image(systemName:"chevron.left").frame(width:32,height:38)}.disabled(index==0)
-                            Text("\(min(index+1,queue.count)) sur \(queue.count) à vérifier").monospacedDigit()
+                            Text("Doute \(min(index+1,queue.count)) sur \(queue.count)").monospacedDigit()
                             Button {deck.stop();index+=1} label:{Image(systemName:"chevron.right").frame(width:32,height:38)}.disabled(index+1>=queue.count)
                         }
                     }.font(.subheadline)
@@ -71,14 +73,19 @@ struct ArabicExcerpt:View {
                         ComparisonPanel(location:loc,rule:item.rule,take:store.recordedSession(voice.alertTakes[item.id]),deck:deck,retain:retain).id(item.id)
                         VStack(spacing:10) {
                             HStack {
-                                action("Lecture correcte","checkmark",.green){resolve(item,correct:true)}
-                                action("Confirmer l’erreur","exclamationmark.triangle",.red){resolve(item)}
+                                action("Ignorer","checkmark",.green){resolve(item,correct:true)}
+                                action("Confirmer l’erreur","exclamationmark.triangle",.red){deck.stop();qualifying=item}
                             }
                             HStack {
                                 action("Réessayer","mic",Palette.burgundy){deck.stop();retry=true}
-                                action("Vérifier plus tard","clock",Palette.burgundy){resolve(item,later:true)}
+                                action("Ajouter à réviser","calendar",Palette.burgundy){
+                                    deck.stop()
+                                    do {try store.addRevision([loc.reference],event:item.id);voice.decide(item);index=min(index,max(0,queue.count-1))}
+                                    catch {message=error.localizedDescription}
+                                }
                             }
                         }
+                        Button("Vérifier plus tard"){resolve(item,later:true)}
                     } else {Text(deferred.isEmpty ? "Aucun signalement en attente." : "Les doutes sont conservés pour la fin de la séance.").studyCard()}
                     if let message {Text(message).foregroundStyle(.red)}
                     if let error=deck.error {Text(error).foregroundStyle(.secondary)}
@@ -93,11 +100,12 @@ struct ArabicExcerpt:View {
                 ToolbarItem(placement:.primaryAction){Button("Réglages",systemImage:"gearshape"){deck.stop();settings()}.disabled(!ready)}
             }
         }.tint(Palette.burgundy)
+        .sheet(item:$qualifying){item in QualifyDoubt(item:item){type,other in qualifying=nil;resolve(item,type:type,other:other)}}
         .interactiveDismissDisabled(!ready)
         .task {
             if voice.active {await voice.pause()}
             await store.prepare()
-            index=max(0,queue.count-1);ready=true
+            index=queue.firstIndex(where:{$0.id==selectedID}) ?? max(0,queue.count-1);ready=true
         }
         .onDisappear {deck.stop()}
         .fullScreenCover(isPresented:$retry) {
@@ -109,20 +117,19 @@ struct ArabicExcerpt:View {
     private func action(_ label:String,_ icon:String,_ color:Color,_ run:@escaping ()->Void)->some View {
         Button(action:run) {Label(label,systemImage:icon).font(.system(size:14,weight:.semibold)).minimumScaleFactor(0.78).frame(maxWidth:.infinity,minHeight:52).foregroundStyle(color).background(color.opacity(0.09),in:RoundedRectangle(cornerRadius:13))}
     }
-    private func resolve(_ item:RecitationAlert,correct:Bool=false,later:Bool=false) {
+    private func resolve(_ item:RecitationAlert,correct:Bool=false,later:Bool=false,type:String="",other:String?=nil) {
         deck.stop()
         let loc=item.location
         if later {deferred.insert(item.id)}
         else if correct {
-            do {try store.rejectOccurrence(item)} catch {message=error.localizedDescription;return}
+            do {try store.decideDoubt(item,take:voice.alertTakes[item.id])} catch {message=error.localizedDescription;return}
         } else {
             guard let page=(try? QuranNavigation.bundled())?.pageForReference(chapter:loc.chapter,verse:loc.verse),VerifiedVoiceWords.words[loc.wordID] != nil else {message="Mot introuvable.";return}
-            let note=Annotation(startID:loc.wordID,endID:loc.wordID,page:page,note:item.label,category:0,review:true)
+            let note=Annotation(startID:loc.wordID,endID:loc.wordID,page:page,note:type,category:0,review:true)
             do {
                 context.insert(note)
                 try context.save()
-                try store.linkClip(note.id,take:voice.alertTakes[item.id],event:item.id)
-                confirm?(item)
+                try store.decideDoubt(item,take:voice.alertTakes[item.id],annotation:note.id,page:page,type:type,other:other)
             } catch {context.delete(note);try? context.save();message=error.localizedDescription;return}
         }
         voice.decide(item,later:later)
@@ -135,6 +142,8 @@ struct ArabicExcerpt:View {
     let take:RecordedTake?
     let deck:ClipDeck
     let retain:Bool
+    @State private var comparing=false
+    @State private var mode=2
     @State private var mine:WaveClip?
     @State private var reference:WaveClip?
     @State private var word:WaveClip?
@@ -163,9 +172,17 @@ struct ArabicExcerpt:View {
             if let reference {WaveRow(clip:reference,id:2,deck:deck)}
             else if failed {Button("Recharger la référence"){reload+=1}}
             else {ProgressView()}
-            Button("Comparer les deux récitations",systemImage:"arrow.left.arrow.right") {
-                if let mine,let reference {deck.play([(1,mine),(2,reference)])}
-            }.buttonStyle(.bordered).disabled(mine==nil || reference==nil)
+            if comparing,let mine,let reference {
+                Picker("Mode",selection:$mode){Text("Ma voix").tag(0);Text("Modèle").tag(1);Text("Enchaîner").tag(2)}.pickerStyle(.segmented).onChange(of:mode){deck.stop()}
+                Toggle("Répéter",isOn:Binding(get:{deck.loop},set:{deck.loop=$0}))
+                Button(deck.playing==0 ? "Écouter":deck.paused ? "Reprendre":"Pause"){
+                    if deck.playing != 0 {deck.togglePause()}
+                    else {deck.play(mode==2 ? [(1,mine),(2,reference)]:mode==0 ? [(1,mine)]:[(2,reference)])}
+                }.buttonStyle(StudyPrimaryButton())
+                Button("Revenir au signalement"){deck.stop();deck.loop=false;comparing=false}
+            } else {
+                Button("Comparer les deux extraits",systemImage:"arrow.left.arrow.right"){deck.stop();comparing=true}.buttonStyle(.bordered).disabled(mine==nil || reference==nil)
+            }
         }.studyCard()
         .task {
             if let slice {

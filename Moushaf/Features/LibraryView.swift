@@ -6,6 +6,7 @@ import SwiftData
     let openReference:(Int,Int)->Void
     let openPosition:(Int,String?)->Void
     var modal=false
+    var openStudy:((StudySessionDestination)->Void)?=nil
     @Environment(\.dismiss) private var dismiss
     @State private var scope=0
     @State private var allHistory=false
@@ -43,7 +44,10 @@ import SwiftData
                     searchField.padding(.horizontal,inset)
                     filters
 
-                    if query.isEmpty { resumeSection.padding(.bottom,9) }
+                    if query.isEmpty {
+                        resumeSection.padding(.bottom,9)
+                        if let openStudy {StudyStrip(store:learning,open:openStudy).padding(.horizontal,inset)}
+                    }
                     Section {
                         if !query.isEmpty { searchResults }
                         else if section==0 { suraList }
@@ -215,7 +219,7 @@ import SwiftData
             ForEach(bookmarks) { bookmark in
                 Button {
                     let parts=bookmark.wordID?.split(separator:":").compactMap { Int($0) } ?? []
-                    if parts.count>=2 { openPosition(bookmark.page,"\(parts[0]):\(parts[1])") } else { open(bookmark.page) }
+                    if parts.count>=2 { openPosition(bookmark.page,bookmark.wordID) } else { open(bookmark.page) }
                 } label:{ HStack { Image(systemName:"bookmark.fill");Text("Page \(bookmark.page)");Spacer();if let word=bookmark.wordID { Text(word.split(separator:":").prefix(2).joined(separator:":")).font(.caption) };Image(systemName:"chevron.right") }.padding(18) }.buttonStyle(.plain)
                 Divider()
             }

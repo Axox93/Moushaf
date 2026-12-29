@@ -124,7 +124,7 @@ import SwiftData
         ZStack(alignment:.leading) {
             SunsetMosque(hour:hour)
             VStack(alignment:.leading,spacing:8) {
-                Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.caption.bold()).foregroundStyle(.secondary)
+                DualCalendarLabel(date:date)
                 Text(preferredName.isEmpty ? "As Salamou ‘Alaykoum" : "As Salamou ‘Alaykoum\n\(preferredName)").font(.system(size:22,weight:.bold,design:.serif)).lineLimit(2).minimumScaleFactor(0.85)
                 if let p=history.positions.first {Text("\(ChapterNames.name(p.chapter)) · Verset \(p.verse) · p. \(p.page)").font(.subheadline.bold()).lineLimit(2)}
                 else {Text("Le Coran, au quotidien").font(.subheadline)}

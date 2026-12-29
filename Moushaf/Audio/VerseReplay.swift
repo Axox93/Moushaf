@@ -111,7 +111,14 @@ struct WaveClip:Sendable {
     var error:String?
     private var player:AVAudioPlayer?
     private var job:Task<Void,Never>?
-    func stop() {job?.cancel();job=nil;player?.stop();player=nil;playing=0;time=0}
+    var paused=false
+    var loop=false
+    func togglePause(){
+        guard let player else {return}
+        paused.toggle()
+        if paused {player.pause()} else if player.currentTime<player.duration && time<player.duration {_=player.play()}
+    }
+    func stop() {paused=false;job?.cancel();job=nil;player?.stop();player=nil;playing=0;time=0}
     func play(_ clips:[(Int,WaveClip)]) {
         let same=clips.count==1 && playing==clips.first?.0
         stop()
@@ -123,14 +130,24 @@ struct WaveClip:Sendable {
                 try Task.checkCancellation()
                 try AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
-                for (id,clip) in clips {
+                repeat {
+                for (offset,entry) in clips.enumerated() {
+                    let (id,clip)=entry
+                    if offset>0 {
+                        for _ in 0..<20 {
+                            while paused {try await Task.sleep(for:.milliseconds(50))}
+                            try await Task.sleep(for:.milliseconds(50))
+                        }
+                    }
                     try Task.checkCancellation()
                     let p=try AVAudioPlayer(data:clip.data)
                     p.enableRate=true;p.rate=rate
                     player=p;playing=id;time=0
                     guard p.play() else {throw CocoaError(.fileReadUnknown)}
-                    while p.isPlaying {time=p.currentTime;try await Task.sleep(for:.milliseconds(50))}
+                    while p.isPlaying || paused {time=p.currentTime;try await Task.sleep(for:.milliseconds(50))}
+                    time=p.duration
                 }
+                } while loop
                 if !Task.isCancelled {stop()}
             } catch is CancellationError {} catch {self.error="Lecture impossible.";stop()}
         }

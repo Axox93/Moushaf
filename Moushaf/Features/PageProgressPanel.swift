@@ -34,7 +34,7 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
         }.background(Palette.ivory).font(.system(size:13)).foregroundStyle(Palette.burgundy)
             .task(id:fingerprint) {await store.prepare();guard !Task.isCancelled else {return};data=PageMasteryStatistics(words:store.words,archive:store.archive,calendar:calendar)}
             .fullScreenCover(isPresented:$practicing) {VersePracticeSession(words:practice,title:"Pages fragiles",block:.manzil)}
-            .sheet(item:$selectedPage) {page in PageStudyHistoryView(page:page,open:open,store:store)}
+            .sheet(item:$selectedPage) {page in NavigationStack {PageJourney(number:page.id,open:open).toolbar {Button("Fermer"){selectedPage=nil}}}}
             .sheet(item:$selectedDay) {day in NavigationStack {StudyHistoryList(results:day.results,open:open).navigationTitle(day.id.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier:"fr_FR")))).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {selectedDay=nil}}}.tint(Palette.burgundy).presentationDetents([.medium,.large])}
     }
     private func pageGrid(_ data:PageMasteryStatistics)->some View {

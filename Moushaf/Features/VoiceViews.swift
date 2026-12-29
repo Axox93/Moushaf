@@ -1,6 +1,7 @@
 import SwiftUI
 
 @MainActor struct VoiceSettingsView:View {
+    @AppStorage("microSignals") private var signals=true
     @AppStorage("voiceGuidedReader.v1") private var guided=true
     @AppStorage("voiceTracking.v1") private var tracking=true
     @AppStorage("voicePronunciation.v1") private var pronunciation=true
@@ -14,6 +15,7 @@ import SwiftUI
     var body:some View {
         Form {
             Section("Pendant la récitation") {
+                Toggle("Signaux de début et de fin du micro",isOn:$signals)
                 Toggle("Vérifier le passage affiché",isOn:$guided)
                 Toggle("Suivi mot par mot",isOn:$tracking)
                 Toggle("Vérifier les voyelles",isOn:$pronunciation)

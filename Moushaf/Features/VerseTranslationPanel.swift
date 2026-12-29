@@ -8,7 +8,7 @@ import SwiftUI
     var body:some View {
         NavigationStack {
             ScrollView { VStack(alignment:.leading,spacing:18) {
-                if let arabic { Text(arabic.text).font(.custom("AmiriQuran-Regular",size:29)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing) }
+                ArabicExcerpt(reference:reference,selected:[],size:29)
                 Text(FrenchTranslation.verse(reference) ?? "Traduction indisponible pour ce passage").font(.body).lineSpacing(5)
                 Text(FrenchTranslation.edition?.translator ?? "").font(.caption).foregroundStyle(.secondary)
                 Button("Lire le Tafsir",systemImage:"book") { tafsir=true }.buttonStyle(.borderedProminent).tint(Palette.brand)

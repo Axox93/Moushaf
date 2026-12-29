@@ -237,7 +237,7 @@ import SwiftData
             if scope==0,let page=Int(query.lowercased().replacingOccurrences(of:"p.",with:"").trimmingCharacters(in:.whitespaces)),(1...604).contains(page) { Button { open(page) } label:{ Label("Page \(page) · ouvrir cette page",systemImage:"book.pages").font(.headline).padding(18) };if page<=114 { Text("Ce numéro correspond aussi à une sourate, listée ci-dessous.").font(.caption).foregroundStyle(.secondary).padding(.horizontal,inset) } }
             ForEach(chapters) { chapter in chapterRow(chapter) }
             ForEach(matches) { verse in
-                Button { openReference(verse.chapter,verse.verse) } label:{ VStack(alignment:.leading,spacing:8) { Text(verse.id).font(.caption.monospacedDigit());Text(verse.text).font(.custom("AmiriQuran-Regular",size:25)).frame(maxWidth:.infinity,alignment:.trailing).multilineTextAlignment(.trailing);if let french=FrenchTranslation.verse(verse.id) { Text(french).font(.subheadline).lineLimit(3) } }.padding(18) }.buttonStyle(.plain)
+                Button { openReference(verse.chapter,verse.verse) } label:{ VStack(alignment:.leading,spacing:8) { Text(verse.id).font(.caption.monospacedDigit());ArabicExcerpt(reference:verse.id,selected:[],size:23);if let french=FrenchTranslation.verse(verse.id) { Text(french).font(.subheadline).lineLimit(3) } }.padding(18) }.buttonStyle(.plain)
                 Divider().padding(.horizontal,inset)
             }
             if chapters.isEmpty && matches.isEmpty && (scope != 0 || Int(query)==nil) && !query.lowercased().hasPrefix("p.") { Text("Aucun résultat.").foregroundStyle(.secondary).padding(inset) }

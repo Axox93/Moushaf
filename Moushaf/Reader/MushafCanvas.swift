@@ -309,6 +309,43 @@ enum MushafPageGeometry {
             x -= gap
         }
     }
+    private static let excerptCache=NSCache<NSString,UIImage>()
+    private static let excerptPainter=MushafCanvas(frame:.zero)
+    static func excerpt(_ w:QuranWord,size:CGFloat,dark:Bool,sepia:Bool,mono:Bool)->UIImage?{
+        let old=CorpusRepository.preview1405
+        let key="\(old)-\(w.id)-\(size)-\(dark)-\(sepia)-\(mono)" as NSString
+        if let hit=excerptCache.object(forKey:key){return hit}
+        guard let v=try? FontStore.shared.vectors(w.page) else{return nil}
+        let painter=excerptPainter
+        painter.dark=dark;painter.sepia=sepia;painter.monochrome=mono
+        let dim:CGSize
+        let image:UIImage
+        if old {
+            let line=painter.madinaLine(w,paint:v.paint)
+            let box=CTLineGetBoundsWithOptions(line,[.useGlyphPathBounds])
+            guard !box.isEmpty else{return nil}
+            let scale=min(size/32,260/box.width)
+            dim=CGSize(width:ceil(box.width*scale)+5,height:ceil(max(size*1.55,box.height*scale+6)))
+            image=UIGraphicsImageRenderer(size:dim).image{r in
+                let ctx=r.cgContext
+                ctx.translateBy(x:dim.width/2-box.midX*scale,y:dim.height/2+box.midY*scale)
+                ctx.scaleBy(x:scale,y:-scale);ctx.textMatrix = .identity;ctx.textPosition = .zero
+                CTLineDraw(line,ctx)
+            }
+        } else {
+            let metrics=painter.inkMetrics([w],vectors:v)
+            let ext=painter.horizontalMetrics([w],vectors:v)
+            let width=ext.total+ext.left+ext.right
+            guard width>0 else{return nil}
+            let scale=min(size/v.unitsPerEm,260/width)
+            dim=CGSize(width:ceil(width*scale)+4,height:ceil(max(size*1.55,(metrics.top-metrics.bottom)*scale+6)))
+            image=UIGraphicsImageRenderer(size:dim).image{r in
+                painter.drawWords([w],vectors:v,scale:scale,y:0,height:dim.height,width:dim.width-4,margin:2,centered:true,touchable:false,metrics:metrics,context:r.cgContext)
+            }
+        }
+        excerptCache.countLimit=350;excerptCache.setObject(image,forKey:key)
+        return image
+    }
     private func madinaLine(_ word:QuranWord,paint:QPCPaint?) -> CTLine {
         let palette=dark ? 1 : sepia ? 2 : 0
         let font = Self.madinaFont ?? CTFontCreateWithName("AmiriQuran-Regular" as CFString,32,nil)

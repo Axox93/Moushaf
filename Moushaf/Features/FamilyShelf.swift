@@ -25,8 +25,15 @@ struct ChildProfile:Codable,Identifiable {
     var id=UUID()
     var name=""
     var chapters=[112,113,114]
-    var current=112,minutes=5,level=0,world=0
+    var current=112,minutes=3,level=0,world=0
     var spoken=true
+    var guideMode:Int?
+    var readingLevel:Int?
+    var still:Bool?
+    var drops:Int?
+    var watering:[Int:Int]?
+    var approved:Set<Int>?
+    var explanations:[Int:String]?
     var paths=[Int:ChildPath]()
     var games=Set(0..<6)
     var prizes=Set<String>()
@@ -38,9 +45,18 @@ struct ChildProfile:Codable,Identifiable {
     }
     var flowers:Int {paths.values.filter(\.learned).count}
     var reviews:Int {paths.values.reduce(0){$0+$1.reviews}}
+    func explanation(_ c:Int)->String{
+        if let custom=explanations?[c]{return custom}
+        switch c{
+        case 112:return "Allah est unique. Personne ne Lui est égal. (112, versets 1 et 4)"
+        case 113:return "Nous demandons au Seigneur de l’aube de nous protéger du mal et de l’envie. (113, versets 1 et 5)"
+        case 114:return "Nous demandons au Seigneur des hommes de nous protéger des mauvais conseils. (114, versets 1 à 5)"
+        default:return FrenchTranslation.verse("\(c):1") ?? ""
+        }
+    }
     var symbol:String {["🌸","🪐","🐬","🌳"][world]}
     static let worlds=["Jardin","Espace","Océan","Forêt"]
-    static let gamesList=["Mot manquant","Versets dans l’ordre","Sourate mystère","La suite","Sons des lettres","Jeu de paires"]
+    static let gamesList=["Mot manquant","Versets dans l’ordre","Sourate mystère","La suite","Sons des lettres","Sons jumeaux"]
     static var catalog:[NavigationChapter] {(try? QuranNavigation.bundled().chapters) ?? []}
 }
 @MainActor @Observable final class FamilyShelf {
@@ -92,8 +108,25 @@ struct ChildEditor:View {
         Form {
             TextField("Prénom",text:$child.name)
             Stepper("Durée · \(child.minutes) min",value:$child.minutes,in:1...45)
-            Toggle("Lire les consignes",isOn:$child.spoken)
-            Picker("Difficulté",selection:$child.level){Text("Découverte").tag(0);Text("Avancé").tag(1)}
+            Picker("Consignes",selection:Binding(get:{child.guidance},set:{child.guideMode=$0})){
+                Text("Automatiques").tag(0);Text("À la demande").tag(1);Text("Désactivées").tag(2)
+            }
+            NavigationLink("Enregistrer et tester les consignes"){GuideCapture(id:child.id)}
+            Toggle("Sans animations",isOn:Binding(get:{child.still==true},set:{child.still=$0}))
+            Picker("Niveau",selection:Binding(get:{child.skill},set:{child.readingLevel=$0})){
+                Text("Non-lecteur").tag(0);Text("Lecteur débutant").tag(1);Text("Avancé").tag(2)
+            }
+            NavigationLink("Explications à valider"){List(child.chapters,id:\.self){c in
+                VStack(alignment:.leading){
+                    Text(ChapterNames.name(c)).bold()
+                    TextField("Explication vérifiée",text:Binding(get:{child.explanation(c)},set:{child.explanations=(child.explanations ?? [:]).merging([c:$0]){_,new in new};child.approved?.remove(c)}),axis:.vertical)
+                    Toggle("Texte vérifié",isOn:Binding(get:{child.approved?.contains(c)==true},set:{v in
+                        var set=child.approved ?? []
+                        if v {set.insert(c)}else{set.remove(c)}
+                        child.approved=set
+                    })).disabled(child.explanation(c).isEmpty)
+                }
+            }}
             Picker("Univers",selection:$child.world){ForEach(0..<4,id:\.self){i in Text(ChildProfile.worlds[i]).tag(i)}}
             NavigationLink("Sourates (\(child.chapters.count))"){
                 List(ChildProfile.catalog){c in Toggle(c.name,isOn:Binding(get:{child.chapters.contains(c.id)},set:{on in if on {child.chapters.append(c.id)}else{child.chapters.removeAll{$0==c.id}}}))}

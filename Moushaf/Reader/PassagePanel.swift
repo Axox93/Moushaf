@@ -64,7 +64,7 @@ struct PassagePanel:View {
             LazyVGrid(columns:[GridItem(.adaptive(minimum:88))],spacing:9) {
                 ForEach(ArabicExcerpt.words(reference),id:\.0) {pair in
                     Button {chosen=pair.0;message="";job?.cancel();deck.stop()} label:{
-                        VStack {Text(pair.1).font(.custom("AmiriQuran-Regular",size:25));Text(FrenchTranslation.word(pair.0) ?? "—").font(.caption2).multilineTextAlignment(.center)}
+                        VStack {TajwidWord(id:pair.0,size:25);Text(FrenchTranslation.word(pair.0) ?? "—").font(.caption2).multilineTextAlignment(.center)}
                             .frame(maxWidth:.infinity).padding(5).background(pair.0==id ? Color.orange.opacity(0.25):Color.clear,in:RoundedRectangle(cornerRadius:10))
                     }
                 }

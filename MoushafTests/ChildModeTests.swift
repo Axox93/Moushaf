@@ -54,6 +54,35 @@ import UIKit
         wake.update(b,false)
         XCTAssertEqual(UIApplication.shared.isIdleTimerDisabled,prior)
     }
+    func testExcerptBothEditions()throws{
+        let defaults=UserDefaults.standard
+        let old=defaults.object(forKey:"madina1405")
+        defer{defaults.set(old,forKey:"madina1405")}
+        for edition in [true,false]{
+            defaults.set(edition,forKey:"madina1405")
+            let first=VerseCorpus.words("114:1")
+            XCTAssertEqual(first.map(\.id),["114:1:1","114:1:2","114:1:3","114:1:4"])
+            XCTAssertEqual(VerseCorpus.words("114:2").count,2)
+            XCTAssertTrue(VerseCorpus.words("114:7").isEmpty)
+            let long=VerseCorpus.words("2:282")
+            XCTAssertGreaterThan(long.count,100)
+            for w in first+long {
+                let image=try XCTUnwrap(MushafCanvas.excerpt(w,size:edition ? 36:24,dark:false,sepia:false,mono:false))
+                XCTAssertGreaterThan(image.size.width,2)
+            }
+        }
+    }
+    func testLearningGatesAndWater(){
+        var child=ChildProfile()
+        XCTAssertEqual(child.gamesAvailable(),[4,5])
+        child.readingLevel=1;child.paths[112]=ChildPath(verse:4)
+        XCTAssertFalse(child.gamesAvailable().contains(2))
+        XCTAssertTrue(child.gamesAvailable().contains(3))
+        child.paths[113]=ChildPath(verse:2)
+        XCTAssertTrue(child.gamesAvailable().contains(2))
+        child.drops=1;child.water(112);child.water(112)
+        XCTAssertEqual(child.watering?[112],1)
+    }
     func testLessonAndReview() {
         let start=Calendar.current.startOfDay(for:Date())
         var p=ChildPath()

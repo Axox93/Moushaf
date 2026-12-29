@@ -5,9 +5,7 @@ import SwiftData
     let word:QuranWord
     var size:CGFloat=32
     var body:some View {
-        if let text=word.unicode ?? VerifiedVoiceWords.words[word.id] {Text(text).font(.custom("AmiriQuran-Regular",size:size))}
-        else if let font=try? FontStore.shared.font(word.page,size:size) {Text(word.glyph).font(Font(font))}
-        else {Text(word.id).font(.caption)}
+        TajwidWord(id:word.id,size:size)
     }
 }
 @MainActor struct AnnotationEditor:View {

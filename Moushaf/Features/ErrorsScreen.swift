@@ -54,7 +54,7 @@ import SwiftUI
 }
 @MainActor struct SignalRow:View {
     let signal:LearningPersonalError
-    var body:some View {HStack(spacing:12) {VStack(alignment:.leading,spacing:6) {Text("\(ChapterNames.name(signal.chapter)) · verset \(signal.verse)").font(.subheadline.bold());Text(FrenchTranslation.word(signal.wordID) ?? signal.reference).font(.caption).foregroundStyle(.secondary);Text("\(signal.dates.count) signalement\(signal.dates.count==1 ? "" : "s")").font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3).background(.orange.opacity(0.18),in:Capsule());Text(signal.category).font(.caption.bold());Text(signal.status.rawValue).font(.caption2).foregroundStyle(signal.status == .unchecked ? .orange : .secondary)};Spacer();Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:35));Image(systemName:"chevron.right").font(.caption)}.foregroundStyle(Palette.burgundy).studyCard()}
+    var body:some View {HStack(spacing:12) {VStack(alignment:.leading,spacing:6) {Text("\(ChapterNames.name(signal.chapter)) · verset \(signal.verse)").font(.subheadline.bold());Text(FrenchTranslation.word(signal.wordID) ?? signal.reference).font(.caption).foregroundStyle(.secondary);Text("\(signal.dates.count) signalement\(signal.dates.count==1 ? "" : "s")").font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3).background(.orange.opacity(0.18),in:Capsule());Text(signal.category).font(.caption.bold());Text(signal.status.rawValue).font(.caption2).foregroundStyle(signal.status == .unchecked ? .orange : .secondary)};Spacer();TajwidWord(id:signal.wordID,size:35);Image(systemName:"chevron.right").font(.caption)}.foregroundStyle(Palette.burgundy).studyCard()}
 }
 @MainActor struct SignalDetailView:View {
     let signalID:UUID
@@ -66,7 +66,7 @@ import SwiftUI
     var body:some View {
         ScrollView {if let signal {VStack(alignment:.leading,spacing:16) {
             Text("\(ChapterNames.name(signal.chapter)) · \(signal.reference)").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth:.infinity)
-            VStack(spacing:12) {Text(VerifiedVoiceWords.words[signal.wordID] ?? signal.wordID).font(.custom("AmiriQuran-Regular",size:58));Text(FrenchTranslation.word(signal.wordID) ?? "").font(.title3);Text("Mot attendu").font(.caption).foregroundStyle(.secondary);Text(signal.status.rawValue).font(.caption.bold()).padding(8).background(.orange.opacity(0.15),in:Capsule())}.frame(maxWidth:.infinity).studyCard()
+            VStack(spacing:12) {TajwidWord(id:signal.wordID,size:58);Text(FrenchTranslation.word(signal.wordID) ?? "").font(.title3);Text("Mot attendu").font(.caption).foregroundStyle(.secondary);Text(signal.status.rawValue).font(.caption.bold()).padding(8).background(.orange.opacity(0.15),in:Capsule())}.frame(maxWidth:.infinity).studyCard()
             VStack(alignment:.leading,spacing:8) {Label(signal.category,systemImage:"mic").font(.headline);if let date=signal.dates.max() {Text(date.formatted(date:.abbreviated,time:.shortened)).font(.subheadline).foregroundStyle(.secondary)};Text("\(signal.dates.count) signalement(s)").font(.caption)}.frame(maxWidth:.infinity,alignment:.leading).studyCard()
             if let file=signal.recordingFile {Button("Écouter ma récitation",systemImage:"play.circle.fill") {Task {await playback.play(file)}}.studyCard()}
             if let error=playback.error {Text(error).font(.caption).foregroundStyle(.red)}
@@ -118,7 +118,7 @@ import SwiftUI
                 Text("\(ChapterNames.name(first.chapter)) · verset \(first.verse)").studyHeading()
                 Text("\(index+1) / \(references.count) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
                 ProgressView(value:Double(index+1),total:Double(max(1,references.count))).tint(Palette.burgundy)
-                Text(verseText).font(.custom("AmiriQuran-Regular",size:34)).multilineTextAlignment(.trailing).frame(maxWidth:.infinity,alignment:.trailing).studyCard()
+                ArabicExcerpt(reference:"\(first.chapter):\(first.verse)",selected:[],size:34).studyCard()
                 Button("1. Écouter le verset",systemImage:"headphones") {Task {await AudioPlayer.shared.playVerse(chapter:first.chapter,verse:first.verse)}}.buttonStyle(.bordered)
                 Text("2. Réciter au microphone").font(.headline)
                 VoiceDock(voice:voice,passage:passage,allowedWordIDs:Set(current.map(\.id)))

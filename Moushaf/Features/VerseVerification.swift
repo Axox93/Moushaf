@@ -1,34 +1,6 @@
 import SwiftUI
 import SwiftData
 
-struct ArabicExcerpt:View {
-    let reference:String
-    let selected:Set<String>
-    var tint:Color = .orange
-    var size:CGFloat=27
-    static func words(_ ref:String)->[(String,String)] {
-        var result:[(String,String)]=[]
-        for n in 1...400 {
-            let id="\(ref):\(n)"
-            guard let word=VerifiedVoiceWords.words[id] else {break}
-            result.append((id,word))
-        }
-        return result
-    }
-    var body:some View {
-        var text:AttributedString {
-            var result=AttributedString()
-            for (id,word) in Self.words(reference) {
-                var part=AttributedString(word)
-                if selected.contains(id) {part.backgroundColor=tint.opacity(0.24)}
-                result+=part;result+=AttributedString(" ")
-            }
-            return result
-        }
-        Text(text).font(.custom("AmiriQuran-Regular",size:size)).multilineTextAlignment(.leading)
-            .frame(maxWidth:.infinity,alignment:.leading).environment(\.layoutDirection,.rightToLeft).fixedSize(horizontal:false,vertical:true)
-    }
-}
 @MainActor struct VerseVerification:View {
     let voice:RecitationController
     let allowed:Set<String>?

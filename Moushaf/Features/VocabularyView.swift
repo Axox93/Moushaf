@@ -9,7 +9,7 @@ import SwiftUI
         List {
             if let error=store.error { Text(error).foregroundStyle(.red) }
             if filtered.isEmpty { ContentUnavailableView("Mon vocabulaire",systemImage:"character.book.closed",description:Text("Ajoutez des mots depuis le menu de traduction du lecteur.")) }
-            ForEach(filtered) { item in Button { page = .init(id:item.page,reference:item.id) } label:{ VStack(alignment:.leading,spacing:9) { Text(item.arabic).font(.custom("AmiriQuran-Regular",size:29)).frame(maxWidth:.infinity,alignment:.trailing);Text(item.meaning ?? "Définition mot à mot indisponible").font(.body);Text(item.id).font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary) }.onDelete { indexes in let values=filtered;for index in indexes { store.remove(values[index].id) } }
+            ForEach(filtered) { item in Button { page = .init(id:item.page,reference:item.id) } label:{ VStack(alignment:.leading,spacing:9) { TajwidWord(id:item.id,size:29).frame(maxWidth:.infinity,alignment:.trailing);Text(item.meaning ?? "Définition mot à mot indisponible").font(.body);Text(item.id).font(.caption).foregroundStyle(.secondary) } }.foregroundStyle(.primary) }.onDelete { indexes in let values=filtered;for index in indexes { store.remove(values[index].id) } }
         }.navigationTitle("Vocabulaire").searchable(text:$search).fullScreenCover(item:$page) { ReaderView(initialPage:$0.id,initialReference:$0.reference) }
     }
 }

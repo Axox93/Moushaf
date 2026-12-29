@@ -12,6 +12,11 @@ struct AnnotationSelection:View {
     @State private var rects=[String:CGRect]()
     @State private var base:Set<String>?
     @State private var anchor:Int?
+    static func drag(_ ids:[String],from:Int,to:Int,base:Set<String>)->Set<String>{
+        guard ids.indices.contains(from),ids.indices.contains(to) else{return base}
+        let span=Set(ids[min(from,to)...max(from,to)])
+        return base.contains(ids[from]) ? base.subtracting(span):base.union(span)
+    }
     private func index(_ p:CGPoint)->Int?{words.firstIndex{rects[$0.id]?.contains(p)==true}}
     var body:some View {
         VStack(alignment:.leading,spacing:9){
@@ -26,8 +31,7 @@ struct AnnotationSelection:View {
             .contentShape(Rectangle()).gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("verse")).onChanged{event in
                 if base==nil {base=selected;anchor=index(event.startLocation)}
                 guard let a=anchor,let b=index(event.location),let base else{return}
-                let ids=Set(words[min(a,b)...max(a,b)].map(\.id))
-                selected=base.contains(words[a].id) ? base.subtracting(ids):base.union(ids)
+                selected=Self.drag(words.map(\.id),from:a,to:b,base:base)
             }.onEnded{_ in base=nil;anchor=nil})
             Label("Touchez les mots à annoter",systemImage:"hand.tap").font(.caption)
             Divider()

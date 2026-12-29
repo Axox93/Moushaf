@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Moushaf
 
 @MainActor final class ChildModeTests:XCTestCase {
@@ -24,6 +25,34 @@ import XCTest
         let words=(1...4).map{LearningWord(id:"\($0)",page:$0,line:1,chapter:1,verse:$0,position:1)}
         let e=try XCTUnwrap(GoalFinish.calculate(config:c,candidates:words,known:["1"],clock:clock,skipToday:false))
         XCTAssertEqual(e.percent,25);XCTAssertEqual(e.sessions,2);XCTAssertEqual(e.date,clock.adding(3,to:fri))
+    }
+    func testPageDismissPreservesConfirmedAndExplicit()throws{
+        let file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:file)}
+        let store=LearningProgramStore(url:file)
+        var a=store.archive
+        let profile=a.profileID
+        a.doubts=["plain","confirmed","later"].map{id in
+            VoiceDoubt(profile:profile,alert:.init(id:id,location:.init(chapter:42,verse:29,word:1),rule:"wrong_word",label:id),take:"test",annotation:id=="confirmed" ? UUID():nil)
+        }
+        try store.commit(a)
+        try store.closePageDoubts(["plain","confirmed"])
+        XCTAssertEqual(store.archive.doubts?.map(\.id),["confirmed","later"])
+        XCTAssertTrue(store.archive.results.isEmpty)
+    }
+    func testAnnotationDragEitherDirection(){
+        let ids=["a","b","c","d","e"]
+        let added=AnnotationSelection.drag(ids,from:4,to:2,base:["a"])
+        XCTAssertEqual(added,Set(["a","c","d","e"]))
+        XCTAssertEqual(AnnotationSelection.drag(ids,from:2,to:3,base:added),Set(["a","e"]))
+    }
+    func testWakeRestoresAfterLastReader(){
+        let a=UUID(),b=UUID(),wake=ReadingWake.shared
+        let prior=UIApplication.shared.isIdleTimerDisabled
+        wake.update(a,true);wake.update(b,true);wake.update(a,false)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        wake.update(b,false)
+        XCTAssertEqual(UIApplication.shared.isIdleTimerDisabled,prior)
     }
     func testLessonAndReview() {
         let start=Calendar.current.startOfDay(for:Date())

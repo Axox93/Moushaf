@@ -17,6 +17,7 @@ struct ArchiveDocument:FileDocument {
             Section("Famille"){NavigationLink("Mode enfant"){FamilySetup()}}
             Section("Personnalisation") {NavigationLink {ThemeSettings()} label:{row("Thèmes et apparence","paintpalette",detail:AppTheme.shared.name)};NavigationLink {Form {TextField("Prénom facultatif",text:$name).textContentType(.givenName)}.navigationTitle("Prénom")} label:{row("Prénom","person",detail:name.isEmpty ? "Non renseigné" : name)}}
             Section("Lecture") {
+                WakePreference()
                 NavigationLink {MushafAppearanceView()} label:{row("Apparence du Moushaf","book",detail:theme)}
                 NavigationLink {HighlightColorsView()} label:{row("Couleurs de surlignage","square.3.layers.3d")}
             }

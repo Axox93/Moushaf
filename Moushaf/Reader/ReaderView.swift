@@ -164,7 +164,7 @@ import SwiftData
                     if AudioPlayer.shared.current != nil || AudioPlayer.shared.downloading {
                         ReadingAudioBar()
                     } else {
-                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:studySession?.wordIDs,confirm:nil,allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
+                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:voice.allowedWordIDs,confirm:nil,allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
                         if let word=model.page?.words.first(where:{$0.id==(trackingID ?? focusID)}) ?? model.activeWord {play(word)}
                     },onHome:{rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)})
                     }
@@ -179,7 +179,7 @@ import SwiftData
         .persistentSystemOverlays(immersive ? .hidden : .automatic)
         .accessibilityAction(named:Text(immersive ? "Afficher les commandes" : "Plein écran")) {toggleImmersion()}
         .preferredColorScheme(theme=="Blanc" ? nil : (isDark ? .dark : .light))
-        .task(id:number) { await load() }
+        .keepReading().task(id:number) { await load() }
         .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
             pageEvidence=calculatePageEvidence()
         }
@@ -360,7 +360,15 @@ import SwiftData
     private func followVoice() async {
         guard let location=voice.location else { return }
         if voice.active {lastInteraction=Date()}
-        if autoPage,voice.active,scenePhase == .active,
+        guard model.page?.id==number,voice.allowedWordIDs?.contains(location.wordID) != false else{return}
+        if autoPage,voice.active,scenePhase == .active,voice.pageGate?.locked==true,voice.pageGate?.ids.last==location.wordID,number<604,
+           studySession==nil || studySession?.words.contains(where:{$0.page==number+1 && $0.chapter==location.chapter})==true {
+            let from=number
+            try? await Task.sleep(for:.milliseconds(280))
+            if from==number,voice.location==location,voice.active,scenePhase == .active {navigate(1)}
+            return
+        }
+        if voice.pageGate==nil,autoPage,voice.active,scenePhase == .active,
            let page=try? await CorpusRepository.shared.pageForReference(chapter:location.chapter,verse:location.verse) {
             guard voice.location==location,voice.active,scenePhase == .active else {return}
             if page>number {rememberPosition();pendingReference=location.wordID;model.adoptPreparedPage(page);number=page}
@@ -380,8 +388,8 @@ import SwiftData
             await voice.stop();countStudyTake()
             if let next=studySession.nextChapter(after:location.chapter),let word=studySession.words.first(where:{$0.chapter==next}),let passage=studySession.passage(chapter:next) {
                 pendingReference=word.id
-                if number != word.page {number=word.page} else {focusID=word.id;pendingReference=nil}
-                await voice.start(passage:passage)
+                if number != word.page {restartOnPage=true;number=word.page}
+                else {focusID=word.id;pendingReference=nil;await voice.start(passage:passage)}
             }
             advancingStudy=false
             return
@@ -394,15 +402,27 @@ import SwiftData
             await voice.continuePassage(.init(chapter:next.id,firstVerse:1,lastVerse:next.verseCount));return
         }
     }
+    @State private var restartOnPage=false
     private func load() async {
-        voice.allowedWordIDs=studySession?.wordIDs
+        let target=number
+        if voice.pageGate != nil {
+            restartOnPage=restartOnPage || voice.active
+            await voice.leavePage()
+        }
+        guard !Task.isCancelled,number==target else{return}
+        voice.allowedWordIDs=[]
         let resume=lastWord
         await model.load(number)
         if let first=model.page?.words.first(where:{!$0.isMarker}) {
             voice.visiblePageStart = .init(chapter:first.chapter,verse:first.verse,word:first.position)
         }
         guard model.page?.id == number else { return }
-        let shouldStart=startReciting && !opened
+        guard !Task.isCancelled,number==target,let visible=model.page else{return}
+        let scope=studySession?.wordIDs
+        let ids=visible.words.filter{!$0.isMarker && scope?.contains($0.id) != false}.map(\.id)
+        voice.pageGate=PageVoiceGate(ids:ids);voice.allowedWordIDs=Set(ids)
+        let shouldStart=(startReciting && !opened) || restartOnPage
+        restartOnPage=false
         focusID=nil
         if !opened {
             #if DEBUG
@@ -416,7 +436,7 @@ import SwiftData
         if let focusID {model.recitationAnchor=model.page?.words.first {$0.id==focusID}}
         if voice.active,let location=voice.location,let current=model.page?.words.first(where:{$0.id==location.wordID}) {model.recitationAnchor=current;focusID=nil;if translationOpen {model.selected=current}}
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
-        if shouldStart,let passage=readerPassage {await voice.start(passage:passage)}
+        if shouldStart,!ids.isEmpty {await voice.start(passage:studySession==nil && !guidedReader ? nil:readerPassage)}
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}
         if CommandLine.arguments.contains("--uitest-masked") {textMasked=true}
@@ -429,7 +449,7 @@ import SwiftData
         lastInteraction=Date()
         withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)) {immersive.toggle()}
     }
-    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;panel=ReaderPanel(word:word)} else {immersive=false;translationOpen=true} }
+    private func select(_ word:QuranWord,_ long:Bool) { guard !model.loading,model.page?.id==number else {return};if !long && !word.isMarker && voice.active {voice.pin(.init(chapter:word.chapter,verse:word.verse,word:word.position));return};focusID=nil;model.selected=word;lastInteraction=Date();if long || word.isMarker {annotationWordFocused=long && !word.isMarker;panel=ReaderPanel(word:word)} else {immersive=false;translationOpen=true} }
     private func openTranslation() {
         guard !model.loading else {return}
         if model.selected==nil {model.selected=model.page?.words.first(where:{$0.id==trackingID || $0.id==focusID}) ?? model.page?.words.first}

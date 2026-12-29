@@ -144,7 +144,7 @@ import SwiftUI
         }
         .onChange(of:voice.lastTake?.id) {_,_ in countTake()}
         .task(id:index) {verseText="";if let word=current.first,let verse=try? await OfflineLibrary.shared.verse(chapter:word.chapter,verse:word.verse) {verseText=verse.text}}
-        .onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}
+        .keepReading().onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}
         }
     }
 }

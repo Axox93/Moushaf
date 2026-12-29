@@ -25,7 +25,9 @@ import SwiftData
     @State private var error:String?
     @State private var existingID:UUID?
     @State private var tafsir=false
-    @State private var choosing=false
+    @State private var media=AnnotationAudio()
+    @State private var advanced=false
+    @State private var wholeVerse=false
     @State private var loaded=false
     @State private var highlightEnabled=true
     @State private var highlightChanged=false
@@ -37,70 +39,91 @@ import SwiftData
     @Query private var folders:[BookmarkCollection]
     @AppStorage("noteFolders") private var assignments=Data()
     private var mapping:[String:String] {(try? JSONDecoder().decode([String:String].self,from:assignments)) ?? [:]}
-    private var verseIDs:Set<String> {Set(page.words.filter {$0.verseKey==word.verseKey}.map(\.id))}
+    private var verseIDs:Set<String> {Set(page.words.filter {$0.verseKey==word.verseKey && !$0.isMarker}.map(\.id))}
     private var selectedWords:[QuranWord] {page.words.filter {selected.contains($0.id)}}
     var body:some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing:12) {
                     Text("\(ChapterNames.name(word.chapter)) · \(word.verseKey) · Page \(page.id)").font(.subheadline).foregroundStyle(.secondary)
-                    ArabicExcerpt(reference:word.verseKey,selected:selected).studyCard()
-                    Picker("Type",selection:$category){Text("Erreur").tag(0);Text("Hésitation").tag(1);Text("Note").tag(4)
-                        if ![0,1,4].contains(category){Text("Autre").tag(category)}
-                    }.pickerStyle(.segmented)
-                    quickActions
-                    selectionCard
+                    AnnotationSelection(words:page.words.filter{$0.verseKey==word.verseKey && !$0.isMarker},selected:$selected,tint:Palette.categories[color].opacity(highlightEnabled ? opacity:0))
+                    HStack {kind("Erreur",0,.red,"xmark.circle");kind("Hésitation",1,.orange,"pause.circle");kind("Note",4,.blue,"pencil")}
                     highlightCard
-                    HStack {Text("Catégorie").font(.headline);Spacer();Picker("Catégorie",selection:$category) {ForEach(0..<7,id:\.self) {Text(Palette.categoryNames[$0]).tag($0)}}.labelsHidden().pickerStyle(.menu)}.studyCard()
-                    VStack(alignment:.leading,spacing:9) {
-                        Text("Note personnelle").font(.headline)
-                        ZStack(alignment:.topLeading) {if note.isEmpty {Text("Écrire une note…").font(.subheadline).foregroundStyle(.secondary).padding(8)};TextEditor(text:$note).scrollContentBackground(.hidden).frame(minHeight:74).accessibilityLabel("Ma note")}.padding(3).background(Palette.ivory,in:RoundedRectangle(cornerRadius:10))
-                        Text("\(note.count) caractères").font(.caption)
+                    if category != 4 {
+                        VStack(alignment:.leading){
+                            Text("Préciser l’erreur").font(.subheadline.bold())
+                            ArabicWordFlow(spacing:5,rightToLeft:false){
+                                ForEach(["Oubli","Confusion","Tajwid","Prononciation","Inversion"],id:\.self){tag in
+                                    Button((media.tagSet.contains(tag) ? "✓ ":"")+tag){if media.tagSet.contains(tag){media.tagSet.remove(tag)}else{media.tagSet.insert(tag)}}.font(.caption2).padding(6).background(media.tagSet.contains(tag) ? Palette.categories[color].opacity(0.25):Color.secondary.opacity(0.07),in:Capsule())
+                                }
+                            }
+                        }.studyCard()
+                    }
+                    quickActions
+                    HStack{
+                        TextField("Ajouter une note…",text:$note,axis:.vertical).accessibilityLabel("Ma note")
+                        if media.memo != nil || media.draft != nil {Button("Réécouter",systemImage:"play.circle"){media.hear()}.labelStyle(.iconOnly)}
+                        Button("Note vocale",systemImage:media.recorder==nil ? "mic":"stop.fill"){media.record()}.labelStyle(.iconOnly)
+                    }.studyCard()
+                    if !media.message.isEmpty {Text(media.message).font(.caption)}
+                    DisclosureGroup("Options avancées",isExpanded:$advanced) {
+                        HStack {Text("Opacité");Slider(value:$opacity,in:0...1);Text("\(Int(opacity*100)) %")}
+                        Toggle("Surligner",isOn:$highlightEnabled).onChange(of:highlightEnabled){highlightChanged=true}
                         HStack {TextField("Dossier",text:$folder);Menu("Choisir"){Button("Sans dossier"){folder=""};ForEach(Array(Set(folders.map(\.name)+Array(mapping.values))).sorted(),id:\.self){f in Button(f){folder=f}}}}
                         Divider();Toggle("À revoir manuellement",isOn:$review).font(.subheadline.bold())
                     }.studyCard()
-                    VStack(spacing:13) {
+                    if existingID != nil {VStack(spacing:13) {
                         Button(role:.destructive,action:erase) {Label("Retirer le surlignage",systemImage:"eraser").frame(maxWidth:.infinity,alignment:.leading)}
                         Divider()
                         Button(role:.destructive,action:deleteNote) {Label("Supprimer la note",systemImage:"trash").frame(maxWidth:.infinity,alignment:.leading)}
                     }.studyCard()
+                    }
                     if let undo {HStack {Text("Surlignage retiré").font(.caption);Spacer();Button("Annuler le retrait") {do {try AnnotationService.restore(undo,context:context);self.undo=nil;highlightEnabled=true} catch {self.error=error.localizedDescription}}}.font(.subheadline)}
                     if let error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(16)
             }.scrollDismissesKeyboard(.interactively).background(Palette.ivory).navigationTitle(existingID==nil ? "Nouvelle annotation":"Modifier").navigationBarTitleDisplayMode(.inline)
-                .toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {dismiss()}};ToolbarItem(placement:.confirmationAction) {Button("Enregistrer",action:save).disabled(selected.isEmpty)}}
+                .toolbar {ToolbarItem(placement:.cancellationAction) {Button("Annuler") {media.close();dismiss()}};ToolbarItem(placement:.confirmationAction) {Menu {
+                    Button("Écouter"){media.play(word,ranges:nil,count:1)}
+                    Button("Tafsir"){tafsir=true};Button("Favoris"){bookmark=true}
+                } label:{Image(systemName:"ellipsis")}}}
                 .sheet(isPresented:$bookmark){BookmarkChooser(target:BookmarkTarget(page:page.id,word:word.id))}.onAppear(perform:load)
                 .fullScreenCover(isPresented:$tafsir) {UnifiedTafsirReader(reference:word.verseKey)}
-                .sheet(isPresented:$choosing) {AnnotationWordPicker(words:page.words.filter {$0.verseKey==word.verseKey && !$0.isMarker},reference:word.verseKey,selection:$selected,onDone:{selectionChanged=true})}
+                .onChange(of:selected){selectionChanged=true}
+                .onDisappear{media.stop()}
+                .confirmationDialog("Repères indisponibles",isPresented:$wholeVerse){Button("Répéter le verset entier ×\(media.loops)"){media.play(word,ranges:nil,count:media.loops)}}
+                .safeAreaInset(edge:.bottom){Button("Enregistrer l’annotation",systemImage:"checkmark",action:save).buttonStyle(StudyPrimaryButton()).disabled(selected.isEmpty).padding(.horizontal).padding(.vertical,6).background(Palette.ivory)}
         }.tint(Palette.burgundy).presentationDetents([.large]).presentationDragIndicator(.visible)
     }
-    private var quickActions:some View {
-        HStack(spacing:9) {
-            quick("Lire le Tafsir","book") {tafsir=true}
-            quick("Écouter","play") {dismiss();Task {await AudioPlayer.shared.listen(word.chapter,word.verse)}}
-            quick("Favoris","bookmark") {bookmark=true}
+    private func kind(_ title:String,_ value:Int,_ hue:Color,_ icon:String)->some View {
+        Button{category=value;color=value;colorChanged=true;highlightEnabled=true} label:{
+            VStack{Image(systemName:icon);Text(title).font(.caption.bold())}.foregroundStyle(hue).frame(maxWidth:.infinity).padding(.vertical,9).background(hue.opacity(category==value ? 0.21:0.08),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(category==value ? hue:.clear))
         }
     }
-    private func quick(_ title:String,_ symbol:String,action:@escaping ()->Void)->some View {Button(action:action) {VStack(spacing:8) {Image(systemName:symbol).font(.system(size:24));Text(title).font(.system(size:12,weight:.medium))}.frame(maxWidth:.infinity,minHeight:68).padding(5).background(Palette.burgundy.opacity(0.035),in:RoundedRectangle(cornerRadius:15))}.buttonStyle(.plain)}
-    private var selectionCard:some View {
-        VStack(alignment:.leading,spacing:10) {
-            Text("Sélection").font(.headline)
-            HStack(spacing:8) {
-                Button {selected=verseIDs;selectionChanged=true} label:{Label("Verset entier",systemImage:selected==verseIDs ? "largecircle.fill.circle" : "circle").font(.subheadline).frame(maxWidth:.infinity).padding(9).background(selected==verseIDs ? Palette.burgundy.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:11)).overlay(RoundedRectangle(cornerRadius:11).stroke(selected==verseIDs ? Palette.burgundy : .gray.opacity(0.18)))}
-                Button {choosing=true} label:{Label("Mots choisis",systemImage:selected != verseIDs ? "largecircle.fill.circle" : "circle").font(.subheadline).frame(maxWidth:.infinity).padding(9).overlay(RoundedRectangle(cornerRadius:11).stroke(selected != verseIDs ? Palette.burgundy : .gray.opacity(0.18)))}
-            }.buttonStyle(.plain)
-            HStack {let count=selectedWords.filter {!$0.isMarker}.count;Text(count==1 ? "1 mot sélectionné" : "\(count) mots sélectionnés").font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("annotation-selected-count");Spacer();Button("Modifier") {choosing=true}.font(.caption.bold())}
-            if selectedWords.count==1,let picked=selectedWords.first,!picked.isMarker {ArabicWordLabel(word:picked,size:38).frame(maxWidth:.infinity)}
-        }.studyCard()
+    private var quickActions:some View {
+        HStack{
+            if media.loading || media.deck.playing != 0 {Button("Arrêter"){media.stop()}}
+            else {Button{media.play(word,ranges:nil,count:1)} label:{VStack{Image(systemName:"play");Text("Écouter")}}}
+            Spacer()
+            Menu {
+                ForEach([3,5,10],id:\.self){n in
+                    Button("Répéter ×\(n)"){
+                        media.loops=n
+                        if selected==verseIDs {media.play(word,ranges:nil,count:n)}
+                        else if let ranges=AnnotationAudio.ranges(selectedWords){media.play(word,ranges:ranges,count:n)}
+                        else {wholeVerse=true}
+                    }
+                }
+            } label:{VStack{Image(systemName:"repeat");Text("Répéter ×\(media.loops)")}}.disabled(selected.isEmpty)
+            Spacer()
+            Button{tafsir=true} label:{VStack{Image(systemName:"book");Text("Tafsir")}}
+        }.font(.caption.bold()).studyCard()
     }
     private var highlightCard:some View {
         VStack(alignment:.leading,spacing:12) {
-            HStack {Text("Surlignage").font(.headline);Spacer();Toggle("Surligner la sélection",isOn:Binding(get:{highlightEnabled},set:{highlightEnabled=$0;highlightChanged=true})).labelsHidden()}
+            HStack {Text("Surlignage").font(.headline);Spacer();Button("Options",systemImage:"slider.horizontal.3"){advanced.toggle()}.labelStyle(.iconOnly)}
             HStack(spacing:0) {ForEach(0..<7,id:\.self) {i in
                 Button {color=i;colorChanged=true;highlightEnabled=true;highlightChanged=true} label:{Circle().fill(Palette.categories[i]).frame(width:31,height:31).overlay {if color==i {Image(systemName:"checkmark").font(.subheadline.bold()).foregroundStyle(.black)}}.padding(4).overlay(Circle().stroke(color==i ? Palette.categories[i] : .clear,lineWidth:2))}.buttonStyle(.plain).accessibilityLabel("Couleur \(Palette.categoryNames[i])");if i<6 {Spacer(minLength:0)}
             }}
-            HStack {Text("Opacité").font(.subheadline);Slider(value:$opacity,in:0...1).accessibilityLabel("Opacité");Text("\(Int(opacity*100)) %").font(.caption).frame(width:40)}
-            Text("Aperçu de la sélection").font(.subheadline).padding(10).frame(maxWidth:.infinity,alignment:.leading).background(Palette.categories[color].opacity(highlightEnabled ? opacity : 0),in:RoundedRectangle(cornerRadius:9))
         }.studyCard()
     }
     private func load() {
@@ -114,7 +137,7 @@ import SwiftData
                 let ids=Set(page.words[min(a,b)...max(a,b)].map(\.id));let covered=ids.subtracting(item.excludedWordIDs);let scope=covered.isEmpty ? ids : covered
                 // A word edit must not shrink a wider note or erase neighboring highlights.
                 // Saving creates an override for the selected word; the original note stays intact.
-                if scope.isSubset(of:verseIDs) && (!focusTouchedWord || scope==[word.id]) {existingID=item.id;folder=mapping[item.id.uuidString] ?? "";note=item.note;selected=scope}
+                if scope.isSubset(of:verseIDs) && (!focusTouchedWord || scope==[word.id]) {existingID=item.id;media.load(item.id);folder=mapping[item.id.uuidString] ?? "";note=item.note;selected=scope.intersection(verseIDs)}
             }
         } catch {self.error=error.localizedDescription}
     }
@@ -131,9 +154,9 @@ import SwiftData
             else {item=Annotation(startID:first.id,endID:last.id,page:page.id,note:note,category:category,review:review);context.insert(item)}
             if existingID==nil || selectionChanged {item.startID=first.id;item.endID=last.id}
             if highlightEnabled && (existingID==nil || selectionChanged || highlightChanged || colorChanged) {_ = try AnnotationService.remove(words:selected,page:page,context:context,excluding:[item.id],saveChanges:false)}
-            if selectionChanged || (highlightChanged && highlightEnabled) {if let a=page.words.firstIndex(where:{$0.id==item.startID}),let b=page.words.firstIndex(where:{$0.id==item.endID}) {item.excludedWordIDs=page.words[min(a,b)...max(a,b)].map(\.id).filter {!selected.contains($0)}}}
+            if existingID==nil || selectionChanged || (highlightChanged && highlightEnabled) {if let a=page.words.firstIndex(where:{$0.id==item.startID}),let b=page.words.firstIndex(where:{$0.id==item.endID}) {item.excludedWordIDs=page.words[min(a,b)...max(a,b)].map(\.id).filter {!selected.contains($0)}}}
             item.note=note;item.category=category;item.opacity=opacity;item.review=review;item.highlighted=highlightEnabled;item.modified=Date()
-            try context.save();var map=mapping;map[item.id.uuidString]=folder.isEmpty ? nil:folder;assignments=try JSONEncoder().encode(map);AnnotationStyle.setColor(color,for:item.id);dismiss()
+            try context.save();var map=mapping;map[item.id.uuidString]=folder.isEmpty ? nil:folder;assignments=try JSONEncoder().encode(map);AnnotationStyle.setColor(color,for:item.id);existingID=item.id;try media.commit(item.id);media.close();dismiss()
         } catch {context.rollback();self.error=error.localizedDescription}
     }
 }

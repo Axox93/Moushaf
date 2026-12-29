@@ -21,7 +21,7 @@ struct ChildGame:View {
     private func read(){
         if kind==2 {sound.play(c,v)}
         else if kind==4,let a=answers.first {sound.say(a,arabic:true)}
-        else {sound.say(prompt+(kind==6 ? ". "+clue:""))}
+        else {sound.say(kind==6 ? clue+". "+prompt:prompt)}
     }
     private func next(){
         sound.stop();finished=false;used=[];first=nil;message="";clue="";choices=[];answers=[]
@@ -67,7 +67,23 @@ struct ChildGame:View {
             let b=FrenchTranslation.verse("\(c):2") ?? ""
             guard !a.isEmpty,!b.isEmpty else {prompt="Traduction indisponible";return}
             clue="Dans \(ChapterNames.name(c)), le premier verset signifie, selon la traduction de Hamidullah : \(a)"
-            answers=[a];choices=[a,b].shuffled()
+            switch c {
+            case 112:
+                clue="Cette sourate nous apprend qu’Allah est unique et que personne ne Lui est égal. (112, versets 1 et 4)"
+                prompt="Que nous apprend Al-Ikhlas ?"
+                answers=["Allah est unique"];choices=answers+["Elle raconte un voyage"]
+            case 113:
+                clue="Dans Al-Falaq, nous demandons au Seigneur de l’aube de nous protéger du mal, notamment de l’envie. (113, versets 1 et 5)"
+                prompt="Que demandons-nous dans Al-Falaq ?"
+                answers=["La protection"];choices=answers+["Un trésor"]
+            case 114:
+                clue="Dans An-Nas, nous demandons au Seigneur des hommes de nous protéger des mauvais conseils. (114, versets 1 à 5)"
+                prompt="Auprès de qui cherchons-nous protection ?"
+                answers=["Du Seigneur des hommes"];choices=answers+["D’un roi de la terre"]
+            default:
+                answers=[a];choices=[a,b]
+            }
+            choices.shuffle()
         }
         round="game-\(kind)-\(c)-\(v)-"+(answers.first ?? choices.first ?? "")
         if child.spoken || kind==2 || kind==4 {read()}

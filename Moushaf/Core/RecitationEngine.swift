@@ -247,6 +247,23 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
 }
 
 @MainActor @Observable final class RecitationController {
+    var pageGate:PageVoiceGate?
+    private var pageAlerts=Set<String>()
+    private var leaving=false
+    func leavePage() async {
+        leaving=true
+        if active || state == .paused {await stop()}
+        let keep=Set(deferred.map(\.id))
+        do {try LearningProgramStore.shared.closePageDoubts(pageAlerts.subtracting(keep))}
+        catch {self.error=error.localizedDescription}
+        pageAlerts=[];alerts=[];pageGate=nil;allowedWordIDs=[];location=nil;visiblePageStart=nil
+        relocationCandidate=nil;coveredWords=[];spanOrigin=nil;spanEnd=nil
+        leaving=false
+    }
+    func pin(_ p:RecitationLocation) {
+        guard active,allowedWordIDs?.contains(p.wordID)==true else{return}
+        pageGate?.pin(p.wordID);location=p;relocationCandidate=nil;state = .uncertain
+    }
     var visiblePageStart:RecitationLocation?
     /// Optional assignment scope: context visible on the full page is not part of the exercise.
     var allowedWordIDs:Set<String>?
@@ -361,6 +378,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard !active else { return }
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
         let token=UUID();generation=token;state = .preparing;progress=0
+        pageGate?.uncertain()
         self.passage=passage
         if !resuming {originalPassage=passage;sessionID=UUID()}
         if let passage,location?.chapter != passage.chapter {location=nil;relocationCandidate=nil}
@@ -405,7 +423,12 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         switch signal {
         case .level(let value):level=value
         case .position(let value,let stable,let start):
-            guard stable else { return }
+            guard stable else {pageGate?.uncertain();return}
+            if pageGate != nil {
+                guard !leaving,pageGate?.accept(value.wordID,start:start?.wordID)==true else {state = .uncertain;return}
+                relocationCandidate=nil;location=value;state = .listening
+                cover(start,through:value);stableWords.insert(value.wordID);return
+            }
             if let floor=visiblePageStart,(value.chapter,value.verse)<(floor.chapter,floor.verse) {
                 let expected=location ?? floor
                 consume(.alert(.init(id:"\(practiceID ?? sessionID.uuidString)-previous-page-\(expected.reference)-\(value.reference)",location:expected,rule:"wrong_word",label:"Retour à un verset précédent · \(value.reference)")))
@@ -417,8 +440,10 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             relocationCandidate=nil;location=value;state = .listening
             cover(start,through:value)
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
-        case .uncertain:state = .uncertain
+        case .uncertain:pageGate?.uncertain();state = .uncertain
         case .alert(let value):if correctionPolicy.allows(value.rule) && (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
+            guard !leaving,pageGate?.allows(value.location.wordID) != false else{return}
+            if pageGate != nil {pageAlerts.insert(value.id)}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {alerts.append(value);if active {notifyError()}}

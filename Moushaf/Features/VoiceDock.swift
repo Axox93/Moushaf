@@ -32,6 +32,7 @@ import SwiftUI
     private var alert:RecitationAlert? {(voice.active ? voice.alerts : voice.reviewQueue).last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
     var body:some View {
         VStack(spacing:5) {
+            if voice.active,let gate=voice.pageGate {Text(gate.label).font(.caption2).foregroundStyle(.secondary)}
             if let alert {
                 Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("À vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
@@ -92,7 +93,7 @@ import SwiftUI
         .safeAreaInset(edge:.top) {
             if voice.state == .paused {Button("Terminer la séance",systemImage:"stop.circle"){Task {await voice.stop()}}.font(.caption)}
         }
-        .sheet(isPresented:$verification) {
+        .keepReading().sheet(isPresented:$verification) {
             VerseVerification(voice:voice,allowed:allowedWordIDs,confirm:confirm,settings:{details=true},resume:{
                 verification=false
                 Task {await voice.resume()}

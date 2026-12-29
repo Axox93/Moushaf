@@ -2,6 +2,29 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class ChildModeTests:XCTestCase {
+    func testPage486AndManualSync(){
+        var gate=PageVoiceGate(ids:(1...12).map{"42:29:\($0)"})
+        for i in [3,5,6]{XCTAssertFalse(gate.accept("42:\(i):1",start:nil))}
+        XCTAssertFalse(gate.accept("42:29:5",start:nil))
+        XCTAssertFalse(gate.accept("42:29:6",start:nil))
+        XCTAssertTrue(gate.accept("42:29:7",start:nil))
+        for i in [3,5,6]{XCTAssertFalse(gate.allows("42:\(i):1"))}
+        gate.uncertain()
+        XCTAssertFalse(gate.allows("42:29:7"))
+        gate.pin("42:29:2")
+        XCTAssertFalse(gate.accept("42:29:3",start:nil))
+        XCTAssertTrue(gate.accept("42:29:4",start:nil))
+    }
+    func testForecastExcludesWeekends()throws{
+        let cal=Calendar(identifier:.gregorian)
+        let fri=try XCTUnwrap(cal.date(from:DateComponents(year:2027,month:1,day:1)))
+        let clock=LearningClock(now:{fri},calendar:cal)
+        var c=LearningConfiguration()
+        c.setRhythm("Intensif",unit:"Pages");c.weekdays=[2,3,4,5,6];c.quantity=2
+        let words=(1...4).map{LearningWord(id:"\($0)",page:$0,line:1,chapter:1,verse:$0,position:1)}
+        let e=try XCTUnwrap(GoalFinish.calculate(config:c,candidates:words,known:["1"],clock:clock,skipToday:false))
+        XCTAssertEqual(e.percent,25);XCTAssertEqual(e.sessions,2);XCTAssertEqual(e.date,clock.adding(3,to:fri))
+    }
     func testLessonAndReview() {
         let start=Calendar.current.startOfDay(for:Date())
         var p=ChildPath()
@@ -13,6 +36,9 @@ import XCTest
             XCTAssertEqual(p,once)
         }
         XCTAssertTrue(p.learned)
+        let before=p
+        p.advance(key:p.key,count:3,date:start)
+        XCTAssertEqual(p,before)
         for day in [1,3,7] {
             let date=Calendar.current.date(byAdding:.day,value:day,to:start)!
             XCTAssertEqual(p.due,date)

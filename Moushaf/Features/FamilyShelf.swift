@@ -10,6 +10,7 @@ struct ChildPath:Codable,Equatable {
     mutating func advance(key:String,count:Int,date:Date,assisted:Bool=false){
         guard key==self.key,count>0 else{return}
         if stage<3 {stage+=1;return}
+        if let due,date<due {return}
         if verse<count {verse+=1;stage=learned ? 4:0;return}
         if let due {
             guard date>=due else{return}
@@ -29,6 +30,7 @@ struct ChildProfile:Codable,Identifiable {
     var paths=[Int:ChildPath]()
     var games=Set(0..<6)
     var prizes=Set<String>()
+    var activity:[Date] = []
     var placements=[Int:CGPoint]()
     var mission:Int {
         if chapters.contains(current),let path=paths[current],!path.learned || (path.due ?? .distantFuture)<=Date(){return current}
@@ -100,6 +102,8 @@ struct ChildEditor:View {
                 ForEach(0..<6,id:\.self){i in Toggle(ChildProfile.gamesList[i],isOn:Binding(get:{child.games.contains(i)},set:{on in if on {child.games.insert(i)}else{child.games.remove(i)}}))}
             }
             Section("Suivi parental"){
+                let week=child.activity.filter{Calendar.current.isDate($0,equalTo:Date(),toGranularity:.weekOfYear)}
+                Text("\(week.count) étapes cette semaine · \(child.prizes.count) étoiles")
                 ForEach(child.chapters,id:\.self){c in
                     let path=child.paths[c] ?? ChildPath()
                     Text("\(ChapterNames.name(c)) · v. \(path.verse) · \(path.reviews) révisions")

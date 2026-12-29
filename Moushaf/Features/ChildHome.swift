@@ -93,6 +93,13 @@ struct ChildGarden:View {
             VStack(spacing:18){
                 Picker("Univers",selection:$child.world){ForEach(0..<4,id:\.self){i in Text(ChildProfile.worlds[i]).tag(i)}}.pickerStyle(.segmented)
                 ChildBanner(child:child)
+                HStack{
+                    ForEach(-6...0,id:\.self){offset in
+                        let date=Calendar.current.date(byAdding:.day,value:offset,to:Date()) ?? Date()
+                        let active=child.activity.contains{Calendar.current.isDate($0,inSameDayAs:date)}
+                        VStack{Text(date.formatted(.dateTime.weekday(.narrow)));Image(systemName:active ? "checkmark.circle.fill":"circle").foregroundStyle(active ? Color.green:Color.gray)}.frame(maxWidth:.infinity)
+                    }
+                }
                 if child.reviews>0 {
                     GeometryReader {g in
                         ZStack {
@@ -145,26 +152,29 @@ struct ChildLesson:View {
     let c:Int
     let solo:Bool
     @State private var sound=KidSound()
-    @State private var voice=RecitationController()
+    @State private var voice=RecitationController(notifyError:{})
     @State private var message=""
     @State private var busy=false
     @State private var ended=false
     @State private var freeVerse=1
+    @State private var hidden=true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     private var path:ChildPath {child.paths[c] ?? ChildPath()}
     private var stage:Int {solo ? 3:path.stage}
-    private var v:Int {solo ? freeVerse:path.verse}
+    private var v:Int {solo || (path.due ?? .distantPast)>Date() ? freeVerse:path.verse}
     private var count:Int {ChildProfile.catalog.first{$0.id==c}?.verseCount ?? 0}
     private var prompt:String {["Écoute le verset","Répète après le récitateur","Mémorise sans regarder","Récite tout seul","Révise ce verset"][stage]}
     private func advance(_ token:String,parent:Bool=false){
         guard token==path.key,!ended else{return}
         sound.stop()
-        if solo {if freeVerse<count {freeVerse+=1}else{ended=true};return}
+        if solo || (path.due ?? .distantPast)>Date() {if freeVerse<count {freeVerse+=1}else{ended=true};return}
         var next=path
         next.advance(key:token,count:count,date:Date(),assisted:parent)
         if next==path {ended=true;return}
         child.prizes.insert("\(c)-\(token)")
+        hidden=true
+        child.activity.append(Date())
         child.paths[c]=next
         if next.learned && next.verse==1 {ended=true}
         message=""
@@ -176,13 +186,16 @@ struct ChildLesson:View {
                 if ended {
                     Text("Bravo \(child.name) !").font(.title.bold())
                     Text("Ton parcours est enregistré.")
+                    if path.learned {Text(child.symbol).font(.system(size:72));Text("Une réussite de plus !")}
+                    else {Text("🌱").font(.system(size:72));Text("Ta plante grandit")}
                     Button("Retour"){dismiss()}
                 } else {
                     Text("\(ChapterNames.name(c)) · \(v) / \(count)").font(.headline)
                     ProgressView(value:Double(v-1),total:Double(max(1,count)))
                     Button(prompt,systemImage:"speaker.wave.2"){sound.say(prompt)}.disabled(voice.active)
-                    if stage<2 {ArabicExcerpt(reference:"\(c):\(v)",selected:[])} else {Image(systemName:"eye.slash").font(.largeTitle).padding()}
+                    if stage<2 || (stage==2 && !hidden) {ArabicExcerpt(reference:"\(c):\(v)",selected:[])} else {Image(systemName:"eye.slash").font(.largeTitle).padding()}
                     Button("Écouter le verset",systemImage:"headphones"){sound.play(c,v)}.disabled(voice.active)
+                    if stage==2 {Button(hidden ? "Un indice":"Masquer"){hidden.toggle()}}
                     let token=path.key
                     if stage<3 {
                         Button("J’ai terminé"){advance(token)}
@@ -211,7 +224,7 @@ struct ChildLesson:View {
                     if let due=path.due {Text("Révision le \(due.formatted(date:.abbreviated,time:.omitted))").font(.caption)}
                 }
             }.padding().buttonStyle(.borderedProminent).controlSize(.large).disabled(busy)
-        }.navigationTitle("Mon aventure").onAppear{
+        }.keepReading().navigationTitle("Mon aventure").onAppear{
             if !solo {child.current=c;if child.paths[c]==nil {child.paths[c]=ChildPath()}}
         }.task(id:"\(stage)-\(v)"){if child.spoken && !ended {sound.say(prompt)}}
         .task{try? await Task.sleep(for:.seconds(child.minutes*60));if !Task.isCancelled {ended=true;sound.stop();await voice.stop()}}

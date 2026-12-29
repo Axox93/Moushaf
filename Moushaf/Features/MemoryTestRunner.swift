@@ -94,7 +94,7 @@ struct TestFeedbackSettings:View {
         .onChange(of:voice.location) {_,_ in updateEvidence()}
         .onChange(of:voice.alerts) {_,_ in updateEvidence()}
         .onChange(of:voice.state) {_,state in if state == .failed {unavailable=true;message=voice.error ?? "Le moteur vocal est indisponible. Cette réponse ne sera pas notée."}}
-        .onDisappear {autoAdvance?.cancel();endTask?.cancel();generation=UUID();Task {await voice.dispose();AudioPlayer.shared.close()}}
+        .keepReading().onDisappear {autoAdvance?.cancel();endTask?.cancel();generation=UUID();Task {await voice.dispose();AudioPlayer.shared.close()}}
     }
     private var paper:Color {
         switch theme {case "Nuit":Color(red:0.10,green:0.075,blue:0.10);case "OLED":.black;case "Papier":Color(red:0.97,green:0.94,blue:0.85);case "Sépia":Color(red:0.95,green:0.88,blue:0.76);case "Crème":Color(red:1,green:0.98,blue:0.93);default:.white}

@@ -26,7 +26,15 @@ import UIKit
         let original=render(false),regions=canvas.regions.map {($0.word.id,$0.rect)}
         let refined=render(true)
         XCTAssertEqual(canvas.regions.map(\.word.id),regions.map(\.0))
-        XCTAssertEqual(canvas.regions.map(\.rect),regions.map(\.1))
+        // Floating-point evaluation on Intel differed by 2.85e-14 pt.
+        // Check every component at a tolerance well below a physical pixel.
+        for (region,original) in zip(canvas.regions,regions) {
+            let a=region.rect,b=original.1
+            XCTAssertEqual(a.origin.x,b.origin.x,accuracy:1e-9)
+            XCTAssertEqual(a.origin.y,b.origin.y,accuracy:1e-9)
+            XCTAssertEqual(a.width,b.width,accuracy:1e-9)
+            XCTAssertEqual(a.height,b.height,accuracy:1e-9)
+        }
         XCTAssertNotEqual(original.pngData(),refined.pngData())
         for (name,image) in [("Page282-original",original),("Page282-affinee",refined)] {let attachment=XCTAttachment(image:image);attachment.name=name;attachment.lifetime = .keepAlways;add(attachment)}
     }

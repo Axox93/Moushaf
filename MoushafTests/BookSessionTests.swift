@@ -6,8 +6,11 @@ import UIKit
 @MainActor final class BookSessionTests:XCTestCase {
     func testQULPhraseLookup()throws {
         let index=QULPhrases.load()
-        XCTAssertTrue(index.related("2:190").contains("2:244"))
-        XCTAssertTrue(index.related("2:244").contains("2:190"))
+        XCTAssertEqual(index.count,814)
+        XCTAssertEqual(Set(index.related("2:190")),Set(["5:87","7:55"]))
+        XCTAssertFalse(index.related("34:1").isEmpty)
+        XCTAssertFalse(SimilarIndex.tokens("34:1").isEmpty)
+        XCTAssertTrue(index.related("5:87").contains("2:190"))
         XCTAssertFalse(index.related("2:190").contains("2:190"))
         XCTAssertThrowsError(try QULPhrases(data:Data("{}".utf8)))
     }

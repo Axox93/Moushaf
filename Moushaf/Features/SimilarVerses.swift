@@ -11,13 +11,14 @@ struct QULPhrases:Sendable {
     init(){}
     init(data:Data)throws {
         guard data.count<=16_000_000 else {throw CocoaError(.fileReadTooLarge)}
+        let nav=try QuranNavigation.bundled()
         let items=try JSONDecoder().decode([String:Entry].self,from:data)
         for (id,item) in items {
             let refs=item.ayah.compactMap{key,ranges -> String? in
                 let nums=key.split(separator:":").compactMap{Int($0)}
                 guard nums.count==2,key=="\(nums[0]):\(nums[1])",
-                      ranges.contains(where:{$0.count==2 && $0[0]>0 && $0[1]>=$0[0] &&
-                        VerifiedVoiceWords.words[key+":\($0[1])"] != nil}) else {return nil}
+                      let chapter=nav.chapter(nums[0]),nums[1]>0,nums[1]<=chapter.verseCount,
+                      ranges.contains(where:{$0.count==2 && $0[0]>0 && $0[1]>=$0[0]}) else {return nil}
                 return key
             }
             guard refs.count>1 else {continue}
@@ -33,7 +34,7 @@ struct QULPhrases:Sendable {
     static var local:URL {URL.applicationSupportDirectory.appendingPathComponent("qul-phrases.json")}
     static func load()->QULPhrases {
         for url in [local,Bundle.main.url(forResource:"phrases",withExtension:"json",subdirectory:"Library")].compactMap({$0}) {
-            if let parsed=try? QULPhrases(data:Data(contentsOf:url)) {return parsed}
+            if let parsed=try? QULPhrases(data:Data(contentsOf:url)),parsed.count>=814 {return parsed}
         }
         return QULPhrases()
     }
@@ -41,6 +42,21 @@ struct QULPhrases:Sendable {
 
 enum SimilarIndex {
     // Références contrôlées dans voice-word-map.json (voir MOUTACHABIHAT.md).
+    static let words:[String:String]={
+        var all=VerifiedVoiceWords.words
+        if let url=Bundle.main.url(forResource:"comparison-words",withExtension:"json",subdirectory:"Library"),
+           let data=try? Data(contentsOf:url),let extra=try? JSONDecoder().decode([String:String].self,from:data){
+            all.merge(extra){original,_ in original}
+        }
+        return all
+    }()
+    static func tokens(_ ref:String)->[(String,String)]{
+        var row=[(String,String)]()
+        while let value=words[ref+":\(row.count+1)"] {
+            row.append((ref+":\(row.count+1)",value))
+        }
+        return row
+    }
     static let pairs=["2:35|7:19","2:48|2:123","2:58|7:161","2:136|3:84","6:151|17:31"]
     static func match(_ ref:String)->String? {
         for key in pairs {
@@ -60,11 +76,11 @@ enum SimilarIndex {
     }
     static let index:[String:[String]]={
         var result=[String:[String]]()
-        for (k,_) in VerifiedVoiceWords.words {
+        for (k,_) in SimilarIndex.words {
             let ref=k.split(separator:":").prefix(2).joined(separator:":")
             guard k==ref+":1" else {continue}
             var i=1
-            while let token=VerifiedVoiceWords.words[ref+":\(i)"] {
+            while let token=SimilarIndex.words[ref+":\(i)"] {
                 result[ref,default:[]].append(normalize(token));i+=1
             }
         }
@@ -104,8 +120,8 @@ private struct PairText:View {
     let page:Int
     @State private var excerpt:QuranPage?
     var body:some View {
-        let a=ArabicExcerpt.words(ref)
-        let delta=SimilarIndex.differences(a.map{$0.1},ArabicExcerpt.words(other).map{$0.1})
+        let a=SimilarIndex.tokens(ref)
+        let delta=SimilarIndex.differences(a.map{$0.1},SimilarIndex.tokens(other).map{$0.1})
         let ids=Set(delta.map{a[$0].0})
         Group {
             if let excerpt {VerseInk(page:excerpt,selected:ids).frame(height:CGFloat(excerpt.lines.count)*49).id(ref)}
@@ -159,7 +175,7 @@ struct SimilarVerses:View {
                     }
                     DisclosureGroup("Suggestions automatiques"){
                         ForEach(results,id:\.self){r in
-                            Button {second=r;stop()} label:{Text(r+" · "+ArabicExcerpt.words(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
+                            Button {second=r;stop()} label:{Text(r+" · "+SimilarIndex.tokens(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
                         }
                     }
                     if !favorites.isEmpty {DisclosureGroup("Favoris"){ForEach(favorites,id:\.self){key in pick(key)}}}
@@ -177,7 +193,7 @@ struct SimilarVerses:View {
                         Toggle("Répéter",isOn:Binding(get:{deck.loop},set:{deck.loop=$0}))
                         Button("Ajouter à réviser"){do {try store.addRevision([first,second]);message="Ajouté au programme du jour"} catch {message=error.localizedDescription}}
                     }
-                    Text("5 paires contrôlées dans le corpus local Tanzil/QUL. Autres rapprochements par vocabulaire commun.").font(.caption).foregroundStyle(.secondary)
+                    Text("QUL · Tarteel et contributeurs · CC BY 4.0. Les suggestions automatiques utilisent le vocabulaire commun.").font(.caption).foregroundStyle(.secondary)
                 } else if tab==1 {
                     if counts.isEmpty {Text("Aucune confusion confirmée.")}
                     ForEach(counts.keys.sorted(),id:\.self){key in HStack {pick(key);Spacer();Text("\(counts[key] ?? 0) fois")}.studyCard()}
@@ -195,6 +211,7 @@ struct SimilarVerses:View {
                         defer {if granted {url.stopAccessingSecurityScopedResource()}}
                         let data=try Data(contentsOf:url,options:.mappedIfSafe)
                         let parsed=try QULPhrases(data:data)
+                        guard parsed.count>=814 else {throw CocoaError(.fileReadCorruptFile)}
                         try FileManager.default.createDirectory(at:URL.applicationSupportDirectory,withIntermediateDirectories:true)
                         try data.write(to:QULPhrases.local,options:.atomic)
                         return parsed
@@ -210,7 +227,7 @@ struct SimilarVerses:View {
             guard !a.isEmpty else {return}
             try? await Task.sleep(for:.milliseconds(180))
             guard !Task.isCancelled else {return}
-            let library=await Task.detached{QULPhrases.load()}.value
+            let library=qul.count>0 ? qul : await Task.detached{QULPhrases.load()}.value
             guard !Task.isCancelled else {return}
             qul=library
             let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
@@ -220,9 +237,9 @@ struct SimilarVerses:View {
     private var qulPanel:some View {
         let refs=qul.related(first)
         return DisclosureGroup("QUL · \(refs.count) versets liés"){
-            if qul.count<=1 {Text("Exemple QUL inclus. Importe phrases.json pour le catalogue complet.").font(.caption)}
+            Text("\(qul.count) groupes · Mutashabihat ul Quran").font(.caption)
             ForEach(refs,id:\.self){r in
-                Button {stop();second=r} label:{Text(r+" · "+ArabicExcerpt.words(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
+                Button {stop();second=r} label:{Text(r+" · "+SimilarIndex.tokens(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
             }
             Button("Importer phrases.json"){importing=true}
         }
@@ -239,7 +256,7 @@ struct SimilarVerses:View {
         }
     }
     private var exercises:some View {
-        let words=ArabicExcerpt.words(first).map{$0.1}
+        let words=SimilarIndex.tokens(first).map{$0.1}
         let n=words.count/2
         let scope=store.words.filter{$0.verseRef==first}
         return VStack(spacing:16){

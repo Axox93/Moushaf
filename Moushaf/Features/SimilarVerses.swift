@@ -12,8 +12,13 @@ enum SimilarIndex {
     }
     static let index:[String:[String]]={
         var result=[String:[String]]()
-        for (k,v) in VerifiedVoiceWords.words {
-            result[k.split(separator:":").prefix(2).joined(separator:":"),default:[]].append(normalize(v))
+        for (k,_) in VerifiedVoiceWords.words {
+            let ref=k.split(separator:":").prefix(2).joined(separator:":")
+            guard k==ref+":1" else {continue}
+            var i=1
+            while let token=VerifiedVoiceWords.words[ref+":\(i)"] {
+                result[ref,default:[]].append(normalize(token));i+=1
+            }
         }
         return result
     }()

@@ -10,8 +10,11 @@ final class ReaderJourneyTests:XCTestCase {
         for _ in 0..<3 {if later.isHittable {break};app.swipeUp()}
         let view=XCTAttachment(screenshot:app.screenshot());view.name="Tilawa-Verification";view.lifetime = .keepAlways;add(view)
         later.tap()
-        XCTAssertTrue(app.staticTexts["1 sur 1 à vérifier"].waitForExistence(timeout:12))
+        XCTAssertTrue(app.staticTexts["Doute 1 sur 1"].waitForExistence(timeout:12))
         app.buttons["Confirmer l’erreur"].tap()
+        XCTAssertTrue(app.buttons["Oubli"].waitForExistence(timeout:8))
+        app.buttons["Oubli"].tap()
+        app.buttons["Confirmer et annoter"].tap()
         XCTAssertTrue(app.buttons["Reprendre ma récitation"].exists)
         app.terminate()
         app.launchArguments=["--uitest-screen-NotesList"]
@@ -387,6 +390,7 @@ final class ReaderJourneyTests:XCTestCase {
         let app=XCUIApplication();app.launchArguments=["--uitest-page-2"];app.launch()
         let word=app.buttons["quran-word-2:3:1"]
         XCTAssertTrue(word.waitForExistence(timeout:15));word.press(forDuration:0.6)
+        XCTAssertTrue(app.buttons["Annoter le passage"].waitForExistence(timeout:6));app.buttons["Annoter le passage"].tap()
         let note=app.textViews["Ma note"]
         let expectedNote="Note conservée après suppression"
         for _ in 0..<4 {if note.isHittable {break};app.swipeUp()}
@@ -395,6 +399,7 @@ final class ReaderJourneyTests:XCTestCase {
         app.buttons["Enregistrer"].tap()
         XCTAssertTrue(word.waitForExistence(timeout:5));XCTAssertEqual(word.value as? String,"Surlignage personnel")
         word.press(forDuration:0.6)
+        XCTAssertTrue(app.buttons["Annoter le passage"].waitForExistence(timeout:6));app.buttons["Annoter le passage"].tap()
         XCTAssertTrue(note.waitForExistence(timeout:5))
         assertNoteText(note,expectedNote,stage:"After the first save, before erasing")
         let erase=app.buttons["Retirer le surlignage"]
@@ -404,6 +409,7 @@ final class ReaderJourneyTests:XCTestCase {
         app.terminate();app.launch()
         XCTAssertTrue(word.waitForExistence(timeout:15));XCTAssertEqual(word.value as? String,"Sans surlignage personnel")
         word.press(forDuration:0.6)
+        XCTAssertTrue(app.buttons["Annoter le passage"].waitForExistence(timeout:6));app.buttons["Annoter le passage"].tap()
         XCTAssertTrue(note.waitForExistence(timeout:5))
         assertNoteText(note,expectedNote,stage:"After highlight removal and relaunch")
         app.buttons["Annuler"].firstMatch.tap()

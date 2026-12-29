@@ -39,9 +39,28 @@ struct PlannedPage:Identifiable {
     let open:(StudySessionDestination)->Void
     @State private var all=false
     @State private var pages:[PlannedPage]=[]
+    @State private var full=[PlannedPage]()
+    @State private var search=""
+    private func loadAll(){
+        guard let config=store.archive.configuration else {full=pages;return}
+        let targets=config.candidateWords(from:store.words,navigation:try? QuranNavigation.bundled())
+        let learned=store.learned
+        var result=pages
+        for review in [false,true] {
+            let shown=Set(pages.filter{($0.block != .sabaq)==review}.flatMap{$0.words.map(\.id)})
+            let pool=(review ? store.words:targets).filter{learned.contains($0.id)==review && !shown.contains($0.id)}
+            let groups=Dictionary(grouping:pool,by:\.page)
+            var seen=Set<Int>()
+            for w in pool where seen.insert(w.page).inserted {
+                let row=(groups[w.page] ?? []).sorted{($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+                result.append(.init(words:row,block:review ? .manzil:.sabaq,completed:[]))
+            }
+        }
+        full=result
+    }
     var body:some View {
         VStack(spacing:6) {
-            if !pages.isEmpty {
+            if store.archive.configuration != nil {
                 HStack {Text("Mon programme").font(.headline);Spacer();Button("Tout voir ›"){all=true}.font(.caption.bold())}
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack {ForEach(pages) {p in card(p).frame(width:164)}}
@@ -63,7 +82,7 @@ struct PlannedPage:Identifiable {
             }
             pages=result
         }
-        .sheet(isPresented:$all) {NavigationStack {ScrollView {LazyVStack {ForEach(pages) {card($0)}}.padding()}.navigationTitle("Mon programme").toolbar {Button("Fermer"){all=false}}}}
+        .sheet(isPresented:$all) {NavigationStack {ScrollView {LazyVStack {ForEach(full.filter{p in search.isEmpty || p.words.first.map{String($0.page)==search || ChapterNames.name($0.chapter).localizedStandardContains(search)}==true}) {card($0)}}.padding()}.task{loadAll()}.searchable(text:$search).navigationTitle("Mon programme").toolbar {Button("Fermer"){all=false}}}}
     }
     @ViewBuilder private func card(_ page:PlannedPage)->some View {
         if let w=page.pending.first ?? page.words.first {
@@ -134,6 +153,18 @@ struct PlannedPage:Identifiable {
                 metric(String(results.filter {$0.block != .sabaq}.count),"Révisions")
                 metric(String(Set(parts.map(\.verseRef)).count),"À revoir")
                 metric(results.first.map {$0.activeSeconds>0 ? "\(Int($0.activeSeconds)/60) min \(Int($0.activeSeconds)%60) s":"—"} ?? "—","Dernière séance")
+            }
+            let ranked=results.filter{$0.unrated != true}.prefix(8)
+            if !ranked.isEmpty {
+                VStack(alignment:.leading){
+                    Text("Évolution des dernières séances").font(.caption.bold())
+                    HStack(alignment:.bottom){
+                        ForEach(Array(ranked.reversed())){r in
+                            let i=LearningGrade.allCases.firstIndex(of:r.grade) ?? 0
+                            RoundedRectangle(cornerRadius:4).fill([Color.red,.orange,.mint,.green][i]).frame(height:CGFloat(i+1)*12).accessibilityLabel(r.grade.rawValue)
+                        }
+                    }
+                }.studyCard()
             }
             Text("Parcours de la page").font(.headline)
             if list.isEmpty {Text("Aucune séance ni erreur sur cette page.").studyCard()}

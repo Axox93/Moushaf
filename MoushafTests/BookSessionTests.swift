@@ -4,6 +4,13 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class BookSessionTests:XCTestCase {
+    func testQULPhraseLookup()throws {
+        let index=QULPhrases.load()
+        XCTAssertTrue(index.related("2:190").contains("2:244"))
+        XCTAssertTrue(index.related("2:244").contains("2:190"))
+        XCTAssertFalse(index.related("2:190").contains("2:190"))
+        XCTAssertThrowsError(try QULPhrases(data:Data("{}".utf8)))
+    }
     func testArabicBookOrderAndBoundaries() {
         XCTAssertEqual(MushafBookOrder.before(520),521);XCTAssertEqual(MushafBookOrder.after(520),519)
         XCTAssertNil(MushafBookOrder.before(604));XCTAssertNil(MushafBookOrder.after(1))
@@ -12,13 +19,23 @@ import UIKit
     }
     func testPreparedPageCacheContainsRealNeighborsAndStaysBounded()async throws {
         let reader=ReaderModel();await reader.load(520)
-        XCTAssertEqual(Set(reader.bookPages.keys),[519,520,521]);XCTAssertEqual(reader.page?.id,520)
+        XCTAssertEqual(Set(reader.bookPages.keys),[518,519,520,521,522]);XCTAssertEqual(reader.page?.id,520)
         XCTAssertTrue(try XCTUnwrap(reader.bookPages[520]).page.words.contains {$0.id=="50:36:1"})
         reader.adoptPreparedPage(521);XCTAssertEqual(reader.page?.id,521)
-        await reader.load(521);XCTAssertEqual(Set(reader.bookPages.keys),[520,521,522])
-        await reader.load(604);XCTAssertEqual(Set(reader.bookPages.keys),[603,604])
+        await reader.load(521);XCTAssertEqual(Set(reader.bookPages.keys),[519,520,521,522,523])
+        await reader.load(604);XCTAssertEqual(Set(reader.bookPages.keys),[602,603,604])
     }
     func testNativeControllerUsesRealPageCurlAndArabicDataSource()async throws {
+        try await checkController(curl:true)
+    }
+    func testNativeControllerUsesSlideAndArabicDataSource()async throws {
+        try await checkController(curl:false)
+    }
+    private func checkController(curl:Bool)async throws {
+        let defaults=UserDefaults.standard
+        let saved=defaults.object(forKey:"bookCurl")
+        defer {defaults.set(saved,forKey:"bookCurl")}
+        defaults.set(curl,forKey:"bookCurl")
         let reader=ReaderModel();await reader.load(520)
         let page=try XCTUnwrap(reader.page)
         var steps:[Int]=[]
@@ -30,7 +47,7 @@ import UIKit
         try await Task.sleep(for:.milliseconds(200))
         let book=try XCTUnwrap(findBook(host))
         let coordinator=try XCTUnwrap(book.dataSource as? MushafBookView.Coordinator)
-        XCTAssertEqual(book.transitionStyle,.pageCurl);XCTAssertFalse(book.isDoubleSided)
+        XCTAssertEqual(book.transitionStyle,curl ? .pageCurl:.scroll);XCTAssertFalse(book.isDoubleSided)
         let visible=try XCTUnwrap(book.viewControllers?.first as? MushafBookView.Leaf)
         XCTAssertEqual(visible.number,520)
         let next=try XCTUnwrap(coordinator.pageViewController(book,viewControllerBefore:visible) as? MushafBookView.Leaf)

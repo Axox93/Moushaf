@@ -1,4 +1,43 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+struct QULPhrases:Sendable {
+    private struct Entry:Decodable {
+        let ayah:[String:[[Int]]]
+    }
+    private var groups=[String:[String]]()
+    private var lookup=[String:[String]]()
+    var count:Int {groups.count}
+    init(){}
+    init(data:Data)throws {
+        guard data.count<=16_000_000 else {throw CocoaError(.fileReadTooLarge)}
+        let items=try JSONDecoder().decode([String:Entry].self,from:data)
+        for (id,item) in items {
+            let refs=item.ayah.compactMap{key,ranges -> String? in
+                let nums=key.split(separator:":").compactMap{Int($0)}
+                guard nums.count==2,key=="\(nums[0]):\(nums[1])",
+                      ranges.contains(where:{$0.count==2 && $0[0]>0 && $0[1]>=$0[0] &&
+                        VerifiedVoiceWords.words[key+":\($0[1])"] != nil}) else {return nil}
+                return key
+            }
+            guard refs.count>1 else {continue}
+            groups[id]=refs
+            for key in refs {lookup[key,default:[]].append(id)}
+        }
+        guard count>0 else {throw CocoaError(.fileReadCorruptFile)}
+    }
+    func related(_ key:String)->[String] {
+        let matches=(lookup[key] ?? []).flatMap{groups[$0] ?? []}
+        return Set(matches).subtracting([key]).sorted{$0.localizedStandardCompare($1) == .orderedAscending}
+    }
+    static var local:URL {URL.applicationSupportDirectory.appendingPathComponent("qul-phrases.json")}
+    static func load()->QULPhrases {
+        for url in [local,Bundle.main.url(forResource:"phrases",withExtension:"json",subdirectory:"Library")].compactMap({$0}) {
+            if let parsed=try? QULPhrases(data:Data(contentsOf:url)) {return parsed}
+        }
+        return QULPhrases()
+    }
+}
 
 enum SimilarIndex {
     // Références contrôlées dans voice-word-map.json (voir MOUTACHABIHAT.md).
@@ -91,6 +130,8 @@ struct SimilarVerses:View {
     @State private var first=""
     @State private var second=""
     @State private var query=""
+    @State private var qul=QULPhrases()
+    @State private var importing=false
     @State private var results=[String]()
     @State private var deck=ClipDeck()
     @State private var job:Task<Void,Never>?
@@ -112,6 +153,7 @@ struct SimilarVerses:View {
                 Picker("Mode",selection:$tab){Text("Comparer").tag(0);Text("Mes confusions").tag(1);Text("Exercices").tag(2)}.pickerStyle(.segmented)
                 if tab==0 {
                     TextField("Texte arabe ou 2:58",text:$query).textFieldStyle(.roundedBorder)
+                    qulPanel
                     DisclosureGroup("Paires vérifiées dans le texte local"){
                         ForEach(SimilarIndex.pairs,id:\.self){key in pick(key)}
                     }
@@ -122,7 +164,7 @@ struct SimilarVerses:View {
                     }
                     if !favorites.isEmpty {DisclosureGroup("Favoris"){ForEach(favorites,id:\.self){key in pick(key)}}}
                     if !second.isEmpty {
-                        Text(SimilarIndex.match(first)==second ? "Paire vérifiée dans le texte local":counts[pair] != nil ? "Confusion personnelle":"Suggestion automatique").font(.caption.bold())
+                        Text(qul.related(first).contains(second) ? "Mutashabihat · QUL":SimilarIndex.match(first)==second ? "Paire vérifiée dans le texte local":counts[pair] != nil ? "Confusion personnelle":"Suggestion automatique").font(.caption.bold())
                         card(first,second)
                         card(second,first)
                         HStack {
@@ -144,14 +186,46 @@ struct SimilarVerses:View {
             }.padding()
         }.background(Palette.ivory).navigationTitle("Versets similaires").navigationBarTitleDisplayMode(.inline)
         .onAppear{if first.isEmpty {first=initial}}
+        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]){result in
+            guard case .success(let url)=result else {return}
+            Task {
+                do {
+                    let parsed=try await Task.detached{
+                        let granted=url.startAccessingSecurityScopedResource()
+                        defer {if granted {url.stopAccessingSecurityScopedResource()}}
+                        let data=try Data(contentsOf:url,options:.mappedIfSafe)
+                        let parsed=try QULPhrases(data:data)
+                        try FileManager.default.createDirectory(at:URL.applicationSupportDirectory,withIntermediateDirectories:true)
+                        try data.write(to:QULPhrases.local,options:.atomic)
+                        return parsed
+                    }.value
+                    qul=parsed
+                    if let match=parsed.related(first).first {second=match}
+                    message="\(parsed.count) groupes QUL chargés"
+                } catch {message="Import impossible. Choisis le fichier phrases.json extrait de QUL."}
+            }
+        }
         .task(id:first+"|"+query){
             let a=first,q=query
             guard !a.isEmpty else {return}
             try? await Task.sleep(for:.milliseconds(180))
             guard !Task.isCancelled else {return}
+            let library=await Task.detached{QULPhrases.load()}.value
+            guard !Task.isCancelled else {return}
+            qul=library
             let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
-            if !Task.isCancelled {results=list;if second.isEmpty {second=SimilarIndex.match(a) ?? list.first ?? ""}}
+            if !Task.isCancelled {results=list;if second.isEmpty {second=library.related(a).first ?? SimilarIndex.match(a) ?? list.first ?? ""}}
         }.onChange(of:tab){stop()}.onChange(of:first){show=false;answer=""}.onDisappear{stop()}
+    }
+    private var qulPanel:some View {
+        let refs=qul.related(first)
+        return DisclosureGroup("QUL · \(refs.count) versets liés"){
+            if qul.count<=1 {Text("Exemple QUL inclus. Importe phrases.json pour le catalogue complet.").font(.caption)}
+            ForEach(refs,id:\.self){r in
+                Button {stop();second=r} label:{Text(r+" · "+ArabicExcerpt.words(r).prefix(4).map{$0.1}.joined(separator:" ")).padding(5)}
+            }
+            Button("Importer phrases.json"){importing=true}
+        }
     }
     private func pick(_ key:String)->some View {
         Button(key.replacingOccurrences(of:"|",with:" ↔ ")){stop();let p=key.components(separatedBy:"|");if p.count==2 {first=p[0];second=p[1];tab=0}}

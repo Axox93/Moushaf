@@ -125,6 +125,8 @@ struct ArchiveDocument:FileDocument {
             Section("Traductions") {
                 Text("Traduction complète : Muhammad Hamidullah / Tanzil.")
                 Text("Mot à mot français : Dr Usama Nonnenmacher. Édition libre de droits, conservée séparément de la traduction complète.")
+                Link("Mutashabihat ul Quran · QUL / Tarteel · CC BY 4.0",destination:URL(string:"https://qul.tarteel.ai/resources/mutashabihat/mutashabihat-ul-quran?tab=docs")!)
+                Link("Licence CC BY 4.0",destination:URL(string:"https://creativecommons.org/licenses/by/4.0/")!)
                 Link("Attribution et licence du mot à mot",destination:URL(string:"https://qul.tarteel.ai/resources/translation/french-wbw-translation?tab=licence")!)
                 Text("As-Sa’di est le seul tafsir embarqué. Sa traduction française assistée par IA peut contenir des erreurs.").font(.footnote)
                 Link("Tafsir Ibn Kathir abrégé · traduction française de Tafsir.be",destination:URL(string:"https://tafsir.be/")!)

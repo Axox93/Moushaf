@@ -49,8 +49,8 @@ import SwiftUI
         let complete = !ids.isEmpty && ids.isSubset(of:done)
         return Button {
             guard let next=day.nextSession(review:review,completed:done) else {return}
-            let words=store.words.filter {next.ids.contains($0.id)}
-            if words.isEmpty {plan()} else {session = .init(words:words,block:next.block,scheduledDate:day.date)}
+            let words=day.pendingWords(review:review,completed:done,words:store.words)
+            if words.isEmpty {plan()} else {session = .init(words:words,block:review && !day.acquired.isEmpty ? .manzil:next.block,scheduledDate:day.date)}
         } label: {
             HStack(spacing:8) {
             Image(systemName:icon).foregroundStyle(Palette.brand).frame(width:30,height:30).background(Palette.brand.opacity(0.08),in:Circle())

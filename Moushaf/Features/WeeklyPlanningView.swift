@@ -38,7 +38,7 @@ enum PlanningScope:String,Identifiable {
     private var days:[Date] {(0..<7).compactMap {Calendar.current.date(byAdding:.day,value:$0,to:week)}}
     private func words(_ block:LearningBlock)->[LearningWord] {
         let cal=store.clock.calendar
-        if let plan=(store.archive.dailyPlans ?? []).last(where:{$0.profileID==store.archive.profileID && cal.isDate($0.date,inSameDayAs:selected)}) {let ids=Set(plan.ids(block));return store.words.filter {ids.contains($0.id)}}
+        if let plan=(store.archive.dailyPlans ?? []).last(where:{$0.profileID==store.archive.profileID && cal.isDate($0.date,inSameDayAs:selected)}) {let ids=Set(plan.ids(block));let lookup=Dictionary(uniqueKeysWithValues:store.words.filter{ids.contains($0.id)}.map{($0.id,$0)});return plan.ids(block).compactMap{lookup[$0]}}
         if selected<cal.startOfDay(for:store.clock.now()) {var seen:Set<String>=[];return store.archive.results.filter {$0.profileID==store.archive.profileID && $0.block==block && !$0.wasDeclared && cal.isDate($0.completed,inSameDayAs:selected)}.flatMap(\.passage.words).filter {seen.insert($0.id).inserted}}
         return forecast.filter {$0.block==block && cal.isDate($0.date,inSameDayAs:selected)}.flatMap(\.words)
     }
@@ -83,14 +83,13 @@ enum PlanningScope:String,Identifiable {
     private var revisionCard:some View {
         let recent=words(.sabqi),acquired=words(.manzil)
         var seen:Set<String>=[]
-        let all=(recent+acquired).filter {seen.insert($0.id).inserted}
+        let all=(recent+acquired).filter {seen.insert($0.id).inserted}.sorted{($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
         return VStack(alignment:.leading,spacing:14) {
             Label("Réviser",systemImage:"arrow.triangle.2.circlepath").accessibilityIdentifier("heading-Réviser").font(.system(size:22,weight:.bold,design:.serif))
             totals(all,review:true)
             filters(all,review:true)
             if all.isEmpty {Text("Aucune révision prévue ce jour.").foregroundStyle(.secondary)}
-            if !recent.isEmpty {Text("Révision récente").font(.headline);passages(recent,block:.sabqi)}
-            if !acquired.isEmpty {Text("Révision des acquis").font(.headline);passages(acquired,block:.manzil)}
+            passages(all,block:.manzil,recentIDs:Set(recent.map(\.id)))
             sessionButton(all,block:.manzil)
         }.studyCard().accessibilityIdentifier("daily-revision-card")
     }
@@ -130,11 +129,14 @@ enum PlanningScope:String,Identifiable {
         let binding=review ? $reviewFilter : $learningFilter
         return Picker("Afficher",selection:binding) {ForEach(0..<3,id:\.self) {Text(titles[$0]).tag($0)}}.pickerStyle(.segmented)
     }
-    private func passages(_ items:[LearningWord],block:LearningBlock)->some View {
+    private func passages(_ items:[LearningWord],block:LearningBlock,recentIDs:Set<String>=[])->some View {
         let review=block != .sabaq
         let ids=store.planningCompleted(on:selected,review:review)
         let filter=review ? reviewFilter : learningFilter
-        let groups=parts(items,block:block)
+        let groups=parts(items,block:block).map {part -> StudySessionDestination in
+            guard review,part.wordIDs.isSubset(of:recentIDs) else {return part}
+            return .init(words:part.words,block:.sabqi,scheduledDate:selected)
+        }
         return ForEach(groups.indices,id:\.self) {index in
             let part=groups[index]
             let done=part.wordIDs.isSubset(of:ids)
@@ -143,7 +145,7 @@ enum PlanningScope:String,Identifiable {
                     HStack(spacing:8) {
                         Button {open(first.page)} label:{
                             VStack(alignment:.leading,spacing:5) {
-                                Text(ChapterNames.name(first.chapter)).font(.subheadline.bold())
+                                HStack{Text(ChapterNames.name(first.chapter)).font(.subheadline.bold());if part.block == .sabqi {Text("Récente").font(.caption2).foregroundStyle(.secondary)}}
                                 Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
                                 Label(done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
                             }.frame(maxWidth:.infinity,alignment:.leading)

@@ -4,6 +4,17 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class AdaptivePlanningTests:XCTestCase {
+    func testReviewAndReverseLearningOrder()throws {
+        let words=[1,496,500,502,502].enumerated().map {i,p in LearningWord(id:"\(i+1):1:1",page:p,line:1,chapter:i+1,verse:1,position:1)}
+        let ids=words.map(\.id)
+        let plan=DailyStudyPlan(profileID:UUID(),date:Date(),learning:Array(ids.reversed()),recent:[ids[1],ids[3]],acquired:[ids[0],ids[2],ids[4]])
+        XCTAssertEqual(plan.pendingWords(review:true,completed:[ids[0]],words:words),Array(words.dropFirst()))
+        XCTAssertEqual(plan.pendingWords(review:false,completed:[],words:words),Array(words.reversed()))
+        var config=LearningConfiguration()
+        config.reverseChapters=true;config.setRhythm("Intensif",unit:"Pages");config.quantity=2
+        let passage=try XCTUnwrap(LearningSchedule.nextPassage(config:config,words:words,acquired:[],navigation:nil,settings:.init(lines:15,reviewMinutes:10),prepared:Array(words.reversed())))
+        XCTAssertEqual(passage.words.map(\.chapter),[5,4,3])
+    }
     private func snapshot<T:Encodable>(_ value:T)throws->Data {let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];return try encoder.encode(value)}
     func testWeeklyCycleSpreadsNinetyTwoPagesAndForecastDoesNotWriteHistory()async throws {
         var cal=Calendar(identifier:.gregorian);cal.timeZone=TimeZone(secondsFromGMT:0)!

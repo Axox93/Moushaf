@@ -53,10 +53,7 @@ struct PlannedLearning:Identifiable {
 
 extension LearningSchedule {
     static func nextPassage(config:LearningConfiguration,words:[LearningWord],acquired:Set<String>,navigation:QuranNavigation?,settings:LearningDaySettings,prepared:[LearningWord]?=nil)->LearningPassage? {
-    var candidates=prepared ?? config.candidateWords(from:words,navigation:navigation)
-    if config.reverseChapters==true {
-        if let chapter=candidates.first(where:{!acquired.contains($0.id)})?.chapter { candidates=candidates.filter {$0.chapter==chapter} }
-    }
+    let candidates=prepared ?? config.candidateWords(from:words,navigation:navigation)
     guard settings.lines>0 else { return nil }
     guard let start=candidates.firstIndex(where:{!acquired.contains($0.id)}) else { return nil }
     let firstPage=candidates[start].page

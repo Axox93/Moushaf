@@ -22,6 +22,12 @@ struct DailyStudyPlan:Codable,Identifiable {
     let acquired:[String]
     var schedulerVersion:Int?=nil
     var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
+    func pendingWords(review:Bool,completed:Set<String>,words:[LearningWord])->[LearningWord]{
+        let pending=Set(review ? recent+acquired:learning).subtracting(completed)
+        if review {return words.filter{pending.contains($0.id)}}
+        let lookup=Dictionary(uniqueKeysWithValues:words.filter{pending.contains($0.id)}.map{($0.id,$0)})
+        return learning.compactMap{lookup[$0]}
+    }
     func nextSession(review:Bool,completed:Set<String>)->(block:LearningBlock,ids:Set<String>)? {
         let blocks:[LearningBlock]=review ? [.sabqi,.manzil] : [.sabaq]
         for block in blocks {
@@ -75,7 +81,8 @@ extension PlannedLearning {
         return grouped.values.compactMap {items in
             guard let first=items.first else {return nil}
             var seen:Set<String>=[]
-            let words=items.flatMap(\.passage.words).filter {seen.insert($0.id).inserted}.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+            let ordered=items.flatMap(\.passage.words).filter {seen.insert($0.id).inserted}
+            let words=first.block == .sabaq ? ordered:ordered.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
             return DailyStudyGroup(date:calendar.startOfDay(for:first.date),block:first.block,words:words)
         }.sorted {($0.date,$0.block.rawValue)<($1.date,$1.block.rawValue)}
     }
@@ -151,6 +158,7 @@ extension PlannedLearning {
         let all=Set(plan.ids(block)),done:Set<String>
         if block == .sabaq {done=learned}
         else {done=planningCompleted(on:plan.date,review:true)}
+        if block == .sabaq {return plan.pendingWords(review:false,completed:done,words:words)}
         return words.filter {all.contains($0.id) && !done.contains($0.id)}
     }
     func ensureCurrentDayPlan() {

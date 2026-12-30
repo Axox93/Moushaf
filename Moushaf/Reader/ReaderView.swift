@@ -584,7 +584,12 @@ enum ReaderMaskMode:String,CaseIterable {
         case .progressive:
             let count=Int((Double(ids.count)*Double(min(100,max(0,percent)))/100).rounded())
             guard count>0 else{return []}
-            return Set((0..<count).map{ids[(2*$0+1)*ids.count/(2*count)]})
+            var result=Set<String>()
+            for index in 0..<count {
+                let position=(2*index+1)*ids.count/(2*count)
+                result.insert(ids[position])
+            }
+            return result
         }
     }
 }

@@ -148,6 +148,9 @@ struct SimilarVerses:View {
     @State private var query=""
     @State private var qul=QULPhrases()
     @State private var importing=false
+    @State private var preferred=[String]()
+    @State private var reverse=false
+    @State private var rounds=1
     @State private var results=[String]()
     @State private var deck=ClipDeck()
     @State private var job:Task<Void,Never>?
@@ -169,6 +172,11 @@ struct SimilarVerses:View {
                 Picker("Mode",selection:$tab){Text("Comparer").tag(0);Text("Mes confusions").tag(1);Text("Exercices").tag(2)}.pickerStyle(.segmented)
                 if tab==0 {
                     TextField("Texte arabe ou 2:58",text:$query).textFieldStyle(.roundedBorder)
+                    if !preferred.isEmpty {
+                        DisclosureGroup("Priorité à mes acquis"){
+                            ForEach(preferred,id:\.self){key in pick(key)}
+                        }
+                    }
                     qulPanel
                     DisclosureGroup("Paires vérifiées dans le texte local"){
                         ForEach(SimilarIndex.pairs,id:\.self){key in pick(key)}
@@ -184,19 +192,22 @@ struct SimilarVerses:View {
                         card(first,second)
                         card(second,first)
                         HStack {
-                            Button("Enchaîner",systemImage:"play"){listen([first,second])}
+                            Button("Écoute alternée",systemImage:"play"){listen(reverse ? [second,first]:[first,second])}
                             Button("Arrêter"){stop()}
                             Button(favorites.contains(pair) ? "Retirer":"Favori",systemImage:"star"){
                                 stars=(favorites.contains(pair) ? favorites.filter{$0 != pair}:favorites+[pair]).joined(separator:",")
                             }
                         }.font(.caption.bold())
+                        PairMemo(key:"pairMemo."+store.archive.profileID.uuidString+"."+pair).id(pair)
+                        Toggle("Commencer par le second passage",isOn:$reverse)
+                        Stepper("Tours · \(rounds)",value:$rounds,in:1...10)
                         Toggle("Répéter",isOn:Binding(get:{deck.loop},set:{deck.loop=$0}))
                         Button("Ajouter à réviser"){do {try store.addRevision([first,second]);message="Ajouté au programme du jour"} catch {message=error.localizedDescription}}
                     }
                     Text("QUL · Tarteel et contributeurs · CC BY 4.0. Les suggestions automatiques utilisent le vocabulaire commun.").font(.caption).foregroundStyle(.secondary)
                 } else if tab==1 {
                     if counts.isEmpty {Text("Aucune confusion confirmée.")}
-                    ForEach(counts.keys.sorted(),id:\.self){key in HStack {pick(key);Spacer();Text("\(counts[key] ?? 0) fois")}.studyCard()}
+                    ForEach(counts.keys.sorted(by:{(counts[$0] ?? 0) > (counts[$1] ?? 0)}),id:\.self){key in HStack {pick(key);Spacer();Text("\(counts[key] ?? 0) fois")}.studyCard()}
                 } else {exercises}
                 Text(message).font(.caption)
             }.padding()
@@ -230,8 +241,32 @@ struct SimilarVerses:View {
             let library=qul.count>0 ? qul : await Task.detached{QULPhrases.load()}.value
             guard !Task.isCancelled else {return}
             qul=library
+            await store.prepare()
+            guard !Task.isCancelled else{return}
+            let known=store.learned
+            let today=store.currentDayPlan
+            let study=Set(today?.learning ?? [])
+            let review=Set((today?.recent ?? [])+(today?.acquired ?? []))
+            let verses=Dictionary(grouping:store.words,by:\.verseRef)
+            var scores=[String:Int]()
+            for (ref,words) in verses {
+                if words.contains(where:{study.contains($0.id)}) {scores[ref]=300}
+                else if words.contains(where:{review.contains($0.id)}) {scores[ref]=200}
+                else if words.allSatisfy({known.contains($0.id)}) {scores[ref]=100}
+            }
+            let history=counts
+            var ranking=[String:Int]()
+            for (ref,score) in scores {
+                for other in library.related(ref) where scores[other] != nil && ref != other {
+                    let key=[ref,other].sorted().joined(separator:"|")
+                    ranking[key]=max(score,scores[other] ?? 0)+1000*min(99,history[key] ?? 0)
+                }
+            }
+            preferred=Array(ranking.keys.sorted{(ranking[$0] ?? 0) != (ranking[$1] ?? 0) ? (ranking[$0] ?? 0) > (ranking[$1] ?? 0):$0<$1}.prefix(15))
             let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
-            if !Task.isCancelled {results=list;if second.isEmpty {second=library.related(a).first ?? SimilarIndex.match(a) ?? list.first ?? ""}}
+            if !Task.isCancelled {results=list;if second.isEmpty {let options=library.related(a)
+                let best=options.max{(scores[$0] ?? 0)<(scores[$1] ?? 0)}
+                second=best ?? SimilarIndex.match(a) ?? list.first ?? ""}}
         }.onChange(of:tab){stop()}.onChange(of:first){show=false;answer=""}.onDisappear{stop()}
     }
     private var qulPanel:some View {
@@ -261,9 +296,9 @@ struct SimilarVerses:View {
         let scope=store.words.filter{$0.verseRef==first}
         return VStack(spacing:16){
             Text("Continue le verset · "+first)
-            Text(words.prefix(n).joined(separator:" ")).font(.title2)
+            ArabicWordFlow(spacing:4){ForEach(Array(VerseCorpus.words(first).prefix(n)),id:\.id){w in TajwidWord(id:w.id)}}
             Button("Vérifier la suite"){show.toggle()}
-            if show {Text(words.dropFirst(n).joined(separator:" ")).font(.title2)}
+            if show {ArabicWordFlow(spacing:4){ForEach(Array(VerseCorpus.words(first).dropFirst(n)),id:\.id){w in TajwidWord(id:w.id)}}}
             if words.indices.contains(n){
                 TextField("Retrouver le mot suivant",text:$answer).textFieldStyle(.roundedBorder)
                 if !answer.isEmpty {Text(SimilarIndex.normalize(answer)==SimilarIndex.normalize(words[n]) ? "Correct":"Réessaie")}
@@ -284,8 +319,14 @@ struct SimilarVerses:View {
                     clips.append((clips.count+1,try await WaveClip.read(url)))
                 }
                 try Task.checkCancellation()
-                deck.play(clips)
+                deck.play(refs.count==2 ? Array(repeating:clips,count:rounds).flatMap{$0}:clips)
             } catch {if !Task.isCancelled {message=error.localizedDescription}}
         }
     }
+}
+
+private struct PairMemo:View {
+    @AppStorage var memo:String
+    init(key:String){_memo=AppStorage(wrappedValue:"",key)}
+    var body:some View {TextField("Mon repère",text:$memo,axis:.vertical).textFieldStyle(.roundedBorder)}
 }

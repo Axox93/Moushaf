@@ -111,7 +111,7 @@ struct PersonalArchive: Codable {
     struct Mark: Codable { let id: UUID; let page: Int; let wordID: String?; let collectionID: UUID?; let created: Date }
     struct Collection: Codable { let id: UUID; let name: String; let color: Int }
     struct Day: Codable { let id: UUID; let date: Date; let consulted: [Int]; let validated: [Int]; let activeSeconds: Double }
-    @MainActor static func export(from context: ModelContext) throws -> Data {
+    @MainActor static func export(from context: ModelContext,includeAudio:Bool=true) throws -> Data {
         var archive = PersonalArchive(
             annotations: try context.fetch(FetchDescriptor<Annotation>()).map { .init(id:$0.id,startID:$0.startID,endID:$0.endID,page:$0.page,note:$0.note,category:$0.category,opacity:$0.opacity,corrected:$0.corrected,review:$0.review,created:$0.created,modified:$0.modified,highlighted:$0.highlighted,excludedWordIDs:$0.excludedWordIDs) },
             bookmarks: try context.fetch(FetchDescriptor<Bookmark>()).map { .init(id:$0.id,page:$0.page,wordID:$0.wordID,collectionID:$0.collectionID,created:$0.created) },
@@ -121,7 +121,7 @@ struct PersonalArchive: Codable {
         archive.importedTafsir=try ImportedTafsirStore.shared.snapshot()
         let filenames=Set((LearningProgramStore.shared.archive.recitationPractices ?? []).compactMap {$0.recording?.filename}+LearningProgramStore.shared.archive.errors.compactMap(\.recordingFile))
         var assets:[RecordingAsset]=[],total=0
-        for name in filenames.sorted() {if let url=RecitationFiles.url(name),FileManager.default.fileExists(atPath:url.path) {let data=try Data(contentsOf:url);total+=data.count;guard total<160_000_000 else {throw CocoaError(.fileReadTooLarge)};assets.append(.init(filename:name,data:data))}}
+        for name in (includeAudio ? filenames.sorted():[]) {if let url=RecitationFiles.url(name),FileManager.default.fileExists(atPath:url.path) {let data=try Data(contentsOf:url);total+=data.count;guard total<160_000_000 else {throw CocoaError(.fileReadTooLarge)};assets.append(.init(filename:name,data:data))}}
         archive.recordings=assets.isEmpty ? nil : assets
         let saved=UserDefaults.standard.dictionaryRepresentation().filter { PersonalPreferenceKeys.contains($0.key) }
         archive.preferences=try PropertyListSerialization.data(fromPropertyList:saved,format:.binary,options:0)

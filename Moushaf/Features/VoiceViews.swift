@@ -1,6 +1,7 @@
 import SwiftUI
 
 @MainActor struct VoiceSettingsView:View {
+    @AppStorage("voiceGrace.v1") private var grace=false
     @AppStorage("microSignals") private var signals=true
     @AppStorage("voiceGuidedReader.v1") private var guided=true
     @AppStorage("voiceTracking.v1") private var tracking=true
@@ -14,6 +15,16 @@ import SwiftUI
     @AppStorage("voiceSaveTakes.v1") private var saveTakes=false
     var body:some View {
         Form {
+            Section("Correction vocale"){
+                Picker("Sensibilité",selection:Binding(get:{tajweedCorrections ? 2:pronunciation ? 1:0},set:{level in
+                    pronunciation=level>0;tajweedCorrections=level==2
+                })){
+                    Text("Souple").tag(0);Text("Normal").tag(1);Text("Strict").tag(2)
+                }.pickerStyle(.segmented)
+                Text(tajweedCorrections ? "Mots, voyelles et règles de Tajwid prises en charge." : pronunciation ? "Oublis, ajouts, substitutions et voyelles." : "Oublis, ajouts et substitutions.").font(.caption)
+                Toggle("Laisser le temps de se corriger",isOn:$grace)
+                if grace {Text("Son et vibration après 1,2 s si le signalement persiste.").font(.caption)}
+            }
             Section("Pendant la récitation") {
                 Toggle("Signaux de début et de fin du micro",isOn:$signals)
                 Toggle("Vérifier le passage affiché",isOn:$guided)

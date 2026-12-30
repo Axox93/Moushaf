@@ -29,6 +29,7 @@ import SwiftUI
                 Spacer()
                 Image(systemName:"book").font(.largeTitle).foregroundStyle(.orange)
             }.padding(20).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:18))
+            WeeklyFaults(signals:signals)
             if !pending.isEmpty {
                 Button("Séance ciblée · 5 min",systemImage:"play.fill") {
                     let refs=Dictionary(grouping:pending,by:\.reference).sorted {a,b in
@@ -146,5 +147,23 @@ import SwiftUI
         .task(id:index) {verseText="";if let word=current.first,let verse=try? await OfflineLibrary.shared.verse(chapter:word.chapter,verse:word.verse) {verseText=verse.text}}
         .keepReading().onDisappear {AudioPlayer.shared.pause();Task {await voice.dispose()}}
         }
+    }
+}
+
+private struct WeeklyFaults:View {
+    let signals:[LearningPersonalError]
+    var body:some View {
+        let start=Calendar.current.dateInterval(of:.weekOfYear,for:Date())?.start ?? Date()
+        let recent=signals.filter{$0.recognitionError != true}
+        let groups=Dictionary(grouping:recent,by:\.category)
+        let corrected=recent.filter{$0.corrected && ($0.corrections.max() ?? .distantPast)>=start}.count
+        VStack(alignment:.leading,spacing:9){
+            Text("Cette semaine").font(.headline)
+            ForEach(groups.keys.sorted(),id:\.self){key in
+                let n=groups[key]?.flatMap(\.dates).filter{$0>=start}.count ?? 0
+                if n>0 {HStack{Text(key);Spacer();Text(String(n)).bold()}}
+            }
+            HStack{Text("Corrigées");Spacer();Text(String(corrected))}.foregroundStyle(.green)
+        }.font(.caption).studyCard()
     }
 }

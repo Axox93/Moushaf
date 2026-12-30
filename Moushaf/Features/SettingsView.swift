@@ -105,17 +105,80 @@ struct ArchiveDocument:FileDocument {
     @State private var importing=false
     @State private var archive=ArchiveDocument()
     @State private var message:String?
+    @AppStorage("backup.interval") private var interval=0
+    @AppStorage("backup.audio") private var audio=false
+    @AppStorage("backup.error") private var failure=""
+    @State private var files=[URL]()
+    @State private var preview:PersonalArchive?
+    @State private var notes=true
+    @State private var programme=true
+    @State private var options=true
+    private func inspect(_ data:Data)throws{
+        let value=try JSONDecoder().decode(PersonalArchive.self,from:data)
+        guard value.version==1 else{throw CocoaError(.fileReadCorruptFile)}
+        preview=value
+    }
     var body:some View {
         Form {
+            Section("Mes sauvegardes"){
+                Picker("Automatique",selection:$interval){
+                    Text("Désactivée").tag(0)
+                    Text("Après une séance").tag(-1)
+                    Text("Chaque jour").tag(1)
+                    Text("Chaque semaine").tag(7)
+                }
+                Toggle("Inclure mes récitations audio",isOn:$audio)
+                Text("Sauvegarde locale à l’ouverture ou après activité. Exporte une copie dans Fichiers avant une réinstallation.").font(.caption)
+                if !failure.isEmpty{Text(failure).foregroundStyle(.red)}
+                Button("Sauvegarder maintenant"){
+                    do{try LocalCopies.create(context,kind:"Manuelle");files=LocalCopies.list()}catch{message=error.localizedDescription}
+                }
+            }
+            if let value=preview{
+                Section("Avant de fusionner"){
+                    Text("Annotations · \((try? context.fetchCount(FetchDescriptor<Annotation>())) ?? 0) actuelles / \(value.annotations.count) dans la copie")
+                    Text("Signets · \((try? context.fetchCount(FetchDescriptor<Bookmark>())) ?? 0) actuels / \(value.bookmarks.count) dans la copie")
+                    Text("Enregistrements dans la copie · \(value.recordings?.count ?? 0)")
+                    Toggle("Annotations et signets",isOn:$notes)
+                    Toggle("Programme, séances et audio",isOn:$programme)
+                    Toggle("Préférences et Tafsir importé",isOn:$options)
+                    Text("Les données existantes sont conservées. Une copie de sécurité sera créée avant la fusion.").font(.caption)
+                    Button("Confirmer la fusion"){
+                        do{
+                            var copy=value
+                            if !notes {copy.annotations=[];copy.bookmarks=[];copy.collections=[]}
+                            if !programme {copy.programme=nil;copy.days=[];copy.recordings=nil}
+                            if !options {copy.preferences=nil;copy.importedTafsir=nil}
+                            try LocalCopies.create(context,kind:"Sécurité")
+                            try PersonalArchive.restore(JSONEncoder().encode(copy),into:context)
+                            preview=nil;files=LocalCopies.list();message="Fusion terminée."
+                        }catch{message=error.localizedDescription}
+                    }.disabled(!notes && !programme && !options)
+                    Button("Annuler"){preview=nil}
+                }
+            }
+            Section("Historique"){
+                ForEach(files,id:\.self){url in
+                    VStack(alignment:.leading){
+                        Text(url.deletingPathExtension().lastPathComponent.components(separatedBy:"_").first ?? "")
+                        Text(((try? url.resourceValues(forKeys:[.creationDateKey]))?.creationDate ?? Date()).formatted()).font(.caption)
+                        HStack{
+                            Button("Comparer"){do{try inspect(Data(contentsOf:url))}catch{message=error.localizedDescription}}
+                            Spacer()
+                            ShareLink(item:url){Label("Exporter",systemImage:"square.and.arrow.up")}
+                        }.buttonStyle(.borderless)
+                    }
+                }
+            }.onAppear{files=LocalCopies.list()}
             Section {
-                Button("Exporter ma sauvegarde",systemImage:"square.and.arrow.up") {do {archive=ArchiveDocument(data:try PersonalArchive.export(from:context));exporting=true} catch {message=error.localizedDescription}}
+                Button("Exporter ma sauvegarde",systemImage:"square.and.arrow.up") {do {archive=ArchiveDocument(data:try PersonalArchive.export(from:context,includeAudio:audio));exporting=true} catch {message=error.localizedDescription}}
                 Button("Restaurer une sauvegarde",systemImage:"square.and.arrow.down") {importing=true}
-                Text("Notes, signets, lectures, programme, préférences et récitations personnelles enregistrées sont inclus. L’import conserve les données déjà présentes.").font(.footnote).foregroundStyle(.secondary)
+                Text("Notes, signets, lectures, programme et préférences sont inclus. Audio facultatif. L’import conserve les données déjà présentes.").font(.footnote).foregroundStyle(.secondary)
             }
         }.scrollContentBackground(.hidden).background(Palette.ivory).navigationTitle("Sauvegarde et restauration").navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented:$exporting,document:archive,contentType:.json,defaultFilename:"Tilawa-sauvegarde") {if case .failure(let error)=$0 {message=error.localizedDescription}}
             .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) {result in
-                do {let url=try result.get();let access=url.startAccessingSecurityScopedResource();defer {if access {url.stopAccessingSecurityScopedResource()}};guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)<256_000_000 else {throw CocoaError(.fileReadTooLarge)};try PersonalArchive.restore(Data(contentsOf:url),into:context);message="Sauvegarde restaurée. Tes données existantes sont conservées."} catch {message=error.localizedDescription}
+                do {let url=try result.get();let access=url.startAccessingSecurityScopedResource();defer {if access {url.stopAccessingSecurityScopedResource()}};guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)<256_000_000 else {throw CocoaError(.fileReadTooLarge)};try inspect(Data(contentsOf:url))} catch {message=error.localizedDescription}
             }
             .alert("Mes données",isPresented:Binding(get:{message != nil},set:{if !$0 {message=nil}})) {Button("Fermer") {}} message:{Text(message ?? "")}
     }

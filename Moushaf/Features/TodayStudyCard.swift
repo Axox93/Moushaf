@@ -36,8 +36,10 @@ import SwiftUI
                 NavigationLink {MemoryTestSetup(store:store)} label:{Label("Tester ma mémoire",systemImage:"brain")}.buttonStyle(StudyPrimaryButton())
             } else {
                 if let today {
-                    row("Continuer mon apprentissage","book",learn,learned,plan:today,review:false)
-                    row("Continuer ma révision","arrow.triangle.2.circlepath",review,revised,plan:today,review:true)
+                    HStack(spacing:8){
+                    row("Apprentissage","book",learn,learned,plan:today,review:false)
+                    row("Révision","arrow.triangle.2.circlepath",review,revised,plan:today,review:true)
+                    }
                 }
             }
         }.dashboardCard()
@@ -53,15 +55,16 @@ import SwiftUI
             let words=review ? store.orderedReviews(remaining,on:day.date).filter{!done.contains($0.id)}:remaining
             if words.isEmpty {plan()} else {session = .init(words:words,block:review && !day.acquired.isEmpty ? .manzil:next.block,scheduledDate:day.date)}
         } label: {
-            HStack(spacing:8) {
-            Image(systemName:icon).foregroundStyle(Palette.brand).frame(width:30,height:30).background(Palette.brand.opacity(0.08),in:Circle())
-            VStack(spacing:3) {
-                HStack {Text(complete ? (review ? "Révision terminée" : "Apprentissage terminé") : ids.isEmpty ? (review ? "Aucune révision prévue" : "Aucun apprentissage prévu") : title).bold().multilineTextAlignment(.leading);Spacer();Text("\(count)/\(pages.count) pages")}.font(.caption)
-                ProgressView(value:Double(ids.intersection(done).count)/Double(max(1,ids.count))).tint(Palette.brand)
-            }
-            if complete {Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)}
-            else if !ids.isEmpty {Image(systemName:"play.circle.fill").foregroundStyle(Palette.brand)}
-            }.frame(minHeight:44).padding(.horizontal,9).background(Palette.brand.opacity(0.06),in:RoundedRectangle(cornerRadius:13)).contentShape(Rectangle())
+            VStack(alignment:.leading,spacing:6){
+                HStack{
+                    Image(systemName:icon)
+                    Spacer()
+                    Image(systemName:complete ? "checkmark.circle.fill":"play.circle.fill").foregroundStyle(complete ? Color.green:Palette.brand)
+                }.font(.title3)
+                Text(title).font(.system(.headline,design:.serif)).lineLimit(1).minimumScaleFactor(0.65)
+                Text(ids.isEmpty ? "Repos":"\(count)/\(pages.count) pages").font(.caption)
+                ProgressView(value:Double(count)/Double(max(1,pages.count))).tint(review ? Color.orange:Palette.brand)
+            }.frame(maxWidth:.infinity).padding(10).background((review ? Color.orange:Palette.brand).opacity(0.10),in:RoundedRectangle(cornerRadius:13)).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(complete || ids.isEmpty)
         .accessibilityIdentifier(review ? "today-review" : "today-learning")
     }

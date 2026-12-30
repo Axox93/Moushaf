@@ -62,6 +62,8 @@ enum Palette {
 
 struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
 @MainActor struct RootView:View {
+    @Environment(\.modelContext) private var backupContext
+    @Environment(\.scenePhase) private var phase
     @AppStorage("appMode") private var appMode=AppMode.auto
     @State private var tab=0
     @State private var programmeSection = -1
@@ -78,6 +80,11 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             ProgrammeView(open:open,initialSection:programmeSection,openPosition:openPosition).tabItem { Label("Programme",systemImage:"calendar") }.tag(2)
             ProgressScreen(open:openPosition).tabItem { Label("Progrès",systemImage:"chart.bar") }.tag(3)
         }
+        .task(id:LearningProgramStore.shared.archive.results.count){
+            try? await Task.sleep(for:.seconds(2))
+            if !Task.isCancelled {LocalCopies.schedule(backupContext)}
+        }
+        .onChange(of:phase){_,next in if next == .active {LocalCopies.schedule(backupContext)}}
         .preferredColorScheme(appMode.scheme)
         .tint(Palette.burgundy)
         .fullScreenCover(item:$destination) { destination in

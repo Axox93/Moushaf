@@ -89,10 +89,11 @@ import SwiftData
                     HStack {
                         shortcut("Recherche","magnifyingglass") {openTab?(1)}
                         NavigationLink {BookmarksView(open:open,openPosition:openPosition)} label:{shortcutLabel("Signets","bookmark")}
-                        shortcut("Réciter","pencil.line") {reciting=true}
-                        NavigationLink {MemoryTestSetup(store:learning)} label:{shortcutLabel("Test","chart.bar")}
+                        shortcut("Réciter","mic") {reciting=true}
+                        NavigationLink {MemoryTestSetup(store:learning)} label:{shortcutLabel("Test","checklist")}
                     }
                     TodayStudyCard(store:learning,plan:{openProgramme?(0)},read:{open(history.positions.first?.page ?? lastPage)})
+                    PriorityPractice(store:learning)
                     Button {showProgress=true} label:{statistics}.buttonStyle(.plain)
                     Button {openProgramme?(1)} label:{week.dashboardCard()}.buttonStyle(.plain)
                     HomeObjectiveCard(store:learning,open:{openProgramme?(0)})
@@ -178,4 +179,28 @@ import SwiftData
     var open:(Int,String?)->Void={_,_ in}
     @Environment(\.dismiss) private var dismiss
     var body:some View {NavigationStack {BilanView(open:open).toolbar {Button("Fermer") {dismiss()}}}}
+}
+
+@MainActor struct PriorityPractice:View {
+    let store:LearningProgramStore
+    @State private var active=false
+    var body:some View {
+        let errors=store.archive.errors.filter{$0.profileID==store.archive.profileID && $0.status == .unchecked}
+        let refs=Dictionary(grouping:errors,by:{"\($0.chapter):\($0.verse)"})
+        let keys=refs.keys.sorted{(refs[$0]?.flatMap(\.dates).count ?? 0) > (refs[$1]?.flatMap(\.dates).count ?? 0)}
+        let scope=store.words.filter{keys.prefix(3).contains($0.verseRef)}
+        if !scope.isEmpty {
+            Button{active=true}label:{
+                HStack{
+                    Image(systemName:"target").foregroundStyle(.orange)
+                    VStack(alignment:.leading){
+                        Text("À consolider aujourd’hui").font(.system(.headline,design:.serif))
+                        Text("\(min(keys.count,3)) passage(s) · 5 min").font(.caption)
+                    }
+                    Spacer()
+                    Image(systemName:"play.circle.fill").font(.title2)
+                }.padding(12).background(Color.orange.opacity(0.08),in:RoundedRectangle(cornerRadius:15))
+            }.fullScreenCover(isPresented:$active){VersePracticeSession(words:scope,title:"À consolider")}
+        }
+    }
 }

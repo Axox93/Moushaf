@@ -446,7 +446,19 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             if pageGate != nil {pageAlerts.insert(value.id)}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
-            else {alerts.append(value);if active {notifyError()}}
+            else {
+                alerts.append(value)
+                if active {
+                    if UserDefaults.standard.bool(forKey:"voiceGrace.v1"){
+                        let token=generation
+                        Task { [weak self] in
+                            try? await Task.sleep(for:.milliseconds(1200))
+                            guard let self,self.active,self.generation==token,self.alerts.contains(where:{$0.id==value.id}) else{return}
+                            self.notifyError()
+                        }
+                    } else {notifyError()}
+                }
+            }
         }
         case .withdrawn(let id):takeFaults.removeValue(forKey:id);handledAlerts.insert(id);alerts.removeAll { $0.id==id }
         }

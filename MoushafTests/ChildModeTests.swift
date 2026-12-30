@@ -1,8 +1,58 @@
 import XCTest
 import UIKit
+import AVFoundation
 @testable import Moushaf
 
 @MainActor final class ChildModeTests:XCTestCase {
+    func testGardenRouteAndIsolation()throws{
+        var a=ChildProfile()
+        let b=ChildProfile()
+        XCTAssertEqual(GardenProgress.route.count,114)
+        XCTAssertEqual(GardenProgress.route.last,2)
+        XCTAssertEqual(Set(GardenProgress.route),Set(1...114))
+        XCTAssertEqual(GardenProgress.route.prefix(5).map{$0},[1,114,113,112,111])
+        XCTAssertFalse(a.journey.open(114))
+        XCTAssertFalse(a.journey.record(114,1,total:1))
+        for v in [1,2,4,5,6,7] {XCTAssertFalse(a.journey.record(1,v,total:7))}
+        XCTAssertEqual(a.journey.start(1),3)
+        a.journey.muted.insert(0);a.journey.resume=true;a.journey.verse=3
+        var restored=try JSONDecoder().decode(ChildProfile.self,from:JSONEncoder().encode(a))
+        XCTAssertEqual(restored.journey.start(1),3)
+        XCTAssertTrue(restored.journey.record(1,3,total:7))
+        XCTAssertFalse(restored.journey.record(1,3,total:7))
+        XCTAssertEqual(restored.journey.next,114)
+        XCTAssertFalse(restored.journey.open(113))
+        XCTAssertEqual(b.journey.next,1)
+        XCTAssertTrue(b.journey.muted.isEmpty)
+        XCTAssertEqual(restored.journey.complete.count,1)
+    }
+    func testGardenPlan(){
+        var p=GardenProgress()
+        p.cumulative=true;p.portion=3
+        let plan=p.plan(from:1,total:7)
+        XCTAssertEqual(plan.map(\.verse),[1,1,1,2,2,2,1,2,3,3,3,1,2,3])
+        XCTAssertEqual(plan.filter(\.credit).map(\.verse),[1,2,3])
+    }
+    func testGardenOfflineResourcesAndAudioDecoder()throws{
+        XCTAssertEqual(GardenAudio.times.count,6236)
+        for c in [1,114,113,112,111] {
+            let count=try XCTUnwrap(ChildProfile.catalog.first{$0.id==c}?.verseCount)
+            for v in 1...count {
+                let name=String(format:"Garden%03d%03d",c,v)
+                let file=try XCTUnwrap(Bundle.main.url(forResource:name,withExtension:"m4a",subdirectory:"Library"))
+                let audio=try AVAudioPlayer(contentsOf:file)
+                let cues=try XCTUnwrap(GardenAudio.times["\(c):\(v)"])
+                XCTAssertTrue(cues.contains{$0[0]<0})
+                XCTAssertTrue(cues.allSatisfy{Double($0[2])<=audio.duration*1000+120})
+            }
+        }
+        let file=try XCTUnwrap(Bundle.main.url(forResource:"GardenSample",withExtension:"opus",subdirectory:"Library"))
+        let out=URL.temporaryDirectory.appendingPathComponent(UUID().uuidString+".m4a")
+        defer{try? FileManager.default.removeItem(at:out)}
+        try GardenAudio.decode(Data(contentsOf:file),to:out)
+        let player=try AVAudioPlayer(contentsOf:out)
+        XCTAssertEqual(player.duration,8.337,accuracy:0.15)
+    }
     func testPage486AndManualSync(){
         var gate=PageVoiceGate(ids:(1...12).map{"42:29:\($0)"})
         for i in [3,5,6]{XCTAssertFalse(gate.accept("42:\(i):1",start:nil))}

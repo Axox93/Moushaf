@@ -18,7 +18,7 @@ struct ChildHome:View {
         NavigationStack {
             Group {
                 if let i=shelf.profiles.firstIndex(where:{$0.id==shelf.active}){
-                    ChildDashboard(child:$shelf.profiles[i])
+                    GardenMap(child:$shelf.profiles[i]).id(shelf.profiles[i].id)
                 }else{Text("Profil indisponible")}
             }.navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
             .toolbar{Button("Parents",systemImage:"lock"){Task{
@@ -67,7 +67,7 @@ struct ChildDashboard:View {
                 }.padding().navigationTitle("Mes jeux")
             } else if n == -3 {ChildGarden(child:$child)}
             else {ChildChapters(child:$child,solo:n == -2)}
-        }.onAppear{sound.instruction("Mes sourates. Mes jeux. Je récite. Mon jardin.",for:child,automatic:true)}.onDisappear{sound.stop()}
+        }.onDisappear{sound.stop()}
     }
     private func tile(_ icon:String,_ title:String,_ n:Int)->some View {
         Button{route=n} label:{

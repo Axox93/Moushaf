@@ -23,6 +23,7 @@ struct ChildPath:Codable,Equatable {
 }
 struct ChildProfile:Codable,Identifiable {
     var id=UUID()
+    var garden:GardenProgress?
     var name=""
     var chapters=[112,113,114]
     var current=112,minutes=3,level=0,world=0
@@ -107,6 +108,7 @@ struct ChildEditor:View {
     var body:some View {
         Form {
             TextField("Prénom",text:$child.name)
+            NavigationLink("Mon jardin · séance et ambiance"){GardenOptions(child:$child)}
             Stepper("Durée · \(child.minutes) min",value:$child.minutes,in:1...45)
             Picker("Consignes",selection:Binding(get:{child.guidance},set:{child.guideMode=$0})){
                 Text("Automatiques").tag(0);Text("À la demande").tag(1);Text("Désactivées").tag(2)

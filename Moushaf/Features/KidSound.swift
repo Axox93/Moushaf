@@ -23,7 +23,7 @@ import AVFoundation
         u.voice=AVSpeechSynthesisVoice(language:arabic ? "ar-SA":"fr-FR");u.rate=0.43;speech.speak(u)
     }
     func instruction(_ text:String,for child:ChildProfile,automatic:Bool=false){
-        guard child.guidance != 2,(!automatic || child.guidance==0) else{return}
+        guard !automatic,child.guidance != 2 else{return}
         if let file=Self.file(child.id,text),FileManager.default.fileExists(atPath:file.path){
             stop()
             do {

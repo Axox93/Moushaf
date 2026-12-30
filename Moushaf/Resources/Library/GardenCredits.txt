@@ -1,0 +1,6 @@
+Birds singing at stream — enhuber, Freesound 517913, CC0. https://freesound.org/people/enhuber/sounds/517913/
+HQ preview converted to mono, trimmed and crossfaded for seamless looping.
+Muhammad Siddiq Al Minshawi (Kids) — zaibihassan/Quranic-Recitation-Data, Apache 2.0 (Garden-Apache.txt).
+https://huggingface.co/datasets/zaibihassan/Quranic-Recitation-Data
+Verse timing metadata condensed for playback. First five chapters of the garden transcoded to AAC.
+Lottie iOS by Airbnb, Apache 2.0. https://github.com/airbnb/lottie-ios

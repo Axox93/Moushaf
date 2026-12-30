@@ -436,7 +436,7 @@ import SwiftData
             Section("Retours automatiques à vérifier") {
                 ForEach(voice.alerts.filter { alert in draft.passage.words.contains {$0.id==alert.location.wordID} }) { alert in
                     VStack(alignment:.leading,spacing:8) {
-                        Text(alert.label);Text("\(alert.location.wordID) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage")")
+                        Text(alert.label);HStack{Text(alert.location.reference);TajwidWord(id:alert.location.wordID)}
                         Button("À vérifier"){checking=alert}
                     }
                 }

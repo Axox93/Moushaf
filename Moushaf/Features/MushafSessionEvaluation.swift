@@ -17,7 +17,7 @@ import SwiftUI
             Section("Mon évaluation") {Picker("Évaluation",selection:$assessment) {ForEach(ManualAssessment.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.inline)}
             Section {
                 Button(saved ? "Validation enregistrée" : session.block == .sabaq ? "Valider mon apprentissage" : "Valider ma révision") {
-                    do {try LearningProgramStore.shared.validateManual(wordIDs:session.wordIDs,block:session.block,assessment:assessment,activeSeconds:seconds,id:session.id);saved=true}
+                    do {try LearningProgramStore.shared.validateManual(wordIDs:session.wordIDs,block:session.block,assessment:assessment,activeSeconds:seconds,id:session.id,scheduled:session.scheduledDate);saved=true}
                     catch {self.error=error.localizedDescription}
                 }.disabled(saved).accessibilityIdentifier("study-session-save")
                 Text(saved ? "Ton programme et ton bilan ont été actualisés." : "La validation est possible avec ou sans microphone. Elle reflète ton auto-évaluation.").font(.caption).foregroundStyle(.secondary)

@@ -63,7 +63,7 @@ enum PlanningScope:String,Identifiable {
                 Text(part.block == .sabaq ? "Valider mon apprentissage" : "Valider ma révision").font(.headline)
                 ForEach(ManualAssessment.allCases) {assessment in
                     Button(assessment.rawValue) {
-                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment);message="Validation enregistrée";validationPart=nil}
+                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment,scheduled:selected);message=selected>store.clock.day(store.clock.now()) ? "Avance enregistrée pour demain":"Validation enregistrée";validationPart=nil}
                         catch {actionError=error.localizedDescription;validationPart=nil}
                     }.font(.subheadline).padding(10)
                 }
@@ -78,6 +78,10 @@ enum PlanningScope:String,Identifiable {
         }
         .alert("Validation impossible",isPresented:Binding(get:{actionError != nil},set:{if !$0 {actionError=nil}})) {Button("Fermer") {actionError=nil}} message:{Text(actionError ?? "")}
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("TilawaReturnHome"))) {_ in session=nil;dismiss()}
+    }
+    private var canWork:Bool {
+        let d=store.clock.day(selected),today=store.clock.day(store.clock.now())
+        return d==today || d==store.clock.adding(1,to:today)
     }
     private func moveWeek(_ amount:Int) {if let next=Calendar.current.date(byAdding:.day,value:amount,to:week) {week=next;selected=next}}
     private var revisionCard:some View {
@@ -143,11 +147,11 @@ enum PlanningScope:String,Identifiable {
             if filter==0 || (filter==1 && !done) || (filter==2 && done) {
                 if let first=part.words.first,let last=part.words.last {
                     HStack(spacing:8) {
-                        Button {open(first.page)} label:{
+                        Button {if selected>store.clock.day(store.clock.now()) && canWork {session=part}else{open(first.page)}} label:{
                             VStack(alignment:.leading,spacing:5) {
                                 HStack{Text(ChapterNames.name(first.chapter)).font(.subheadline.bold());if part.block == .sabqi {Text("Récente").font(.caption2).foregroundStyle(.secondary)}}
                                 Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
-                                Label(done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
+                                Label(done && selected>store.clock.day(store.clock.now()) ? "Faite en avance":done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                         }.buttonStyle(.plain)
                         Button {
@@ -155,7 +159,7 @@ enum PlanningScope:String,Identifiable {
                         } label:{
                             HStack(spacing:-6) {Image(systemName:done ? "checkmark" : "checkmark");if done && review {Image(systemName:"checkmark")}}
                                 .font(.system(size:16,weight:.semibold)).foregroundStyle(done ? .green : .white).frame(width:40,height:38).background(done ? Color.green.opacity(0.08) : Palette.brand,in:RoundedRectangle(cornerRadius:11))
-                        }.buttonStyle(.plain).disabled(!store.clock.calendar.isDateInToday(selected))
+                        }.buttonStyle(.plain).disabled(!canWork)
                         .accessibilityLabel(done ? "Annuler la validation" : "Valider cette partie")
                         .accessibilityIdentifier("planning-validate-\(block.rawValue)-\(first.id)")
                     }.padding(8).background(done ? Color.green.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:11))
@@ -164,5 +168,5 @@ enum PlanningScope:String,Identifiable {
             }
         }
     }
-    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,store.clock.calendar.isDateInToday(selected) {Button("Réciter la séance",systemImage:"mic") {let done=Set(store.archive.results.filter {$0.profileID==store.archive.profileID && ($0.block == .sabaq)==(block == .sabaq) && $0.grade != .forgotten && store.clock.calendar.isDateInToday($0.completed)}.flatMap {$0.passage.words.map(\.id)});let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block,scheduledDate:selected)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
+    @ViewBuilder private func sessionButton(_ items:[LearningWord],block:LearningBlock)->some View {if !items.isEmpty,canWork {Button("Réciter la séance",systemImage:"mic") {let done=store.planningCompleted(on:selected,review:block != .sabaq);let pending=items.filter {!done.contains($0.id)};session = .init(words:pending.isEmpty ? items : pending,block:block,scheduledDate:selected)}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier(block == .sabaq ? "planning-recite-learning" : "planning-recite-review")}}
 }

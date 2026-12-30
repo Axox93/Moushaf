@@ -1,6 +1,16 @@
 import SwiftUI
 import AVFoundation
 
+struct LittleIcon:View {
+    let index:Int
+    let size:CGFloat
+    init(_ index:Int,_ size:CGFloat){self.index=index;self.size=size}
+    var body:some View {
+        Image("LittleIcons").renderingMode(.original).resizable().frame(width:size*3,height:size*3)
+            .offset(x: -CGFloat(index%3)*size,y: -CGFloat(index/3)*size)
+            .frame(width:size,height:size,alignment:.topLeading).clipped().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
 struct ChildHome:View {
     @State private var shelf=FamilyShelf.shared
     @State private var warning=false
@@ -49,7 +59,7 @@ struct ChildDashboard:View {
                     LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())]){
                         ForEach(child.gamesAvailable(),id:\.self){i in
                             NavigationLink{ChildGame(child:$child,kind:i)} label:{
-                                VStack{Text(["🧩","📚","🎧","🎶","🔤","🔊"][i]).font(.largeTitle);Text(ChildProfile.gamesList[i]).bold()}.frame(maxWidth:.infinity,minHeight:116).background(Color.pink.opacity(0.09),in:RoundedRectangle(cornerRadius:20))
+                                VStack{LittleIcon([4,3,0,4,8,8][i],72);Text(ChildProfile.gamesList[i]).bold()}.frame(maxWidth:.infinity,minHeight:116).background(Color.pink.opacity(0.09),in:RoundedRectangle(cornerRadius:20))
                             }
                         }
                     }
@@ -61,7 +71,7 @@ struct ChildDashboard:View {
     }
     private func tile(_ icon:String,_ title:String,_ n:Int)->some View {
         Button{route=n} label:{
-            VStack{Text(icon).font(.largeTitle);Text(title).font(.headline).minimumScaleFactor(0.7).lineLimit(1)}
+            VStack{LittleIcon(n==0 ? 3:n == -1 ? 4:n == -2 ? 1:5,78);Text(title).font(.headline).minimumScaleFactor(0.7).lineLimit(1)}
                 .frame(maxWidth:.infinity,minHeight:104).background(n%2==0 ? Color.pink.opacity(0.09):Color.indigo.opacity(0.09),in:RoundedRectangle(cornerRadius:20))
         }
     }

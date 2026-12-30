@@ -81,7 +81,7 @@ import SwiftUI
             if let alert=voice.alerts.last(where:{ allowedWordIDs?.contains($0.location.wordID) ?? true }) {
                 VStack(alignment:.leading,spacing:5) {
                     Text(alert.label).font(.subheadline.bold())
-                    Text("\(alert.location.reference) · \(VerifiedVoiceWords.words[alert.location.wordID] ?? "Passage à vérifier")").font(.body)
+                    HStack{Text(alert.location.reference);TajwidWord(id:alert.location.wordID)}
                     Text("Une alerte conservée en fin de prise guidée sera gardée pour la prochaine lecture. Ignorez-la si elle est incorrecte.").font(.caption)
                     HStack {
                         Button("À vérifier") {checking=alert}

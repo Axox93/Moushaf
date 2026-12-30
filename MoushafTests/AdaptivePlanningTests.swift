@@ -20,6 +20,34 @@ import UIKit
         let passage=try XCTUnwrap(LearningSchedule.nextPassage(config:config,words:words,acquired:[],navigation:nil,settings:.init(lines:15,reviewMinutes:10),prepared:Array(words.reversed())))
         XCTAssertEqual(passage.words.map(\.chapter),[5,4,3])
     }
+    func testAdvanceTomorrowFreezesQuotaAcrossRelaunch()async throws{
+        let file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:file)}
+        var now=Date(timeIntervalSince1970:1_798_000_000)
+        let clock=LearningClock(now:{now})
+        let store=LearningProgramStore(url:file,clock:clock)
+        await store.prepare()
+        var config=LearningConfiguration()
+        config.setRhythm("Intensif",unit:"Pages");config.quantity=2;config.weekdays=[1,2,3,4,5,6,7]
+        store.configure(config);store.ensureCurrentDayPlan()
+        let today=try XCTUnwrap(store.currentDayPlan)
+        let date=clock.adding(1,to:now)
+        let planned=store.forecast(days:2).filter{$0.date==date && $0.block == .sabaq}.flatMap{$0.passage.words}
+        let first=try XCTUnwrap(planned.first)
+        let early=Set(planned.filter{$0.page==first.page}.map(\.id))
+        try store.validatePlanning(wordIDs:early,block:.sabaq,assessment:.good,scheduled:date)
+        XCTAssertEqual(store.currentDayPlan?.learning,today.learning)
+        XCTAssertTrue(store.planningCompleted(on:now,review:false).isDisjoint(with:early))
+        XCTAssertEqual(store.planningCompleted(on:date,review:false),early)
+        now=date
+        let reopened=LearningProgramStore(url:file,clock:clock)
+        await reopened.prepare();reopened.ensureCurrentDayPlan()
+        let next=try XCTUnwrap(reopened.currentDayPlan)
+        XCTAssertEqual(next.learning,planned.map(\.id))
+        XCTAssertEqual(Set(reopened.remainingWords(in:next,block:.sabaq).map(\.id)),Set(next.learning).subtracting(early))
+        try reopened.undoPlanning(wordIDs:early,review:false,on:date)
+        XCTAssertTrue(reopened.planningCompleted(on:date,review:false).isEmpty)
+    }
     private func snapshot<T:Encodable>(_ value:T)throws->Data {let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys];return try encoder.encode(value)}
     func testWeeklyCycleSpreadsNinetyTwoPagesAndForecastDoesNotWriteHistory()async throws {
         var cal=Calendar(identifier:.gregorian);cal.timeZone=TimeZone(secondsFromGMT:0)!

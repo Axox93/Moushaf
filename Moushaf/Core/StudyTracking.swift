@@ -91,28 +91,39 @@ extension PlannedLearning {
     func planningCompleted(on date:Date,review:Bool)->Set<String> {
         Set(archive.results.filter {
             $0.profileID==archive.profileID && !$0.wasDeclared && ($0.block != .sabaq)==review &&
-            (review || $0.grade != .forgotten) && clock.calendar.isDate($0.completed,inSameDayAs:date)
+            (review || $0.grade != .forgotten) && clock.calendar.isDate($0.planningDay,inSameDayAs:date)
         }.flatMap {$0.passage.words.map(\.id)})
     }
-    func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment)throws {
-        let selected=words.filter {wordIDs.contains($0.id)}
-        guard !selected.isEmpty,selected.count==wordIDs.count else {throw CocoaError(.fileReadCorruptFile)}
-        ensureCurrentDayPlan()
-        var next=archive
-        let interval=manualReviewInterval(wordIDs:wordIDs,assessment:assessment)
-        next.results.append(.init(id:UUID(),profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:0,hints:[],note:"Validation depuis le planning",manualValidation:true))
-        try commit(next)
+    func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,scheduled:Date?=nil)throws {
+        try validateManual(wordIDs:wordIDs,block:block,assessment:assessment,scheduled:scheduled,fromPlanning:true)
+    }
+    private func reserveNextDay(_ ids:Set<String>,block:LearningBlock,scheduled:Date?,next:inout LearningArchive)->Date?{
+        let tomorrow=clock.adding(1,to:clock.now())
+        if let scheduled,clock.day(scheduled) != tomorrow {return nil}
+        if scheduled==nil,let today=currentDayPlan {
+            let todayIDs=Set(block == .sabaq ? today.learning:today.recent+today.acquired)
+            if !todayIDs.isDisjoint(with:ids){return nil}
+        }
+        var plan=(archive.dailyPlans ?? []).last{$0.profileID==archive.profileID && clock.day($0.date)==tomorrow}
+        if plan==nil {
+            let preview=forecast(days:2).filter{clock.day($0.date)==tomorrow}
+            func keys(_ b:LearningBlock)->[String]{preview.filter{$0.block==b}.flatMap{$0.passage.words.map(\.id)}}
+            plan=DailyStudyPlan(profileID:archive.profileID,date:tomorrow,learning:keys(.sabaq),recent:keys(.sabqi),acquired:keys(.manzil),schedulerVersion:2)
+        }
+        guard let plan,ids.isSubset(of:Set(block == .sabaq ? plan.learning:plan.recent+plan.acquired)) else{return nil}
+        next.dailyPlans=(next.dailyPlans ?? []).filter{$0.id != plan.id}+[plan]
+        return tomorrow
     }
     func undoPlanning(wordIDs:Set<String>,review:Bool,on date:Date)throws {
         var next=archive
         next.results=archive.results.compactMap {result in
             guard result.profileID==archive.profileID,!result.wasDeclared,(result.block != .sabaq)==review,
-                  clock.calendar.isDate(result.completed,inSameDayAs:date),
+                  clock.calendar.isDate(result.planningDay,inSameDayAs:date),
                   result.passage.words.contains(where:{wordIDs.contains($0.id)}) else {return result}
             let remaining=result.passage.words.filter {!wordIDs.contains($0.id)}
             guard !remaining.isEmpty else {return nil}
             let fraction=Double(remaining.count)/Double(max(1,result.passage.words.count))
-            return LearningResult(id:result.id,profileID:result.profileID,passage:.init(words:remaining),block:result.block,grade:result.grade,completed:result.completed,due:result.due,interval:result.interval,activeSeconds:result.activeSeconds*fraction,hints:result.hints,note:result.note,localizedWords:result.localizedWords?.filter {!wordIDs.contains($0)},declared:result.declared,manualValidation:result.manualValidation)
+            return LearningResult(id:result.id,profileID:result.profileID,passage:.init(words:remaining),block:result.block,grade:result.grade,completed:result.completed,due:result.due,interval:result.interval,activeSeconds:result.activeSeconds*fraction,hints:result.hints,note:result.note,localizedWords:result.localizedWords?.filter {!wordIDs.contains($0)},declared:result.declared,manualValidation:result.manualValidation,unrated:result.unrated,plannedFor:result.plannedFor)
         }
         try commit(next)
     }
@@ -121,7 +132,7 @@ extension PlannedLearning {
         let previous=wordIDs.compactMap {index.latest[$0]?.interval}
         return LearningSchedule.interval(grade:assessment.grade,previous:previous.count==wordIDs.count ? previous.min() : nil,overrides:archive.configuration?.reviewIntervals)
     }
-    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,activeSeconds:Double?=nil,id:UUID=UUID(),unrated:Bool=false)throws {
+    func validateManual(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,minutes:Int=0,activeSeconds:Double?=nil,id:UUID=UUID(),unrated:Bool=false,scheduled:Date?=nil,fromPlanning:Bool=false)throws {
         guard error==nil else {throw CocoaError(.fileWriteUnknown)}
         guard !archive.results.contains(where:{$0.id==id}) else {return}
         let selected=words.filter {wordIDs.contains($0.id)}
@@ -130,8 +141,10 @@ extension PlannedLearning {
         ensureCurrentDayPlan()
         var next=archive
         let interval=manualReviewInterval(wordIDs:wordIDs,assessment:assessment)
-        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:clock.now()),interval:interval,activeSeconds:seconds,hints:[],note:unrated ? "Validation sans évaluation":"Validation manuelle · \(assessment.rawValue)",manualValidation:true,unrated:unrated))
-        if !unrated,block != .sabaq,(assessment == .fluent || assessment == .good) {
+        let planned=reserveNextDay(wordIDs,block:block,scheduled:scheduled,next:&next)
+        if let scheduled,clock.day(scheduled)>clock.day(clock.now()),planned==nil {throw CocoaError(.fileReadCorruptFile)}
+        next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:selected),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:planned ?? clock.now()),interval:interval,activeSeconds:seconds,hints:[],note:fromPlanning ? "Validation depuis le planning":unrated ? "Validation sans évaluation":"Validation manuelle · \(assessment.rawValue)",manualValidation:true,unrated:unrated,plannedFor:planned))
+        if !fromPlanning,!unrated,block != .sabaq,(assessment == .fluent || assessment == .good) {
             for i in next.errors.indices where next.errors[i].profileID==archive.profileID && wordIDs.contains(next.errors[i].wordID) && next.errors[i].recognitionError != true && !next.errors[i].corrected {
                 next.errors[i].successfulReads=min(2,(next.errors[i].successfulReads ?? 0)+1);next.errors[i].corrected=next.errors[i].successfulReads==2;next.errors[i].manualCorrection=true;next.errors[i].corrections.append(clock.now())
             }
@@ -165,7 +178,7 @@ extension PlannedLearning {
         guard error==nil,currentDayPlan?.schedulerVersion != 2,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
         let previousLearning=currentDayPlan?.learning
-        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.completed,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
+        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
         let passage=enabled && todayType != .busy ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
         let index=reviewWordIndex
         let reviews=pacedReviewWords(on:date)

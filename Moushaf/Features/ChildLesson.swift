@@ -118,7 +118,8 @@ struct ChildLesson:View {
     private func main(_ text:String,_ icon:String,_ color:Color,action:@escaping ()->Void)->some View {
         Button(action:action){
             VStack(spacing:9){
-                Image(systemName:icon).font(.system(size:72,weight:.semibold)).foregroundStyle(color.gradient)
+                LittleIcon(icon=="mic.fill" ? 1:0,112)
+                    .overlay{if icon=="pause.circle.fill"{Image(systemName:icon).font(.largeTitle).foregroundStyle(.pink).background(.white,in:Circle())}}
                     .scaleEffect(sound.playing && !sound.paused && !reduced && child.still != true ? 1.08:1)
                     .animation(reduced || child.still==true ? nil:.easeInOut(duration:0.4),value:sound.playing)
                 Text(text).font(.title3.bold()).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:56).background(color.gradient,in:Capsule())
@@ -132,7 +133,7 @@ struct ChildLesson:View {
                 ArabicExcerpt(reference:ref,selected:[],size:38,tracking:sound.tracking).padding(10).background(.white,in:RoundedRectangle(cornerRadius:20))
             }else{
                 Button{visible=true}label:{
-                    ZStack{Image(systemName:"cloud.fill").font(.system(size:98)).foregroundStyle(.purple.opacity(0.16))
+                    ZStack{LittleIcon(2,122)
                         if hint,let first=words.first {TajwidWord(id:first.id,size:34)}else{Text("?").font(.largeTitle.bold())}
                     }
                 }.accessibilityLabel("Revoir le verset")
@@ -175,7 +176,7 @@ struct ChildLesson:View {
     private var completion:some View {
         VStack(spacing:18){
             Text(earned ? "Bravo \(child.name) !":"Merci pour ton effort !").font(.title.bold())
-            Text(watered ? child.symbol:"🌱").font(.system(size:78))
+            LittleIcon(watered ? 5:6,110)
             Text(earned ? "Tu as terminé ta mission !":"Tu as essayé. On pourra reprendre ensemble.")
             if earned && !watered {Button("💧 Arroser ma fleur"){child.water(c);watered=true}.buttonStyle(.borderedProminent)}
             Button("Terminer"){dismiss()}.frame(minHeight:56)
@@ -209,7 +210,7 @@ struct ChildLesson:View {
             }.onChange(of:sound.tracking){if let id=sound.tracking,words.count>12 {proxy.scrollTo(id,anchor:.center)}}
         }.background(Color(red:1,green:0.97,blue:0.96))
         .navigationTitle("\(ChapterNames.name(c)) · \(v)/\(count)").navigationBarTitleDisplayMode(.inline)
-        .toolbar{if child.guidance != 2 {Button{quiet();sound.instruction(line,for:child)}label:{Text("🌸").font(.title2).frame(width:56,height:56)}.accessibilityLabel("Réécouter la consigne").disabled(recording)}}
+        .toolbar{if child.guidance != 2 {Button{quiet();sound.instruction(line,for:child)}label:{LittleIcon(7,40).frame(width:56,height:56).contentShape(Rectangle())}.accessibilityLabel("Réécouter la consigne").disabled(recording)}}
         .keepReading()
         .onAppear{if !solo {child.current=c;if child.paths[c]==nil {child.paths[c]=ChildPath()}}}
         .task(id:"\(stage)-\(v)-\(ended)"){

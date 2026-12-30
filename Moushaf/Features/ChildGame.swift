@@ -137,7 +137,7 @@ struct ChildGame:View {
                     if kind==6 {Text(child.explanation(c))}
                     if kind==0 && child.skill>0 {ArabicExcerpt(reference:ref,selected:[],hidden:answer)}
                     if kind==3 {ArabicExcerpt(reference:ref,selected:[])}
-                    Button{model()}label:{VStack{Image(systemName:"headphones").font(.system(size:58));Text("Écouter")}.frame(maxWidth:.infinity,minHeight:96)}.buttonStyle(.bordered)
+                    Button{model()}label:{VStack{LittleIcon(0,86);Text("Écouter")}.frame(maxWidth:.infinity,minHeight:96)}.buttonStyle(.bordered)
                     LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:kind==1 ? 1:2)){
                         ForEach(Array(choices.enumerated()),id:\.element){n,key in card(key,n)}
                     }
@@ -151,7 +151,7 @@ struct ChildGame:View {
                 Text(message+sound.message).font(.headline)
             }.padding()
         }.navigationTitle(kind==6 ? "Je comprends":ChildProfile.gamesList[kind])
-        .toolbar{if child.guidance != 2 {Button{sound.instruction(prompt,for:child)}label:{Text("🌸").frame(width:56,height:56)}.accessibilityLabel("Consigne")}}
+        .toolbar{if child.guidance != 2 {Button{sound.instruction(prompt,for:child)}label:{LittleIcon(7,40).frame(width:56,height:56).contentShape(Rectangle())}.accessibilityLabel("Consigne")}}
         .onAppear{next()}.onDisappear{sound.stop()}
     }
 }

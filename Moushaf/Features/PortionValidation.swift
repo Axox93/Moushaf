@@ -100,7 +100,7 @@ enum PortionPlanner {
         let ids=Set(selected.map(\.id)),allDone=done.union(ids)
         let block:LearningBlock=isReview ? (assignment?.block == .sabqi ? .sabqi:.manzil):.sabaq
         do {
-            try store.validateManual(wordIDs:ids,block:block,assessment:rating==0 ? .hesitant : rating==2 ? .fluent:.good,activeSeconds:seconds,id:token,unrated:rating==nil)
+            try store.validateManual(wordIDs:ids,block:block,assessment:rating==0 ? .hesitant : rating==2 ? .fluent:.good,activeSeconds:seconds,id:token,unrated:rating==nil,scheduled:assignment?.scheduledDate)
             let next=scope.first {$0.page>=page && !allDone.contains($0.id)} ?? scope.first {!allDone.contains($0.id)}
             saved(next)
         } catch {busy=false;self.error=error.localizedDescription}

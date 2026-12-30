@@ -97,7 +97,7 @@ enum ManualValidationKind:String,Identifiable {
     private func updateInterval() {interval=store.manualReviewInterval(wordIDs:Set(selected.map(\.id)),assessment:assessment)}
     private func validate() {
         submitting=true
-        do {try store.validateManual(wordIDs:Set(selected.map(\.id)),block:kind.block,assessment:assessment,activeSeconds:activeSeconds,id:validationID);onSaved?();dismiss()}
+        do {try store.validateManual(wordIDs:Set(selected.map(\.id)),block:kind.block,assessment:assessment,activeSeconds:activeSeconds,id:validationID,scheduled:assignment?.scheduledDate);onSaved?();dismiss()}
         catch {message=error.localizedDescription;submitting=false}
     }
 }

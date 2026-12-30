@@ -105,6 +105,8 @@ struct LearningResult:Codable,Identifiable {
     var declared:Bool?=nil
     var manualValidation:Bool?=nil
     var unrated:Bool?=nil
+    var plannedFor:Date?=nil
+    var planningDay:Date {plannedFor ?? completed}
     var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
 }
 struct LearningDraft:Codable,Identifiable {

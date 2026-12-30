@@ -20,8 +20,8 @@ struct PlannedLearning:Identifiable {
             guard config.weekdays.contains(clock.calendar.component(.weekday,from:date)) else {continue}
             let type=archive.dayOverrides[dayKey(date)] ?? config.dayType
             let settings=config.days?[type.rawValue] ?? .init(lines:type==config.dayType ? config.dailyLines : type.defaultLines,reviewMinutes:config.reviewMinutes)
-            let done=history.contains {$0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.day($0.completed)==date}
-            let current=offset==0 ? currentDayPlan : nil
+            let done=history.contains {$0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.day($0.planningDay)==date}
+            let current=(archive.dailyPlans ?? []).last{$0.profileID==archive.profileID && clock.day($0.date)==date}
             let learning=current.map {remainingWords(in:$0,block:.sabaq)}
             let nextPassage=learning.flatMap {$0.isEmpty ? nil : LearningPassage(words:$0)} ?? (learning==nil && !done ? LearningSchedule.nextPassage(config:config,words:words,acquired:known,navigation:nav,settings:settings,prepared:candidates) : nil)
             if type != .busy,!archive.postponed.contains(dayKey(date)+LearningBlock.sabaq.rawValue),let passage=nextPassage {

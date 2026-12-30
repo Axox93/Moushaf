@@ -37,7 +37,7 @@ struct ReaderStudyStatus {
         guard !wordIDs.isEmpty else {return .init()}
         let now=clock.now(),day=clock.day(now),index=reviewWordIndex
         let reviews=archive.results.filter {$0.profileID==archive.profileID && !$0.wasDeclared && $0.block != .sabaq}
-        let today=Set(reviews.filter {clock.calendar.isDate($0.completed,inSameDayAs:now)}.flatMap {$0.passage.words.map(\.id)})
+        let today=Set(reviews.filter {clock.calendar.isDate($0.planningDay,inSameDayAs:now)}.flatMap {$0.passage.words.map(\.id)})
         let last=reviews.filter {$0.passage.words.contains {wordIDs.contains($0.id)}}.map(\.completed).max()
         if readerScheduleCache?.revision != revision || readerScheduleCache?.day != day || readerScheduleCache?.wordCount != words.count {
             readerScheduleCache=(revision,day,words.count,forecast(days:31))

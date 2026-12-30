@@ -33,7 +33,7 @@ struct PageMasteryStatistics {
         juzPages=divisions
         let index=StudyWordIndex(archive)
         results=archive.results.filter {$0.profileID==archive.profileID && !$0.wasDeclared}.sorted {$0.completed>$1.completed}
-        counts=Dictionary(grouping:results,by:{calendar.startOfDay(for:$0.completed)}).mapValues(\.count)
+        counts=Dictionary(grouping:results,by:{calendar.startOfDay(for:$0.planningDay)}).mapValues(\.count)
         let byPage=Dictionary(grouping:words,by:\.page)
         var history:[Int:[LearningResult]]=[:]
         for result in results {for page in Set(result.passage.words.map(\.page)) {history[page,default:[]].append(result)}}
@@ -52,7 +52,7 @@ struct PageMasteryStatistics {
         }
     }
     func count(on date:Date)->Int {counts[calendar.startOfDay(for:date)] ?? 0}
-    func sessions(on date:Date,calendar:Calendar = .current)->[LearningResult] {results.filter {calendar.isDate($0.completed,inSameDayAs:date)}}
+    func sessions(on date:Date,calendar:Calendar = .current)->[LearningResult] {results.filter {calendar.isDate($0.planningDay,inSameDayAs:date)}}
     func activeDays(in month:Date,calendar:Calendar = .current)->Set<Date> {
         guard let interval=calendar.dateInterval(of:.month,for:month) else {return []}
         return Set(results.filter {interval.contains($0.completed)}.map {calendar.startOfDay(for:$0.completed)})

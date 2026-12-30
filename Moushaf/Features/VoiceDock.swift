@@ -31,12 +31,16 @@ import SwiftUI
     @AppStorage(RecitationCorrectionPolicy.tajweedKey) private var tajweedCorrections=false
     private var selectedPassage:RecitationPassage? {allowFreeTracking && !guided ? nil : passage}
     @State private var selectedID:String?
-    private var alert:RecitationAlert? {(voice.active ? voice.alerts : voice.reviewQueue).last {allowedWordIDs?.contains($0.location.wordID) ?? true}}
+    private var reviewScope:Set<String>? {onListen == nil ? allowedWordIDs : nil}
+    private var alert:RecitationAlert? {
+        if onListen != nil {return voice.alerts.last ?? voice.deferred.last}
+        return (voice.active ? voice.alerts : voice.reviewQueue).last {allowedWordIDs?.contains($0.location.wordID) ?? true}
+    }
     var body:some View {
         VStack(spacing:5) {
             if voice.active,let gate=voice.pageGate {Text(gate.label).font(.caption2).foregroundStyle(.secondary)}
             if let alert {
-                Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text("À vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
+                Button {selectedID=alert.id;verification=true} label:{HStack(spacing:8) {Image(systemName:"exclamationmark.bubble.fill");Text("\(alert.label) · \(alert.location.reference)").font(.subheadline.bold()).lineLimit(2);Spacer();Text(onListen == nil ? "À vérifier":"\(voice.reviewQueue.count) à vérifier").font(.caption.bold())}.padding(11).foregroundStyle(Color(red:0.65,green:0.09,blue:0.19)).background(.red.opacity(0.08),in:RoundedRectangle(cornerRadius:13))}.accessibilityIdentifier("voice-error-banner")
             }
             HStack(spacing:onListen == nil ? 10 : 0) {
                 if let onHome {Button(action:onHome){Image(systemName:"house").frame(width:44,height:44)}.accessibilityLabel("Revenir à l’accueil").accessibilityIdentifier("reader-home");Spacer(minLength:0)}
@@ -100,7 +104,7 @@ import SwiftUI
             if voice.state == .paused {Button("Terminer la séance",systemImage:"stop.circle"){Task {await voice.stop()}}.font(.caption)}
         }
         .keepReading().sheet(isPresented:$verification) {
-            VerseVerification(voice:voice,allowed:allowedWordIDs,confirm:confirm,settings:{details=true},resume:{
+            VerseVerification(voice:voice,allowed:reviewScope,confirm:confirm,settings:{details=true},resume:{
                 verification=false
                 Task {await voice.resume()}
             },selectedID:selectedID)

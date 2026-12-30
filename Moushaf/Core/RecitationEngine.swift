@@ -248,15 +248,17 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
 
 @MainActor @Observable final class RecitationController {
     var pageGate:PageVoiceGate?
-    private var pageAlerts=Set<String>()
+    private func retainPageAlerts() {
+        var seen=Set(deferred.map(\.id))
+        for alert in alerts where seen.insert(alert.id).inserted {deferred.append(alert)}
+        alerts=[]
+    }
     private var leaving=false
     func leavePage() async {
         leaving=true
         if active || state == .paused {await stop()}
-        let keep=Set(deferred.map(\.id))
-        do {try LearningProgramStore.shared.closePageDoubts(pageAlerts.subtracting(keep))}
-        catch {self.error=error.localizedDescription}
-        pageAlerts=[];alerts=[];pageGate=nil;allowedWordIDs=[];location=nil;visiblePageStart=nil
+        retainPageAlerts()
+        pageGate=nil;allowedWordIDs=[];location=nil;visiblePageStart=nil
         relocationCandidate=nil;coveredWords=[];spanOrigin=nil;spanEnd=nil
         leaving=false
     }
@@ -400,7 +402,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             guard generation==token,!Task.isCancelled else { return }
             let events=try await engine.start(passage:passage,pronunciation:pronunciationRequested)
             if !resuming {coveredWords=[]};spanOrigin=nil;spanEnd=nil
-            if resuming {for item in alerts where !deferred.contains(where:{$0.id==item.id}) {deferred.append(item)}}
+            if resuming || pageGate != nil {retainPageAlerts()}
             practiceID=UUID().uuidString;stableWords=[];takeFaults=[:];unverifiedWords=[];alerts=[];handledAlerts=[]
             lastTake=nil;startedAt=Date()
             guard generation==token else { await engine.stop();return }
@@ -442,8 +444,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:pageGate?.uncertain();state = .uncertain
         case .alert(let value):if correctionPolicy.allows(value.rule) && (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
-            guard !leaving,pageGate?.allows(value.location.wordID) != false else{return}
-            if pageGate != nil {pageAlerts.insert(value.id)}
+            guard pageGate?.allows(value.location.wordID) != false else{return}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {

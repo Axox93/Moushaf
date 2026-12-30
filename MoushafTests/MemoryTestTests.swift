@@ -6,6 +6,22 @@ import XCTest
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
         let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
     }
+    func testReaderRetainsUnresolvedAlertsAcrossPages()async {
+        let voice=RecitationController()
+        let a=RecitationAlert(id:"first",location:.init(chapter:1,verse:4,word:1),rule:"omitted_word",label:"Oubli")
+        let b=RecitationAlert(id:"second",location:.init(chapter:2,verse:3,word:1),rule:"wrong_word",label:"Mot")
+        voice.alerts=[a];voice.alertTakes[a.id]="take1"
+        await voice.leavePage()
+        XCTAssertTrue(voice.alerts.isEmpty)
+        XCTAssertEqual(voice.reviewQueue,[a])
+        voice.alerts=[b]
+        await voice.leavePage()
+        XCTAssertEqual(voice.reviewQueue,[a,b])
+        XCTAssertEqual(voice.alertTakes[a.id],"take1")
+        voice.decide(a)
+        await voice.leavePage()
+        XCTAssertEqual(voice.reviewQueue,[b])
+    }
     func testExamDivisionsCoverTheWholeCorpus() {
         for width in [1,2,4,8] {
             var next=1001

@@ -19,7 +19,7 @@ import Charts
     private var practices:[RecitationPractice] {(store.archive.recitationPractices ?? []).filter {$0.profileID==store.archive.profileID && $0.date>=start}}
     private var recited:Set<String> {Set(practices.flatMap(\.wordIDs))}
     private var recitedVerses:Int {let observed=recited;return Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"}).values.filter {$0.allSatisfy {observed.contains($0.id)}}.count}
-    private func duration(_ value:Double)->String {let n=Int(value/60);if value<60 {return "\(Int(value)) s"};return n<60 ? "\(n) min" : "\(n/60) h \(String(format:"%02d",n%60))"}
+    private func duration(_ value:Double)->String {ActiveTime.label(value)}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:18) {
             Picker("Bilan",selection:$section) {ForEach(["Lecture","Mémorisation","Révisions"],id:\.self) {Text($0)}}.pickerStyle(.segmented)
@@ -74,4 +74,12 @@ struct ActivityMinutesCard:View {
     let title:String
     let values:[ActivityMinutes]
     var body:some View {VStack(alignment:.leading,spacing:16) {Text(title).font(.headline);Chart(values) {item in BarMark(x:.value("Jour",item.date,unit:.day),y:.value("Minutes",item.minutes)).foregroundStyle(Palette.burgundy.opacity(0.24)).cornerRadius(4).annotation(position:.top) {if item.minutes>0 {Text("\(Int(item.minutes)) min").font(.system(size:9))}}}.chartYScale(domain:0...max(1,(values.map(\.minutes).max() ?? 1)*1.2)).chartXAxis {AxisMarks(values:.stride(by:.day)) {value in AxisValueLabel(format:.dateTime.weekday(.narrow))}}.frame(height:155)}.studyCard()}
+}
+
+enum ActiveTime {
+    static func label(_ seconds:Double)->String {
+        let total=max(0,Int(seconds)),minutes=total/60
+        if minutes==0 {return "\(total) s"}
+        return minutes<60 ? "\(minutes) min" : String(format:"%d h %02d",minutes/60,minutes%60)
+    }
 }

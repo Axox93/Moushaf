@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import SwiftData
 
 @MainActor struct MemoryTestEntry:View {
     let store:LearningProgramStore
@@ -18,13 +19,30 @@ import Charts
 }
 @MainActor struct MemoryTestSetup:View {
     @Bindable var store:LearningProgramStore
+    @Query private var annotations:[Annotation]
+    private var revisionKey:String {
+        guard scope == .microphone else{return ""}
+        return annotations.map{$0.id.uuidString+String($0.modified.timeIntervalSince1970)+String($0.corrected)+String($0.highlighted)}.joined()
+    }
+    static func manualErrors(_ items:[Annotation],words:[LearningWord])->Set<String>{
+        let notes=items.filter{$0.category==0 && $0.highlighted && !$0.corrected}
+        guard !notes.isEmpty else{return []}
+        let positions=Dictionary(words.enumerated().map{($0.element.id,$0.offset)},uniquingKeysWith:min)
+        var ids=Set<String>()
+        for note in notes {
+            guard let start=positions[note.startID],let end=positions[note.endID] else{continue}
+            let excluded=Set(note.excludedWordIDs)
+            for w in words[min(start,end)...max(start,end)] where !excluded.contains(w.id){ids.insert(w.id)}
+        }
+        return ids
+    }
     @State private var scope:MemoryTestScope = .all
     @State private var length:MemoryTestLength = .three
     @State private var count=10
     @State private var custom:Set<String>=[]
     @State private var pool=MemoryQuestionPool(words:[],archive:LearningArchive(),scope:.all,length:.three)
     @State private var session:MemoryTestSession?
-    private var fingerprint:String {"\(store.revision)-\(store.words.count)-\(scope.rawValue)-\(length.rawValue)-\(custom.sorted().joined(separator:","))"}
+    private var fingerprint:String {revisionKey+"\(store.revision)-\(store.words.count)-\(scope.rawValue)-\(length.rawValue)-\(custom.sorted().joined(separator:","))"}
     var body:some View {
         ScrollView {VStack(alignment:.leading,spacing:16) {
             HStack {Text("Configure ton test").font(.headline);Spacer();NavigationLink {TestFeedbackSettings()} label:{Image(systemName:"slider.horizontal.3")}.accessibilityLabel("Réglages du test")}
@@ -38,7 +56,7 @@ import Charts
                 }
                 if scope == .microphone {
                     let pages=Set(pool.candidates.flatMap{$0.target.map(\.page)})
-                    Text("\(pages.count) page(s) disponible(s) · Au moins 2 erreurs signalées ou 1 oubli au micro. Priorité aux versets concernés.").font(.caption).foregroundStyle(.secondary)
+                    Text("\(pages.count) page(s) disponible(s) · Deux erreurs au micro, un oubli ou un surlignage « Erreur » encore à corriger.").font(.caption).foregroundStyle(.secondary)
                 }
                 if scope == .custom {NavigationLink("Choisir mes versets") {MemoryCustomSelection(store:store,selected:$custom)}.font(.subheadline)}
             }.studyCard()
@@ -61,7 +79,7 @@ import Charts
             await store.prepare()
             let catalogue=(try? await CorpusRepository.shared.learningWords()) ?? store.words
             guard !Task.isCancelled else {return}
-            pool=MemoryQuestionPool(words:catalogue,archive:store.archive,scope:scope,length:length,custom:custom,now:store.clock.now(),calendar:store.clock.calendar)
+            pool=MemoryQuestionPool(words:catalogue,archive:store.archive,scope:scope,length:length,custom:custom,manual:scope == .microphone ? Self.manualErrors(annotations,words:catalogue) : [],now:store.clock.now(),calendar:store.clock.calendar)
         }
         .fullScreenCover(item:$session) {target in MemoryTestRunner(store:store,questions:target.questions)}
     }

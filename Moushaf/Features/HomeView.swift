@@ -139,7 +139,7 @@ import SwiftData
         VStack(alignment:.leading,spacing:10) {
             HStack {Text("Aujourd’hui").font(.system(size:21,weight:.bold,design:.serif));Spacer();Image(systemName:"flame.fill");Text("\(streak) jour\(streak==1 ? "" : "s")").font(.caption)}
             HStack(alignment:.top) {
-                statistic(String(format:"%02d:%02d",Int(today?.activeSeconds ?? 0)/60,Int(today?.activeSeconds ?? 0)%60),"Temps actif")
+                statistic(ActiveTime.label(today?.activeSeconds ?? 0),"Temps actif")
                 statistic("\(verseCount(todaySpoken))","Versets récités")
                 statistic("\(todaySpoken.reduce(0) {$0+(VerifiedVoiceWords.words[$1]?.filter {$0.isLetter}.count ?? 0)})","Lettres repérées")
             }

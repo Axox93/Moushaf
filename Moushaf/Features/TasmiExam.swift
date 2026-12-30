@@ -28,7 +28,16 @@ enum ExamDivision {
     }
     @State private var segments=[[LearningWord]]()
     @State private var index=0
-    @State private var tick=0
+    @State private var choosing=false
+    @State private var expanded=false
+    @State private var reveal=false
+    @State private var choices=[ExamChoice]()
+    @State private var generation=UUID()
+    @State private var paused=false
+    @State private var currentID:String?
+    @State private var live=Set<String>()
+    private var running:Bool{!segments.isEmpty && !finished}
+    private var selection:ExamChoice?{choices.first{$0.id==number}}
     @State private var busy=false
     @State private var closed=false
     @State private var accepted=Set<String>()
@@ -45,7 +54,7 @@ enum ExamDivision {
             if segments.isEmpty {
                 Section("Passage"){
                     Picker("Sélection",selection:$scope){ForEach(["Page","Sourate","Roubou’","Nisf","Hizb","Juz","Page aléatoire"],id:\.self){Text($0)}}
-                    if scope != "Page aléatoire" {Picker(scope,selection:$number){ForEach(1...limit,id:\.self){i in Text(scope=="Sourate" ? ChapterNames.name(i):String(i)).tag(i)}}}
+                    if scope != "Page aléatoire" {passageSummary}
                     Toggle("Mes acquis uniquement",isOn:$learnedOnly)
                     Button("Commencer l’examen"){prepare()}.disabled(store.words.isEmpty)
                     Text(message).font(.caption)
@@ -60,41 +69,109 @@ enum ExamDivision {
             }
         }}
         }.navigationTitle("Examen").tint(Palette.burgundy)
-        .onChange(of:scope){_,_ in number=1}
-        .onChange(of:voice.location){_,v in
-            guard !closed,voice.active,index<segments.count,let v,
-                  let pos=segments[index].firstIndex(where:{$0.id==v.wordID}) else{return}
-            let words=segments[index]
-            cursor=min(words.count-1,pos+(voice.verifiedWordIDs.contains(v.wordID) ? 1:0))
-            if hint != words[cursor].id {hint=nil}
-            activePage=words[pos].page
-            guard pos==words.count-1 else{return}
-            Task{let current=index;try? await Task.sleep(for:.milliseconds(850));if index==current && voice.active && !closed{await finish()}}
+        .toolbar(running ? .hidden:.visible,for:.navigationBar)
+        .toolbar(running ? .hidden:.visible,for:.tabBar)
+        .sheet(isPresented:$choosing){ExamPicker(scope:scope,choices:choices,number:$number)}
+        .onChange(of:scope){_,_ in number=1;expanded=false;message=""}
+        .onChange(of:number){_,_ in expanded=false;message=""}
+        .onChange(of:voice.location){_,_ in follow()}
+        .onChange(of:voice.verifiedWordIDs){_,_ in follow()}
+        .onChange(of:voice.alerts){_,_ in follow()}
+        .task(id:scope){
+            closed=false;history=UserDefaults.standard.stringArray(forKey:key) ?? []
+            choices=[];await store.prepare()
+            guard !Task.isCancelled else{return}
+            choices=ExamChoice.build(store.words,scope:scope,quarters:quarters)
         }
-        .task{closed=false;history=UserDefaults.standard.stringArray(forKey:key) ?? [];await store.prepare()}
-        .onDisappear{closed=true;Task{await voice.stop()}}
+        .onDisappear{closed=true;generation=UUID();Task{await voice.stop()}}
     }
+    @ViewBuilder private var passageSummary:some View {
+        Button{choosing=true}label:{
+            HStack{
+                VStack(alignment:.leading,spacing:4){
+                    Text("\(scope) \(number)").font(.subheadline.bold())
+                    if let selection {Text(selection.title).font(.caption)}
+                }
+                Spacer();Image(systemName:"chevron.up.chevron.down").font(.caption)
+            }
+        }.disabled(choices.isEmpty)
+        if let selection {
+            VStack(alignment:.leading,spacing:8){
+                Text("Sourates du passage").font(.caption.bold()).foregroundStyle(.secondary)
+                ForEach(Array(selection.parts.prefix(expanded ? selection.parts.count:3))){part in
+                    HStack{Text(part.name).fontWeight(.medium);Spacer();Text(part.label).foregroundStyle(.secondary)}
+                }
+                if selection.parts.count>3 {Button(expanded ? "Réduire":"Voir toutes les sourates"){expanded.toggle()}.buttonStyle(.borderless)}
+            }.font(.caption).padding(10).background(Palette.ivory,in:RoundedRectangle(cornerRadius:10))
+        }
+    }
+    private func follow(){
+        guard !closed,!busy,voice.active,index<segments.count,let v=voice.location,
+              let pos=segments[index].firstIndex(where:{$0.id==v.wordID}) else{return}
+        let words=segments[index]
+        live=voice.verifiedWordIDs
+        currentID=v.wordID
+        cursor=pos+(live.contains(v.wordID) ? 1:0)
+        if !words.indices.contains(cursor) || hint != words[cursor].id {hint=nil}
+        activePage=words[pos].page
+        guard pos==words.count-1 else{return}
+        let token=generation
+        Task{
+            try? await Task.sleep(for:.milliseconds(850))
+            guard token==generation,voice.active,!closed,voice.location?.wordID==v.wordID else{return}
+            await finish()
+        }
+    }
+    @Environment(\.dismiss) private var dismiss
     private var examPage:some View {
         let words=segments[index]
+        let current=words.first{$0.id==currentID} ?? words[0]
+        let division=reader.navigation?.divisions(chapter:current.chapter,verse:current.verse)
         return VStack(spacing:6){
-            Text("Page \(activePage) · \(voice.error ?? voice.state.rawValue)").font(.caption)
+            ZStack{
+                HStack{Image(systemName:"graduationcap");Spacer();Button("Fermer"){closed=true;generation=UUID();dismiss()}.font(.caption)}
+                VStack(spacing:2){
+                    Text(ChapterNames.name(current.chapter)).font(.system(size:20,weight:.bold,design:.serif))
+                    Text("Page \(activePage) · Juz \(division?.juz ?? 1) · Hizb \(division?.hizb ?? 1)").font(.caption2)
+                    Text("Examen").font(.caption2.bold()).padding(.horizontal,10).padding(.vertical,3).background(Palette.brand,in:Capsule()).foregroundStyle(.white)
+                }
+            }.foregroundStyle(Palette.burgundy).padding(.horizontal)
             if let page=reader.page,page.id==activePage {
                 let markers=Set(page.words.filter{$0.isMarker}.map(\.id))
-                let shown=markers.union(hint.map{[$0]} ?? [])
-                MushafBookView(page:page,requestedPage:activePage,pages:reader.bookPages,bismillah:[],bismillahVectors:nil,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map {($0.id,$0.arabicName)}),selectedID:nil,maskedIDs:[],visibleWordIDs:shown,errorWordIDs:[],annotations:[:],monochrome:!tajweed,dark:theme=="Nuit" || theme=="OLED",sepia:theme=="Sépia",mode:.vector,onWord:{_,_ in},onBlank:{},onPage:{_ in},allowedPages:[activePage],paper:paper).background(paper).id(activePage)
+                let bad=Set((faults+voice.alerts).map{$0.location.wordID})
+                let correct=accepted.union(live).subtracting(bad)
+                let shown=markers.union(correct).union(bad).union(hint.map{[$0]} ?? [])
+                MushafBookView(page:page,requestedPage:activePage,pages:reader.bookPages,bismillah:[],bismillahVectors:nil,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map {($0.id,$0.arabicName)}),selectedID:nil,maskedIDs:[],visibleWordIDs:reveal ? nil:shown,errorWordIDs:bad,annotations:highlights(page,correct),monochrome:!tajweed,dark:theme=="Nuit" || theme=="OLED",sepia:theme=="Sépia",mode:.vector,onWord:{_,_ in},onBlank:{},onPage:{_ in},allowedPages:[activePage],paper:paper).background(paper).id(activePage)
             } else if reader.error != nil {Button("Recharger la page"){Task{await reader.load(activePage,neighbors:[])}}}
             else {ProgressView().frame(maxHeight:.infinity)}
-            HStack{
-                Button(hint == nil ? "Indice":"Masquer",systemImage:"lightbulb"){
-                    if hint != nil {hint=nil}
-                    else if words.indices.contains(cursor) {hint=words[cursor].id;activePage=words[cursor].page;hints+=1}
-                }.disabled(busy)
-                Spacer()
-                if tick>0 {Text("\(tick)").font(.title)}
-                else if voice.active {Button("Terminer le passage"){Task{await finish()}}.disabled(busy)}
-                else if !busy {Button("Relancer le micro"){Task{await listen()}}}
-            }.padding(.horizontal).font(.subheadline)
+            Text(voice.error ?? (voice.active ? voice.state.rawValue : paused ? "En pause":"Appuie sur le micro pour commencer")).font(.caption).foregroundStyle(.secondary)
+            controls(words).padding(.top,8)
         }.task(id:activePage){await reader.load(activePage,neighbors:[])}
+    }
+    private func highlights(_ page:QuranPage,_ correct:Set<String>)->[String:WordHighlight]{
+        var output=[String:WordHighlight]()
+        for w in page.words where !w.isMarker {
+            if w.id==hint || w.id==currentID {output[w.id] = .init(category:1,opacity:0.23,selectionID:"current")}
+            else if correct.contains(w.id){output[w.id] = .init(category:3,opacity:0.15,selectionID:"correct")}
+        }
+        return output
+    }
+    private func controls(_ words:[LearningWord])->some View{
+        HStack{
+            Button{reveal.toggle();hint=nil}label:{Image(systemName:reveal ? "eye":"eye.slash").frame(width:44,height:44)}.accessibilityLabel(reveal ? "Masquer":"Afficher")
+            Spacer()
+            Button{
+                if hint != nil {hint=nil}
+                else if words.indices.contains(cursor) {hint=words[cursor].id;activePage=words[cursor].page;hints+=1}
+            }label:{Image(systemName:hint==nil ? "lightbulb":"lightbulb.fill").frame(width:44,height:44)}.disabled(busy || reveal).accessibilityLabel("Indice")
+            Spacer()
+            Button{Task{await finish(early:true)}}label:{Image(systemName:"checkmark.circle").frame(width:44,height:44)}.disabled(busy || (!voice.active && !paused && accepted.isEmpty)).accessibilityLabel("Terminer l’examen")
+            Spacer()
+            Button{Task{if voice.active {await pauseListening()} else {await listen()}}}label:{
+                Image(systemName:voice.active ? "waveform":"mic.fill").foregroundStyle(.white).frame(width:44,height:44)
+                    .background(LinearGradient(colors:voice.active ? [Palette.brand,Palette.brand]:[.orange,.red],startPoint:.topTrailing,endPoint:.bottomLeading),in:Circle())
+            }.disabled(busy).accessibilityLabel(voice.active ? "Pause":"Activer le micro")
+        }.font(.title3).foregroundStyle(Palette.burgundy).padding(.horizontal,22).padding(.vertical,7).background{DockOrnament().allowsHitTesting(false)}.padding(.horizontal,8)
     }
     func prepare(){
         let known=store.learned
@@ -111,21 +188,38 @@ enum ExamDivision {
         }
         guard !groups.isEmpty else{message="Aucun mot dans cette sélection.";return}
         hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
-        Task{await listen()}
+        cursor=0;hint=nil;reveal=false;paused=false;live=[];currentID=nil;voice.location=nil;voice.alerts=[]
     }
     func listen() async {
         guard !busy,!closed,index<segments.count,let a=segments[index].first,let b=segments[index].last else{return}
-        cursor=0;hint=nil;activePage=a.page;voice.location=nil;busy=true;defer{busy=false;tick=0}
-        for i in [3,2,1]{tick=i;try? await Task.sleep(for:.seconds(1));if closed{return}}
-        tick=0;voice.allowedWordIDs=Set(segments[index].map(\.id))
-        await voice.start(passage:.init(chapter:a.chapter,firstVerse:a.verse,lastVerse:b.verse,firstWord:a.position,lastWord:b.position))
+        generation=UUID();busy=true;defer{busy=false}
+        voice.allowedWordIDs=Set(segments[index].map(\.id))
+        if paused {await voice.resume()}
+        else {await voice.start(passage:.init(chapter:a.chapter,firstVerse:a.verse,lastVerse:b.verse,firstWord:a.position,lastWord:b.position))}
+        if voice.active {paused=false}
     }
-    func finish() async {
-        guard !busy,!closed,voice.active,index<segments.count else{return}
-        busy=true;await voice.stop();busy=false
-        guard !closed,let take=voice.lastTake else{return}
-        accepted.formUnion(take.words);faults+=take.faults;index+=1
-        if !finished {await listen();return}
+    func collect(){
+        guard let take=voice.lastTake else{return}
+        accepted.formUnion(take.words)
+        let previous=Set(faults.map(\.id))
+        faults+=take.faults.filter{!previous.contains($0.id)}
+        live=[]
+    }
+    func pauseListening() async {
+        guard !busy,voice.active else{return}
+        generation=UUID();busy=true;await voice.pause();collect();paused=true;busy=false
+    }
+    func finish(early:Bool=false) async {
+        guard !busy,!closed,index<segments.count else{return}
+        generation=UUID();busy=true
+        if voice.active {await voice.stop();collect()}
+        busy=false;paused=false
+        guard !closed else{return}
+        index=early ? segments.count:index+1
+        if !finished {
+            activePage=segments[index][0].page;cursor=0;hint=nil;currentID=nil;voice.location=nil
+            await listen();return
+        }
         let ids=Set(segments.flatMap{$0.map(\.id)})
         let count=ids.intersection(accepted).count
         message="\(count)/\(ids.count) mots reconnus · \(faults.count) signalements · \(hints) indice(s)"
@@ -153,5 +247,78 @@ enum ExamDivision {
         }.padding().navigationTitle("Recherche vocale")
         .task{voice.privatePractice=true;await store.prepare();if !Task.isCancelled{await voice.start()}}
         .onDisappear{Task{await voice.stop()}}
+    }
+}
+
+struct ExamChoice:Identifiable {
+    struct Part:Identifiable{
+        let id:Int
+        let first:Int
+        let last:Int
+        var name:String {ChapterNames.name(id)}
+        var label:String {first==last ? "Verset \(first)" : "Versets \(first) à \(last)"}
+    }
+    let id:Int
+    let parts:[Part]
+    var title:String {
+        guard let a=parts.first,let b=parts.last else{return ""}
+        return a.id==b.id ? a.name:"\(a.name) → \(b.name)"
+    }
+    var subtitle:String {
+        guard let a=parts.first,let b=parts.last else{return ""}
+        return "\(a.id):\(a.first) à \(b.id):\(b.last)"
+    }
+    static func build(_ words:[LearningWord],scope:String,quarters:Int)->[ExamChoice]{
+        guard scope != "Page aléatoire" else{return []}
+        var grouped=[Int:[Int:ClosedRange<Int>]]()
+        var quarter=0
+        for word in words {
+            let code=word.chapter*1000+word.verse
+            while quarter+1<ExamDivision.starts.count && code>=ExamDivision.starts[quarter+1]{quarter+=1}
+            let key=quarters>0 ? quarter/quarters+1 : scope=="Page" ? word.page:word.chapter
+            if let range=grouped[key]?[word.chapter],range.contains(word.verse){continue}
+            let first=grouped[key]?[word.chapter]?.lowerBound ?? word.verse
+            grouped[key,default:[:]][word.chapter]=first...word.verse
+        }
+        return grouped.keys.sorted().map{key in
+            let ranges=grouped[key] ?? [:]
+            let parts=ranges.keys.sorted().compactMap{chapter in
+                ranges[chapter].map{Part(id:chapter,first:$0.lowerBound,last:$0.upperBound)}
+            }
+            return ExamChoice(id:key,parts:parts)
+        }
+    }
+}
+
+private struct ExamPicker:View {
+    let scope:String
+    let choices:[ExamChoice]
+    @Binding var number:Int
+    @Environment(\.dismiss) private var dismiss
+    @State private var search=""
+    private var filtered:[ExamChoice]{
+        let q=search.trimmingCharacters(in:.whitespacesAndNewlines)
+        if q.isEmpty{return choices}
+        return choices.filter{choice in String(choice.id)==q || choice.parts.contains{$0.name.localizedStandardContains(q)}}
+    }
+    var body:some View {
+        NavigationStack{
+            List(filtered){choice in
+                Button{number=choice.id;dismiss()}label:{
+                    HStack(spacing:12){
+                        Text(String(choice.id)).font(.subheadline.bold()).frame(width:38,height:36).background(Palette.ivory,in:RoundedRectangle(cornerRadius:10))
+                        VStack(alignment:.leading,spacing:4){
+                            Text(choice.title).font(.subheadline.bold())
+                            Text(choice.subtitle).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if number==choice.id {Image(systemName:"checkmark")}
+                    }.foregroundStyle(Palette.burgundy)
+                }.listRowBackground(choice.id==number ? Palette.burgundy.opacity(0.10):Palette.surface)
+            }.listStyle(.plain)
+            .navigationTitle("Choisir · "+scope).navigationBarTitleDisplayMode(.inline)
+            .searchable(text:$search,placement:.navigationBarDrawer(displayMode:.always),prompt:"Sourate ou numéro")
+            .toolbar{Button("Fermer"){dismiss()}}
+        }.presentationDragIndicator(.visible)
     }
 }

@@ -140,7 +140,7 @@ private struct DockIconStyle:ButtonStyle {
     }
 }
 
-private struct DockOrnament:View {
+struct DockOrnament:View {
     private let gold=Color(red:0.85,green:0.63,blue:0.32)
     var body:some View {
         ZStack {

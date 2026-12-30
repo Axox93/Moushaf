@@ -150,14 +150,14 @@ import SwiftData
         let states=pageStates
         return VStack(alignment:.leading,spacing:14) {
             Text("\(store.uniqueLineCount) lignes apprises").font(.title2.bold()).accessibilityIdentifier("programme-learned-lines")
-            Text("\(Int(store.activeSeconds/60)) minutes actives · les répétitions ne multiplient pas les acquis").font(.caption)
+            Text("\(ActiveTime.label(store.activeSeconds)) de temps actif · les répétitions ne multiplient pas les acquis").font(.caption)
             Text("Non commencé ○ · En apprentissage ◐ · Fragile ! · À réviser ↻ · Mémorisé ✓ · Solidement maîtrisé ✓✓").font(.caption)
             Picker("Passage",selection:$progressScope) {
                 Text("Tout le Coran").tag(0)
                 ForEach(1...30,id:\.self) { Text("Juz \($0)").tag(1000+$0) }
                 ForEach(1...114,id:\.self) { Text(ChapterNames.name($0)).tag($0) }
             }
-            Text("Cette semaine : \(Int(store.archive.results.filter { $0.profileID==store.archive.profileID && Calendar.current.isDate($0.completed,equalTo:Date(),toGranularity:.weekOfYear) }.reduce(0) {$0+$1.activeSeconds}/60)) min actives").font(.caption)
+            Text("Cette semaine : \(ActiveTime.label(store.archive.results.filter { $0.profileID==store.archive.profileID && Calendar.current.isDate($0.completed,equalTo:Date(),toGranularity:.weekOfYear) }.reduce(0) {$0+$1.activeSeconds})) de temps actif").font(.caption)
             LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:8),spacing:8) {
                 ForEach(progressPages,id:\.self) { page in
                     Button { open(page) } label:{ VStack(spacing:3) { Text("\(page)").font(.caption.monospacedDigit());Text(states[page] ?? "○").font(.caption2) }.frame(maxWidth:.infinity,minHeight:42).background(pageColor(states[page] ?? "○"),in:RoundedRectangle(cornerRadius:7)) }.foregroundStyle(.primary)

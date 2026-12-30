@@ -22,6 +22,32 @@ import XCTest
         await voice.leavePage()
         XCTAssertEqual(voice.reviewQueue,[b])
     }
+    func testActiveTimeUsesHoursAtSixtyMinutes(){
+        XCTAssertEqual(ActiveTime.label(2700),"45 min")
+        XCTAssertEqual(ActiveTime.label(3600),"1 h 00")
+        XCTAssertEqual(ActiveTime.label(4500),"1 h 15")
+        XCTAssertEqual(ActiveTime.label(9000),"2 h 30")
+    }
+    func testExamNamesAndManualHighlights()async throws {
+        let (store,url)=await temporaryStore();defer{try? FileManager.default.removeItem(at:url)}
+        let juz=ExamChoice.build(store.words,scope:"Juz",quarters:8)
+        XCTAssertEqual(juz.count,30)
+        XCTAssertEqual(juz.first{$0.id==3}?.subtitle,"2:253 à 3:92")
+        XCTAssertEqual(juz.first{$0.id==3}?.parts.map(\.id),[2,3])
+        let first=store.words.filter{$0.chapter==1}
+        store.declareAcquired(wordIDs:Set(first.map(\.id)))
+        let note=Annotation(startID:"1:2:1",endID:"1:2:3",page:1,note:"",category:0,review:true)
+        note.excludedWordIDs=["1:2:2"]
+        let ids=MemoryTestSetup.manualErrors([note,note],words:first)
+        XCTAssertEqual(ids,["1:2:1","1:2:3"])
+        let pool=MemoryQuestionPool(words:first,archive:store.archive,scope:.microphone,length:.one,manual:ids)
+        XCTAssertEqual(pool.candidates.count,6)
+        XCTAssertEqual(pool.weights.first,10)
+        note.corrected=true
+        XCTAssertTrue(MemoryTestSetup.manualErrors([note],words:first).isEmpty)
+        note.corrected=false;note.highlighted=false
+        XCTAssertTrue(MemoryTestSetup.manualErrors([note],words:first).isEmpty)
+    }
     func testExamDivisionsCoverTheWholeCorpus() {
         for width in [1,2,4,8] {
             var next=1001

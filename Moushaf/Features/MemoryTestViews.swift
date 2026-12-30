@@ -36,6 +36,10 @@ import Charts
                         Text(value.rawValue).font(.system(size:13));Spacer()
                     }.padding(9).background(scope==value ? Palette.burgundy.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:10))}
                 }
+                if scope == .microphone {
+                    let pages=Set(pool.candidates.flatMap{$0.target.map(\.page)})
+                    Text("\(pages.count) page(s) disponible(s) · Au moins 2 erreurs signalées ou 1 oubli au micro. Priorité aux versets concernés.").font(.caption).foregroundStyle(.secondary)
+                }
                 if scope == .custom {NavigationLink("Choisir mes versets") {MemoryCustomSelection(store:store,selected:$custom)}.font(.subheadline)}
             }.studyCard()
             VStack(alignment:.leading,spacing:12) {

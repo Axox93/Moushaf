@@ -12,7 +12,7 @@ enum MemoryPageVisibility {
 }
 
 enum MemoryTestScope:String,CaseIterable,Identifiable,Codable {
-    case all="Tous mes acquis",recent="Apprentissages récents",weak="À consolider",custom="Sélection personnalisée"
+    case all="Tous mes acquis",recent="Apprentissages récents",weak="À consolider",microphone="Erreurs et oublis au micro",custom="Sélection personnalisée"
     var id:String {rawValue}
 }
 enum MemoryTestLength:Int,CaseIterable,Identifiable,Codable {
@@ -83,11 +83,32 @@ struct MemoryTestResult:Codable,Identifiable,Sendable {
     var percent:Int? {assessed>0 ? Int((100*Double(clean)/Double(assessed)).rounded()) : nil}
     var assistedPercent:Int? {assessed>0 ? Int((100*Double(clean+aided)/Double(assessed)).rounded()) : nil}
 }
+struct VoiceTestPages {
+    var pages=Set<Int>()
+    var affected=Set<String>()
+    init(words:[LearningWord],archive:LearningArchive) {
+        let confirmed=Set(archive.confirmedVoiceEvents ?? [])
+        let ignored=Set(archive.errors.filter{$0.profileID==archive.profileID && $0.recognitionError==true}.map(\.wordID))
+        var seen=Set<String>(),counts=[Int:Int]()
+        let byID=Dictionary(words.map{($0.id,$0.page)},uniquingKeysWith:min)
+        for event in archive.doubts ?? [] where event.profile==archive.profileID {
+            let alert=event.alert,id=alert.location.wordID
+            guard !alert.provisional,!ignored.contains(id),
+                  !event.resolved || event.annotation != nil || confirmed.contains(event.id),
+                  let page=byID[id],seen.insert(event.id).inserted else {continue}
+            counts[page,default:0]+=1
+            affected.insert(id)
+            if counts[page,default:0]>=2 || ["omitted_word","skipped_passage"].contains(alert.rule) {pages.insert(page)}
+        }
+    }
+}
+
 struct MemoryQuestionPool {
     let candidates:[MemoryTestQuestion]
     let weights:[Double]
     init(words:[LearningWord],archive:LearningArchive,scope:MemoryTestScope,length:MemoryTestLength,custom:Set<String>=[],now:Date=Date(),calendar:Calendar = .current) {
         let index=StudyWordIndex(archive)
+        let focus=scope == .microphone ? VoiceTestPages(words:words,archive:archive) : nil
         let grouped=Dictionary(grouping:words.sorted {($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)},by:{"\($0.chapter):\($0.verse)"})
         let learned=Set(grouped.filter {!$0.value.isEmpty && $0.value.allSatisfy {index.known.contains($0.id)}}.keys)
         let errors=Set(archive.errors.filter {$0.profileID==archive.profileID && !$0.corrected && $0.recognitionError != true}.map(\.wordID))
@@ -123,12 +144,17 @@ struct MemoryQuestionPool {
                 }
             }
             guard !target.isEmpty else {continue}
+            if let focus, !target.allSatisfy({focus.pages.contains($0.page)}) {continue}
             let block=prompt+target
             if scope == .custom && !Set(block.map {"\($0.chapter):\($0.verse)"}).isSubset(of:custom) {continue}
             if scope == .recent && !block.contains(where:{(index.acquired[$0.id] ?? .distantPast)>=recent}) {continue}
             let difficult=block.contains {errors.contains($0.id) || historical[$0.id,default:0]>0 || index.latest[$0.id]?.grade == .difficult || index.latest[$0.id]?.grade == .forgotten}
             if scope == .weak && !difficult {continue}
             candidates.append(.init(prompt:prompt,target:target))
+            if let focus {
+                weights.append(target.contains{focus.affected.contains($0.id)} ? 10 : 1)
+                continue
+            }
             weights.append(min(12,1+target.reduce(0) {$0+historical[$1.id,default:0]+(errors.contains($1.id) ? 2 : 0)}))
         }
         self.candidates=candidates;self.weights=weights

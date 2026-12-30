@@ -6,6 +6,33 @@ import XCTest
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
         let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
     }
+    func testMicrophoneScope()async throws {
+        let (store,url)=await temporaryStore();defer{try? FileManager.default.removeItem(at:url)}
+        let words=store.words.filter{$0.chapter<=2 && $0.page<=2}
+        store.declareAcquired(wordIDs:Set(words.map(\.id)))
+        var archive=store.archive
+        let profile=archive.profileID
+        func event(_ id:String,_ rule:String="wrong_word")->VoiceDoubt {
+            .init(profile:profile,alert:.init(id:id,location:.init(chapter:1,verse:3,word:1),rule:rule,label:""),take:id)
+        }
+        func pool()->MemoryQuestionPool {MemoryQuestionPool(words:words,archive:archive,scope:.microphone,length:.one)}
+        var ignored=event("ignored","omitted_word");ignored.resolved=true
+        var other=event("other","skipped_passage")
+        other = .init(profile:UUID(),alert:other.alert,take:other.take)
+        var tmp=event("pending","omitted_word").alert;tmp.provisional=true
+        let pending=VoiceDoubt(profile:profile,alert:tmp,take:"pending")
+        archive.doubts=[ignored,other,pending,event("a"),event("a")]
+        XCTAssertTrue(pool().candidates.isEmpty)
+        archive.doubts?.append(event("b"))
+        XCTAssertEqual(pool().candidates.count,6)
+        for rule in ["omitted_word","skipped_passage"] {
+            archive.doubts=[event("c",rule)]
+            let p=pool()
+            XCTAssertEqual(p.candidates.count,6)
+            XCTAssertTrue(p.candidates.allSatisfy{$0.target.allSatisfy{$0.page==1}})
+            XCTAssertEqual(p.weights.max(),10)
+        }
+    }
     func testPoolUsesOnlyFullyLearnedConsecutiveVersesAndRequestedLength()async throws {
         let (store,url)=await temporaryStore();defer {try? FileManager.default.removeItem(at:url)}
         let words=store.words.filter {$0.chapter==1}

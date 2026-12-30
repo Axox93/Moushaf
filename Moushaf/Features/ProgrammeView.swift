@@ -25,6 +25,8 @@ import SwiftData
                 else {ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     MemoryTestEntry(store:store)
+                    NavigationLink {ReviewAdjustment(store:store)} label:{Label("Adapter mes révisions",systemImage:"calendar.badge.clock").studyCard()}
+                    NavigationLink {TasmiExam(store:store)} label:{Label("Examen de récitation",systemImage:"mic.badge.plus").studyCard()}
                     if section>=0 {Button("Mon programme",systemImage:"chevron.left") {section = -1};Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3);if section==4 {Text("Séances").tag(4)};if section==5 {Text("Journée").tag(5)} }.pickerStyle(.segmented)}
                     if let error=store.error { Text(error).foregroundStyle(.red) }
                     if store.archive.configuration==nil {

@@ -66,6 +66,13 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
     @Environment(\.scenePhase) private var phase
     @AppStorage("appMode") private var appMode=AppMode.auto
     @State private var tab=0
+    @AppStorage("lightHour") private var lightHour=7
+    @AppStorage("darkHour") private var darkHour=20
+    @AppStorage("scheduledMode") private var scheduled=false
+    @State private var hour=Calendar.current.component(.hour,from:Date())
+    private var appliedScheme:ColorScheme? {
+        scheduled ? (hour>=lightHour && hour<darkHour ? .light : .dark) : appMode.scheme
+    }
     @State private var programmeSection = -1
     @State private var destination:PageDestination?
     @State private var previewTafsir:TafsirDestination?
@@ -85,7 +92,7 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if !Task.isCancelled {LocalCopies.schedule(backupContext)}
         }
         .onChange(of:phase){_,next in if next == .active {LocalCopies.schedule(backupContext)}}
-        .preferredColorScheme(appMode.scheme)
+        .preferredColorScheme(appliedScheme)
         .tint(Palette.burgundy)
         .fullScreenCover(item:$destination) { destination in
             ReaderView(initialPage:destination.id,initialReference:destination.reference)
@@ -111,7 +118,8 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if CommandLine.arguments.contains("--uitest-sadi-verse") { previewTafsir = .init(reference:"50:36",author:42) }
         }
         #if DEBUG
-        .preferredColorScheme(CommandLine.arguments.contains("--uitest-dark") ? .dark : appMode.scheme)
+        .preferredColorScheme(CommandLine.arguments.contains("--uitest-dark") ? .dark : appliedScheme)
+        .task(id:scheduled){while scheduled && !Task.isCancelled {hour=Calendar.current.component(.hour,from:Date());try? await Task.sleep(for:.seconds(30))}}
         .sheet(isPresented:Binding(get:{studyPreview != nil},set:{if !$0 {studyPreview=nil}})) {if let studyPreview {StudyPreview(screen:studyPreview)}}
         .task {if let argument=CommandLine.arguments.first(where:{$0.hasPrefix("--uitest-screen-")}) {studyPreview=String(argument.dropFirst("--uitest-screen-".count))}}
         #endif

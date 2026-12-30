@@ -72,6 +72,6 @@ enum ReviewPacing {
             let completed=planningCompleted(on:plan.date,review:true)
             return (plan.recent+plan.acquired).filter {!completed.contains($0)}
         } ?? []
-        return ReviewPacing.select(words:words,index:reviewWordIndex,date:date,clock:clock,limit:reviewDailyPages,done:planningCompleted(on:date,review:true),excluded:excluded,carry:carry)
+        return ReviewPacing.select(words:words,index:reviewWordIndex,date:date,clock:clock,limit:reviewLimit(on:date),done:planningCompleted(on:date,review:true),excluded:excluded,carry:carry)
     }
 }

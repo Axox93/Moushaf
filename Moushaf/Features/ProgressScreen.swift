@@ -30,6 +30,7 @@ import SwiftData
                     Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")
                     metrics
                     juzCard
+                    NavigationLink {WeekReport(store:store)} label:{Label("Mon bilan hebdomadaire",systemImage:"doc.text")}.font(.subheadline).studyCard()
                     NavigationLink {MemoryTestHistoryView(store:store)} label:{Label("Mes tests de mémorisation",systemImage:"graduationcap")}.font(.subheadline).studyCard()
                     NavigationLink {RecordingsScreen(store:store)} label:{Label("Mes récitations enregistrées",systemImage:"waveform")}.font(.subheadline).studyCard().accessibilityIdentifier("progress-recordings")
                     NavigationLink {ErrorsScreen(open:open)} label:{Label("Mes erreurs",systemImage:"exclamationmark.bubble")}.padding(.vertical,5)

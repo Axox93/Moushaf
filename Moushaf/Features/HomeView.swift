@@ -94,6 +94,7 @@ import SwiftData
                     }
                     TodayStudyCard(store:learning,plan:{openProgramme?(0)},read:{open(history.positions.first?.page ?? lastPage)})
                     PriorityPractice(store:learning)
+                    NavigationLink {FindByVoice(store:learning,open:{p,id in if let openPosition {openPosition(p,id)} else {open(p)}})} label:{Label("Trouver un verset à la voix",systemImage:"waveform").font(.caption)}
                     Button {showProgress=true} label:{statistics}.buttonStyle(.plain)
                     Button {openProgramme?(1)} label:{week.dashboardCard()}.buttonStyle(.plain)
                     HomeObjectiveCard(store:learning,open:{openProgramme?(0)})

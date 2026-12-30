@@ -34,7 +34,7 @@ struct PlannedLearning:Identifiable {
                 let done=planningCompleted(on:date,review:true)
                 due=words.filter {ids.contains($0.id) && !done.contains($0.id)}
             } else {
-                due=ReviewPacing.select(words:words,index:index,date:date,clock:clock,limit:reviewDailyPages,done:[])
+                due=ReviewPacing.select(words:words,index:index,date:date,clock:clock,limit:reviewLimit(on:date),done:[])
             }
             for block in [LearningBlock.sabqi,.manzil] {
                 let selected=due.filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=clock.adding(-7,to:date) : (index.acquired[word.id] ?? .distantPast)<clock.adding(-7,to:date)}

@@ -174,8 +174,8 @@ extension PlannedLearning {
         if block == .sabaq {return plan.pendingWords(review:false,completed:done,words:words)}
         return words.filter {all.contains($0.id) && !done.contains($0.id)}
     }
-    func ensureCurrentDayPlan() {
-        guard error==nil,currentDayPlan?.schedulerVersion != 2,!words.isEmpty,let config=archive.configuration else {return}
+    func ensureCurrentDayPlan(refreshReview:Bool=false) {
+        guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 2,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
         let previousLearning=currentDayPlan?.learning
         let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}

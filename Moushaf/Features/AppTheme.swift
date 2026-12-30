@@ -16,7 +16,7 @@ struct ThemeColors:Identifiable {
         ThemeColors("Lilas",0x71418E,0xCFA6EA),ThemeColors("Vert sauge",0x466B37,0x9CC190),
         ThemeColors("Vert émeraude",0x006750,0x65CFA8),ThemeColors("Bleu ciel",0x246398,0x95C8F6),
         ThemeColors("Bleu nuit",0x233F69,0x92ACDC),ThemeColors("Pêche",0x9B4625,0xFFB387),
-        ThemeColors("Sable et or",0x805B1E,0xE2BC73),ThemeColors("Prune",0x742D62,0xD190BD)
+        ThemeColors("Sable et or",0x805B1E,0xE2BC73),ThemeColors("Prune",0x742D62,0xD190BD),ThemeColors("Graphite",0x343942,0xCBD3DE),ThemeColors("Parchemin",0x755130,0xE2C49A)
     ]
     static func find(_ name:String)->Self {all.first {$0.name==name} ?? all[0]}
     var solid:Color {Palette.adaptive(light:ink,dark:ink)}
@@ -35,12 +35,24 @@ struct ThemeSettings:View {
     @Environment(\.colorScheme) private var system
     @AppStorage("appMode") private var saved=AppMode.auto
     @State private var mode=AppMode.auto
+    @State private var schedule=UserDefaults.standard.bool(forKey:"scheduledMode")
+    @State private var morning=UserDefaults.standard.object(forKey:"lightHour") as? Int ?? 7
+    @State private var evening=UserDefaults.standard.object(forKey:"darkHour") as? Int ?? 20
     @State private var choice=AppTheme.shared.name
     private var colors:ThemeColors {ThemeColors.find(choice)}
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
                 Text("Apparence").font(.headline)
+                Menu("Ambiances"){
+                    ForEach(["Bordeaux","Rose poudré","Vert émeraude","Bleu nuit","Graphite","Parchemin"],id:\.self){name in Button(name){choice=name}}
+                }
+                Toggle("Horaires personnalisés",isOn:$schedule)
+                if schedule{
+                    Stepper("Clair à \(morning) h",value:$morning,in:0...22)
+                    Stepper("Sombre à \(evening) h",value:$evening,in:1...23)
+                    if morning>=evening {Text("Choisis une heure du soir après celle du matin.").foregroundStyle(.red)}
+                }
                 HStack {
                     ForEach(AppMode.allCases,id:\.self) {m in
                         Button {mode=m} label:{
@@ -76,6 +88,8 @@ struct ThemeSettings:View {
         }.background(Palette.ivory).foregroundStyle(colors.text).buttonStyle(.plain)
         .navigationTitle("Thèmes et apparence").navigationBarTitleDisplayMode(.inline)
         .onAppear {mode=saved}
-        .toolbar {Button("Appliquer") {AppTheme.shared.name=choice;saved=mode;dismiss()}.tint(colors.text)}
+        .toolbar {Button("Appliquer") {let d=UserDefaults.standard
+            d.set(morning,forKey:"lightHour");d.set(evening,forKey:"darkHour");d.set(schedule,forKey:"scheduledMode")
+            AppTheme.shared.name=choice;saved=mode;dismiss()}.disabled(schedule && morning>=evening).tint(colors.text)}
     }
 }

@@ -13,7 +13,8 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
     let open:(Int,String?)->Void
     var acquired:Int=0
     @State private var juz=0
-    @State private var level=""
+    @State private var levels=Set<String>()
+    @State private var condition=0
     @State private var practice=[LearningWord]()
     @State private var practicing=false
     @State private var data:PageMasteryStatistics?
@@ -37,6 +38,18 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             .sheet(item:$selectedPage) {page in NavigationStack {PageJourney(number:page.id,open:open).toolbar {Button("Fermer"){selectedPage=nil}}}}
             .sheet(item:$selectedDay) {day in NavigationStack {StudyHistoryList(results:day.results,open:open).navigationTitle(day.id.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier:"fr_FR")))).navigationBarTitleDisplayMode(.inline).toolbar {Button("Fermer") {selectedDay=nil}}}.tint(Palette.burgundy).presentationDetents([.medium,.large])}
     }
+    private var recurringPages:Set<Int>{
+        Set(store.archive.errors.filter{$0.profileID==store.archive.profileID && !$0.corrected && $0.recognitionError != true && $0.dates.count>1}.map(\.page))
+    }
+    private func matches(_ p:PageStudyRecord,_ recurring:Set<Int>)->Bool{
+        guard (levels.isEmpty || levels.contains(p.status.rawValue)), query.isEmpty || Int(query)==p.id else{return false}
+        switch condition {
+        case 1:return p.history.contains{calendar.isDateInToday($0.completed)}
+        case 2:return !p.history.contains{$0.block != .sabaq}
+        case 3:return recurring.contains(p.id)
+        default:return true
+        }
+    }
     private func pageGrid(_ data:PageMasteryStatistics)->some View {
         VStack(alignment:.leading,spacing:13) {
             HStack(spacing:16) {
@@ -55,7 +68,12 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
             HStack {
                 Picker("Juz",selection:$juz) {Text("Tous les juz").tag(0);ForEach(1...30,id:\.self) {Text("Juz \($0)").tag($0)}}
                 Spacer()
-                Picker("Maîtrise",selection:$level) {Text("Toutes les pages").tag("");ForEach(PageMastery.allCases,id:\.rawValue) {Text($0.rawValue).tag($0.rawValue)}}
+                Menu {
+                    Button("Toutes les pages"){levels.removeAll()}
+                    ForEach(PageMastery.allCases,id:\.rawValue){ level in
+                        Button{if !levels.insert(level.rawValue).inserted {levels.remove(level.rawValue)}}label:{Label(level.rawValue,systemImage:levels.contains(level.rawValue) ? "checkmark.circle.fill":"circle")}
+                    }
+                } label:{Text(levels.isEmpty ? "Toutes les pages":"\(levels.count) niveaux ▾")}
             }.pickerStyle(.menu).font(.caption)
             let scope=data.pages.filter {juz==0 || data.juzPages[juz]?.contains($0.id)==true}
             let fragilePages=Set(scope.filter {$0.status == .fragile || $0.status == .again}.map(\.id))
@@ -66,11 +84,16 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
                 }.buttonStyle(StudyPrimaryButton())
             }
             TextField("Rechercher une page (1 à 604)",text:$query).keyboardType(.numberPad).textFieldStyle(.roundedBorder).accessibilityIdentifier("progress-page-search")
-            let filtered=scope.filter {(level.isEmpty || $0.status.rawValue==level) && (query.isEmpty || Int(query)==$0.id)}
+            Picker("Historique",selection:$condition){
+                Text("Tout").tag(0);Text("Aujourd’hui").tag(1);Text("Jamais révisées").tag(2);Text("Récidives").tag(3)
+            }.pickerStyle(.menu)
+            let repeated=recurringPages
+            let filtered=scope.filter { matches($0,repeated) }
+            Text("\(filtered.count) pages · \(filtered.filter{$0.status == .good || $0.status == .perfect}.count) solides · \(filtered.filter{repeated.contains($0.id)}.count) avec erreurs récurrentes").font(.caption)
             if filtered.isEmpty {Text("Aucune page pour ces filtres.").font(.caption).foregroundStyle(.secondary)}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:6),spacing:6) {
                 ForEach(filtered) {page in
-                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
+                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(repeated.contains(page.id) ? Color.red.opacity(0.35) : page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect && !repeated.contains(page.id) ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
                 }
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),alignment:.leading,spacing:9) {ForEach(PageMastery.allCases,id:\.rawValue) {status in HStack(spacing:4) {Circle().fill(status.color).frame(width:9,height:9);Text(status.rawValue).font(.system(size:10)).lineLimit(2)}}}

@@ -79,4 +79,20 @@ import UIKit
         XCTAssertFalse(store.readerStatus(wordIDs:ids).reviewedToday)
         XCTAssertNotNil(store.readerStatus(wordIDs:ids).last)
     }
+    func testReducedWindowPreservesLearningAndEndsAutomatically()async throws {
+        let now=Date()
+        let url=URL.temporaryDirectory.appendingPathComponent(UUID().uuidString+".json")
+        let store=LearningProgramStore(url:url,clock:.init(now:{now}))
+        defer{UserDefaults.standard.removeObject(forKey:store.reducedKey);try? FileManager.default.removeItem(at:url)}
+        await store.prepare()
+        var config=LearningConfiguration();config.reviewPagesPerDay=12
+        store.configure(config);store.ensureCurrentDayPlan()
+        let original=store.currentDayPlan?.learning
+        let date=store.clock.day(now)
+        UserDefaults.standard.set(["start":date,"end":date,"cap":3] as [String:Any],forKey:store.reducedKey)
+        store.ensureCurrentDayPlan(refreshReview:true)
+        XCTAssertEqual(store.reviewLimit(on:date),3)
+        XCTAssertEqual(store.reviewLimit(on:store.clock.adding(1,to:date)),12)
+        XCTAssertEqual(store.currentDayPlan?.learning,original)
+    }
 }

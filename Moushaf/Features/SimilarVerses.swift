@@ -262,7 +262,11 @@ struct SimilarVerses:View {
                     ranking[key]=max(score,scores[other] ?? 0)+1000*min(99,history[key] ?? 0)
                 }
             }
-            preferred=Array(ranking.keys.sorted{(ranking[$0] ?? 0) != (ranking[$1] ?? 0) ? (ranking[$0] ?? 0) > (ranking[$1] ?? 0):$0<$1}.prefix(15))
+            let ranked=ranking.sorted { lhs,rhs in
+                if lhs.value==rhs.value {return lhs.key<rhs.key}
+                return lhs.value>rhs.value
+            }
+            preferred=ranked.prefix(15).map{$0.key}
             let list=await Task.detached{SimilarIndex.suggestions(a,q)}.value
             if !Task.isCancelled {results=list;if second.isEmpty {let options=library.related(a)
                 let best=options.max{(scores[$0] ?? 0)<(scores[$1] ?? 0)}

@@ -92,6 +92,15 @@ struct PageDestination:Identifiable { let id:Int;var reference:String?=nil }
             if !Task.isCancelled {LocalCopies.schedule(backupContext)}
         }
         .onChange(of:phase){_,next in if next == .active {LocalCopies.schedule(backupContext)}}
+         .onOpenURL {url in
+            guard url.scheme=="tilawa" else{return}
+            switch url.host {
+            case "read":open(max(1,min(604,UserDefaults.standard.integer(forKey:"lastPage"))))
+            case "plan":tab=2
+            case "progress":tab=3
+            default:break
+            }
+        }
         .preferredColorScheme(appliedScheme)
         .tint(Palette.burgundy)
         .fullScreenCover(item:$destination) { destination in

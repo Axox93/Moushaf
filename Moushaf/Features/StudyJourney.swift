@@ -152,7 +152,7 @@ struct PlannedPage:Identifiable {
             HStack {
                 metric(String(results.filter {$0.block != .sabaq}.count),"Révisions")
                 metric(String(Set(parts.map(\.verseRef)).count),"À revoir")
-                metric(results.first.map {$0.activeSeconds>0 ? "\(Int($0.activeSeconds)/60) min \(Int($0.activeSeconds)%60) s":"—"} ?? "—","Dernière séance")
+                metric(results.first.map {$0.activeSeconds>0 ? ActiveTime.label($0.activeSeconds):"—"} ?? "—","Dernière séance")
             }
             MasteryTimeline(results:results,errors:errors)
             Text("Parcours de la page").font(.headline)

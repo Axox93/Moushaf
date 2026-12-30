@@ -36,6 +36,7 @@ enum ExamDivision {
     @State private var paused=false
     @State private var currentID:String?
     @State private var live=Set<String>()
+    @State private var shownBeforePause=Set<String>()
     private var running:Bool{!segments.isEmpty && !finished}
     private var selection:ExamChoice?{choices.first{$0.id==number}}
     @State private var busy=false
@@ -45,7 +46,6 @@ enum ExamDivision {
     @State private var message=""
     @State private var history=[String]()
     private var key:String{"tasmi.results."+store.archive.profileID.uuidString}
-    private var limit:Int{scope=="Sourate" ? 114 : quarters>0 ? 240/quarters : 604}
     private var finished:Bool{!segments.isEmpty && index>=segments.count}
     var body:some View {
         Group {
@@ -75,6 +75,7 @@ enum ExamDivision {
         .onChange(of:scope){_,_ in number=1;expanded=false;message=""}
         .onChange(of:number){_,_ in expanded=false;message=""}
         .onChange(of:voice.location){_,_ in follow()}
+        .onChange(of:voice.readableWords){_,_ in follow()}
         .onChange(of:voice.verifiedWordIDs){_,_ in follow()}
         .onChange(of:voice.alerts){_,_ in follow()}
         .task(id:scope){
@@ -109,7 +110,7 @@ enum ExamDivision {
         guard !closed,!busy,voice.active,index<segments.count,let v=voice.location,
               let pos=segments[index].firstIndex(where:{$0.id==v.wordID}) else{return}
         let words=segments[index]
-        live=voice.verifiedWordIDs
+        live=voice.readableWords
         currentID=v.wordID
         cursor=pos+(live.contains(v.wordID) ? 1:0)
         if !words.indices.contains(cursor) || hint != words[cursor].id {hint=nil}
@@ -139,7 +140,7 @@ enum ExamDivision {
             if let page=reader.page,page.id==activePage {
                 let markers=Set(page.words.filter{$0.isMarker}.map(\.id))
                 let bad=Set((faults+voice.alerts).map{$0.location.wordID})
-                let correct=accepted.union(live).subtracting(bad)
+                let correct=accepted.union(shownBeforePause).union(live).subtracting(bad)
                 let shown=markers.union(correct).union(bad).union(hint.map{[$0]} ?? [])
                 MushafBookView(page:page,requestedPage:activePage,pages:reader.bookPages,bismillah:[],bismillahVectors:nil,headings:Dictionary(uniqueKeysWithValues:(reader.navigation?.chapters ?? []).map {($0.id,$0.arabicName)}),selectedID:nil,maskedIDs:[],visibleWordIDs:reveal ? nil:shown,errorWordIDs:bad,annotations:highlights(page,correct),monochrome:!tajweed,dark:theme=="Nuit" || theme=="OLED",sepia:theme=="Sépia",mode:.vector,onWord:{_,_ in},onBlank:{},onPage:{_ in},allowedPages:[activePage],paper:paper).background(paper).id(activePage)
             } else if reader.error != nil {Button("Recharger la page"){Task{await reader.load(activePage,neighbors:[])}}}
@@ -188,7 +189,7 @@ enum ExamDivision {
         }
         guard !groups.isEmpty else{message="Aucun mot dans cette sélection.";return}
         hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
-        cursor=0;hint=nil;reveal=false;paused=false;live=[];currentID=nil;voice.location=nil;voice.alerts=[]
+        cursor=0;hint=nil;reveal=false;paused=false;shownBeforePause=[];live=[];currentID=nil;voice.location=nil;voice.alerts=[]
     }
     func listen() async {
         guard !busy,!closed,index<segments.count,let a=segments[index].first,let b=segments[index].last else{return}
@@ -196,10 +197,11 @@ enum ExamDivision {
         voice.allowedWordIDs=Set(segments[index].map(\.id))
         if paused {await voice.resume()}
         else {await voice.start(passage:.init(chapter:a.chapter,firstVerse:a.verse,lastVerse:b.verse,firstWord:a.position,lastWord:b.position))}
-        if voice.active {paused=false}
+        if voice.active {paused=false;busy=false;follow()}
     }
     func collect(){
         guard let take=voice.lastTake else{return}
+        shownBeforePause.formUnion(live)
         accepted.formUnion(take.words)
         let previous=Set(faults.map(\.id))
         faults+=take.faults.filter{!previous.contains($0.id)}
@@ -217,7 +219,7 @@ enum ExamDivision {
         guard !closed else{return}
         index=early ? segments.count:index+1
         if !finished {
-            activePage=segments[index][0].page;cursor=0;hint=nil;currentID=nil;voice.location=nil
+            activePage=segments[index][0].page;reveal=false;cursor=0;hint=nil;currentID=nil;voice.location=nil
             await listen();return
         }
         let ids=Set(segments.flatMap{$0.map(\.id)})

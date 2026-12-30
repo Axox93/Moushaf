@@ -6,6 +6,21 @@ import XCTest
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
         let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
     }
+    func testExamDivisionsCoverTheWholeCorpus() {
+        for width in [1,2,4,8] {
+            var next=1001
+            for n in 1...(240/width) {
+                let range=ExamDivision.range(n,quarters:width)
+                XCTAssertEqual(range.lowerBound,next)
+                XCTAssertFalse(range.isEmpty)
+                next=range.upperBound
+            }
+            XCTAssertEqual(next,115000)
+        }
+        XCTAssertEqual(ExamDivision.range(1,quarters:1),1001..<2026)
+        XCTAssertEqual(ExamDivision.range(1,quarters:2),1001..<2044)
+        XCTAssertEqual(ExamDivision.range(1,quarters:4),1001..<2075)
+    }
     func testMicrophoneScope()async throws {
         let (store,url)=await temporaryStore();defer{try? FileManager.default.removeItem(at:url)}
         let words=store.words.filter{$0.chapter<=2 && $0.page<=2}

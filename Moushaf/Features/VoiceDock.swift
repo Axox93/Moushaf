@@ -11,6 +11,8 @@ import SwiftUI
     var onToggleReadingControls:(()->Void)?=nil
     var controlsVisible=true
     var hint:(()->Void)?=nil
+    var firstLetter:(()->Void)?=nil
+    var maskOptions:(()->Void)?=nil
     var onTranslation:(()->Void)?=nil
     var onValidation:(()->Void)?=nil
     var validationColor:Color = Palette.burgundy
@@ -64,7 +66,11 @@ import SwiftUI
                 if onValidation==nil,let location=voice.location {Text(location.reference).font(.caption.monospacedDigit()).foregroundStyle(.secondary)}
                 if let onToggleReadingControls {
                     if !controlsVisible,let hint {
-                        Button(action:hint) {Image(systemName:"lightbulb").font(.subheadline).frame(width:36,height:44)}.accessibilityLabel("Dévoiler le mot suivant").accessibilityIdentifier("reader-hint")
+                        Menu {
+                            if let firstLetter {Button("Première lettre",systemImage:"textformat"){firstLetter()}}
+                            Button("Mot suivant",systemImage:"eye"){hint()}
+                            if let maskOptions {Button("Masquage",systemImage:"slider.horizontal.3"){maskOptions()}}
+                        } label:{Image(systemName:"lightbulb").font(.subheadline).frame(width:36,height:44)} primaryAction:{hint()}.accessibilityLabel("Mot suivant").accessibilityHint("Appui long pour la première lettre et le masquage").accessibilityIdentifier("reader-hint")
                     }
                     Button(action:onToggleReadingControls) {Image(systemName:controlsVisible ? "eye.slash" : "eye").frame(width:44,height:44).background(onListen == nil ? Color.gray.opacity(0.05) : .clear,in:Circle())}.accessibilityIdentifier("reader-toggle-controls").accessibilityLabel(controlsVisible ? "Masquer les versets" : "Afficher les versets")
                 }

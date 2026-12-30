@@ -37,11 +37,15 @@ import SwiftData
     @State private var number=520
 
     @State private var textMasked=false
+    @State private var maskOptions=false
+    @State private var maskMode=ReaderMaskMode.all
+    @State private var percent=50.0
+    @State private var letterID:String?
     @State private var hints=Set<String>()
     @State private var revealed:Set<String>=[]
     @State private var validation:ManualValidationKind?
     @State private var pageEvidence=ReaderStudyStatus()
-    @State private var wordByWord=true
+    @State private var readingTab=0
     @State private var sessionStarted=Date()
     @State private var annotate=false
     @State private var tafsirDestination:TafsirDestination?
@@ -121,7 +125,7 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),letterID:letterID,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
@@ -131,9 +135,9 @@ import SwiftData
             if translationOpen,let selected=model.selected,!annotate {
                 VStack(spacing:4) {
                     Divider()
-                    HStack {Text(wordByWord ? "Mot à mot · Dr. Usama Nonnenmacher" : "Verset · Muhammad Hamidullah").font(.caption2).foregroundStyle(.secondary);Spacer();Button(wordByWord ? "Verset" : "Mot à mot") {wordByWord.toggle()}.font(.caption)}.padding(.horizontal,16)
-                    if wordByWord {FrenchWordTranslation(units:FrenchTranslation.units(selected.verseKey),activeID:selected.id).frame(height:72).padding(.horizontal,14).accessibilityIdentifier("reader-translation-text")}
-                    else {ScrollView {Text(FrenchTranslation.verse(selected.verseKey) ?? "Traduction indisponible").font(.system(size:18,design:.serif)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,16)}.frame(height:72).accessibilityIdentifier("reader-translation-text")}
+                    ReaderStudyPanel(word:selected,tab:$readingTab,choose:{w in
+                        if w.page==number {model.selected=w} else {jump(w.page,w.id)}
+                    },expand:{tafsirDestination = .init(reference:selected.verseKey)})
                     HStack {
                         Button {model.recitationAnchor=model.selected ?? model.recitationAnchor;translationOpen=false;model.selected=nil;focusID=nil} label:{Image(systemName:"xmark").frame(width:44,height:44)}.accessibilityLabel("Fermer la traduction")
                         Spacer()
@@ -141,7 +145,7 @@ import SwiftData
                         Text(selected.verseKey).font(.subheadline.bold()).monospacedDigit().frame(minWidth:55)
                         Button {adjacentTranslation(1)} label:{Image(systemName:"chevron.right").frame(width:44,height:44).background(Palette.ivory,in:RoundedRectangle(cornerRadius:12))}.accessibilityLabel("Verset suivant")
                         Spacer()
-                        Button {tafsirDestination = .init(reference:selected.verseKey)} label:{VStack(spacing:2) {Image(systemName:"book.closed");Text("Tafsir").font(.caption)}}.frame(width:48,height:44)
+                        Button {play(selected)} label:{Image(systemName:"play.fill").frame(width:44,height:44)}.accessibilityLabel("Écouter le verset")
                         Menu {
                             Button("Annoter",systemImage:"pencil") {annotate=true}
                             Button("Signet de verset",systemImage:"bookmark") {bookmarkRequest=BookmarkTarget(page:number,word:selected.id)}
@@ -164,7 +168,7 @@ import SwiftData
                     if AudioPlayer.shared.current != nil || AudioPlayer.shared.downloading {
                         ReadingAudioBar()
                     } else {
-                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:voice.allowedWordIDs,confirm:nil,allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{textMasked.toggle();hints.removeAll();if textMasked {revealed=voice.readableWords}},controlsVisible:!textMasked,hint:showHint,onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
+                    VoiceDock(voice:voice,passage:readerPassage,allowedWordIDs:voice.allowedWordIDs,confirm:nil,allowFreeTracking:studySession==nil,startEnabled:!model.loading,onToggleReadingControls:{if textMasked {textMasked=false;letterID=nil;hints=[]} else {maskOptions=true}},controlsVisible:!textMasked,hint:{showHint(false)},firstLetter:{showHint(true)},maskOptions:{maskOptions=true},onTranslation:openTranslation,onValidation:openValidation,validationColor:pageStudyColor,validationSymbol:pageStudySymbol,validationDouble:pageEvidence.reviewedToday,pageFaultCount:voice.active ? voice.alerts.filter {alert in model.page?.words.contains {$0.id==alert.location.wordID} == true}.count : nil,onListen:{
                         if let word=model.page?.words.first(where:{$0.id==(trackingID ?? focusID)}) ?? model.activeWord {play(word)}
                     },onHome:{rememberPosition();dismiss();NotificationCenter.default.post(name:Notification.Name("TilawaReturnHome"),object:nil)})
                     }
@@ -217,6 +221,11 @@ import SwiftData
             studySession=target;jump(first.page,first.id)
         }) }
         .sheet(item:$bookmarkRequest) {BookmarkChooser(target:$0)}
+        .sheet(isPresented:$maskOptions){
+            ReaderMaskSheet(mode:maskMode,percent:percent,hasErrors:model.page?.words.contains{errorIDs.contains($0.id)} ?? false){mode,amount in
+                maskMode=mode;percent=amount;textMasked=true;letterID=nil;hints=[];revealed=voice.readableWords
+            }
+        }
         .sheet(item:$panel) {choice in
             PassagePanel(word:choice.word,hidden:hiddenVerses.contains(choice.word.verseKey)) {action in
                 panel=nil
@@ -302,15 +311,28 @@ import SwiftData
         }
         return result
     }
-    private func showHint() {
+    private func showHint(_ letter:Bool) {
         guard let page=model.page,textMasked else {return}
         let hidden=maskedWords(page)
         let allowed=studySession?.wordIDs
         let words=page.words.filter {!$0.isMarker && (allowed?.contains($0.id) ?? true)}
         let start=words.firstIndex {$0.id == (trackingID ?? model.selected?.id ?? focusID)} ?? 0
-        if let next=words.dropFirst(start).first(where:{hidden.contains($0.id)}) {hints.insert(next.id)}
+        if let next=words.dropFirst(start).first(where:{hidden.contains($0.id)}) ?? words.first(where:{hidden.contains($0.id)}) {
+            if letter {letterID=next.id} else {letterID=nil;hints.insert(next.id)}
+        }
     }
-    private func maskedWords(_ page:QuranPage)->Set<String> {Set(page.words.filter {hiddenVerses.contains($0.verseKey) && !$0.isMarker}.map(\.id)).union(textMasked ? Set(page.words.filter {!$0.isMarker}.map(\.id)).subtracting(revealed.union(voice.readableWords).subtracting(voice.alerts.map {$0.location.wordID})).subtracting(hints) : [])}
+    private var errorIDs:Set<String>{
+        let archive=learning.archive
+        return Set(archive.errors.filter{$0.profileID==archive.profileID && !$0.corrected && $0.recognitionError != true}.map(\.wordID))
+    }
+    private func maskedWords(_ page:QuranPage)->Set<String>{
+        let words=page.words.filter{!$0.isMarker}
+        let manual=Set(words.filter{hiddenVerses.contains($0.verseKey)}.map(\.id))
+        guard textMasked else{return manual}
+        let targets=maskMode.targets(words.map(\.id),percent:Int(percent),errors:maskMode == .errors ? errorIDs:[])
+        let read=revealed.union(voice.readableWords).subtracting(voice.alerts.map{$0.location.wordID})
+        return manual.union(targets.subtracting(read)).subtracting(hints)
+    }
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
     private func calculatePageEvidence()->ReaderStudyStatus {
         let ids=Set(model.page?.words.filter {!$0.isMarker}.map(\.id) ?? [])
@@ -493,5 +515,100 @@ import SwiftData
     private func play(_ word:QuranWord) {
         translationOpen=false
         Task {await AudioPlayer.shared.listen(word.chapter,word.verse)}
+    }
+}
+
+@MainActor private struct ReaderStudyPanel:View {
+    let word:QuranWord
+    @Binding var tab:Int
+    let choose:(QuranWord)->Void
+    let expand:()->Void
+    var body:some View {
+        VStack(spacing:6){
+            HStack{
+                Text("\(ChapterNames.name(word.chapter)) · \(word.verseKey)").font(.subheadline.bold())
+                Spacer()
+                if tab==2 {Button(action:expand){Image(systemName:"arrow.up.left.and.arrow.down.right")}.accessibilityLabel("Agrandir le Tafsir")}
+                else {Text(tab==0 ? "Dr. Usama Nonnenmacher":"Muhammad Hamidullah").font(.caption2).foregroundStyle(.secondary)}
+            }
+            Picker("Lecture",selection:$tab){
+                Text("Mot à mot").tag(0)
+                Text("Traduction").tag(1)
+                Text("Tafsir").tag(2)
+            }.pickerStyle(.segmented)
+            if tab==0 {
+                ScrollViewReader{proxy in
+                    ScrollView(.horizontal,showsIndicators:false){
+                        HStack(spacing:7){
+                            ForEach(VerseCorpus.words(word.verseKey),id:\.id){w in
+                                Button {choose(w)} label:{
+                                    VStack(spacing:2){
+                                        TajwidWord(id:w.id,size:23).frame(height:40)
+                                        Text(FrenchTranslation.word(w.id) ?? "—").font(.caption).environment(\.layoutDirection,.leftToRight)
+                                    }.padding(.horizontal,9).padding(.vertical,5)
+                                    .background(w.id==word.id ? Color.orange.opacity(0.25):Palette.brand.opacity(0.06),in:RoundedRectangle(cornerRadius:10))
+                                }.buttonStyle(.plain).id(w.id)
+                            }
+                        }
+                    }.environment(\.layoutDirection,.rightToLeft)
+                    .onChange(of:word.id,initial:true){_,key in proxy.scrollTo(key,anchor:.center)}
+                }.frame(height:78).accessibilityIdentifier("reader-translation-text")
+            } else if tab==1 {
+                ScrollView {Text(translation).font(.system(size:18,design:.serif)).frame(maxWidth:.infinity,alignment:.leading)}
+                    .id(word.verseKey).frame(height:78).accessibilityIdentifier("reader-translation-text")
+            } else {
+                UnifiedTafsirReader(reference:word.verseKey,embedded:true).id(word.verseKey).frame(height:255)
+            }
+        }.padding(.horizontal,14).padding(.top,6).tint(Palette.brand)
+    }
+    private var translation:AttributedString {
+        let source=FrenchTranslation.verse(word.verseKey) ?? "Traduction indisponible"
+        var value=AttributedString(source)
+        if let gloss=FrenchTranslation.word(word.id)?.trimmingCharacters(in:.punctuationCharacters),!gloss.isEmpty,
+           let regex=try? NSRegularExpression(pattern:"(?i)(?<![\\p{L}])"+NSRegularExpression.escapedPattern(for:gloss)+"(?![\\p{L}])"),
+           regex.numberOfMatches(in:source,range:NSRange(source.startIndex...,in:source))==1,
+           let match=regex.firstMatch(in:source,range:NSRange(source.startIndex...,in:source)),
+           let limits=Range(match.range,in:source),let range=Range(limits,in:value) {
+            value[range].backgroundColor=Color.orange.opacity(0.3)
+        }
+        return value
+    }
+}
+
+enum ReaderMaskMode:String,CaseIterable {
+    case all="Tous les mots", progressive="Masquage progressif", errors="Mes erreurs uniquement"
+    func targets(_ ids:[String],percent:Int,errors:Set<String>)->Set<String>{
+        switch self {
+        case .all:return Set(ids)
+        case .errors:return errors.intersection(ids)
+        case .progressive:
+            let count=Int((Double(ids.count)*Double(min(100,max(0,percent)))/100).rounded())
+            guard count>0 else{return []}
+            return Set((0..<count).map{ids[(2*$0+1)*ids.count/(2*count)]})
+        }
+    }
+}
+private struct ReaderMaskSheet:View {
+    @Environment(\.dismiss) private var dismiss
+    @State var mode:ReaderMaskMode
+    @State var percent:Double
+    let hasErrors:Bool
+    let apply:(ReaderMaskMode,Double)->Void
+    var body:some View {
+        VStack(spacing:12){
+            Text("Masquage").font(.title3.bold())
+            Text("Ampoule : toucher pour le mot, maintenir pour la première lettre.").font(.caption).foregroundStyle(.secondary)
+            ForEach(ReaderMaskMode.allCases,id:\.self){option in
+                Button{mode=option}label:{
+                    HStack{Image(systemName:mode==option ? "checkmark.circle.fill":"circle");Text(option.rawValue);Spacer()}
+                        .padding(10).background(Palette.brand.opacity(mode==option ? 0.1:0.03),in:RoundedRectangle(cornerRadius:12))
+                }
+            }
+            if mode == .progressive {
+                HStack{Slider(value:$percent,in:10...90,step:10);Text("\(Int(percent)) %").monospacedDigit()}
+            }
+            if mode == .errors && !hasErrors {Text("Aucune erreur à revoir sur cette page.").font(.caption)}
+            Button("Appliquer"){apply(mode,percent);dismiss()}.buttonStyle(StudyPrimaryButton()).disabled(mode == .errors && !hasErrors)
+        }.padding().tint(Palette.brand).presentationDetents([.height(365),.large]).presentationDragIndicator(.visible)
     }
 }

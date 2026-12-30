@@ -3,6 +3,17 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class ReadingPresentationTests:XCTestCase {
+    func testReaderMasksOnlySelectedWords() {
+        let ids=(1...10).map { "2:1:\($0)" }
+        XCTAssertEqual(ReaderMaskMode.all.targets(ids,percent:50,errors:[]),Set(ids))
+        XCTAssertEqual(ReaderMaskMode.errors.targets(ids,percent:50,errors:[ids[0],"1:1:1"]),[ids[0]])
+        XCTAssertTrue(ReaderMaskMode.progressive.targets([],percent:50,errors:[]).isEmpty)
+        for n in 1...9 {
+            let masked=ReaderMaskMode.progressive.targets(ids,percent:10*n,errors:[])
+            XCTAssertEqual(masked.count,n)
+            XCTAssertTrue(masked.isSubset(of:Set(ids)))
+        }
+    }
     func testInkEdgesRetainDotsAndHueWithoutFadingSolidInteriors() {
         var pixels=[UInt8](repeating:0,count:5*5*4)
         for y in 1...3 {for x in 1...3 {let i=(y*5+x)*4;pixels[i]=255;pixels[i+1]=128;pixels[i+3]=255}}

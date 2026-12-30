@@ -10,6 +10,8 @@ struct TafsirDestination:Identifiable {
     @Environment(\.dismiss) private var dismiss
     @State var reference:String
     var initialAuthor:Int?=nil
+    var embedded=false
+    @AppStorage("tafsirTextSize") private var fontSize=17.0
     @State private var books:[OfflineBook]=[]
     @State private var error:String?
     @AppStorage("tafsir-preferred-author.v1") private var author=42
@@ -17,10 +19,10 @@ struct TafsirDestination:Identifiable {
     private var book:OfflineBook? { books.first {$0.id==author} ?? books.first }
     var body:some View {
         VStack(spacing:0) {
-            HStack {
+            if !embedded { HStack {
                 Button { dismiss() } label:{ Image(systemName:"chevron.left").frame(width:44,height:44).background(.background,in:Circle()) }.accessibilityLabel("Revenir au moushaf")
                 Spacer();Text("\(ChapterNames.name(parts.first ?? 1)) · \(parts.last ?? 1)").font(.headline);Spacer();Color.clear.frame(width:44,height:44)
-            }.padding(.horizontal,16)
+            }.padding(.horizontal,16) }
             HStack {
                 Menu {
                     Button("As-Sa’di · hors connexion") {author=42}
@@ -28,9 +30,16 @@ struct TafsirDestination:Identifiable {
                     Button("Ibn Kathir · édition française importée") {author=ImportedTafsirStore.authorID}
                 } label:{Label((author==IbnKathirFR.id ? "Ibn Kathir · Tafsir.be" : author==ImportedTafsirStore.authorID ? "Ibn Kathir" : book?.author ?? "As-Sa’di")+" · français",systemImage:"book").font(.subheadline.bold())}.accessibilityIdentifier("tafsir-author-menu")
                 Spacer()
+                if !embedded {
                 Button { adjacent(-1) } label:{ Image(systemName:"chevron.left").frame(width:44,height:44) }.accessibilityLabel("Verset précédent")
                 Button { adjacent(1) } label:{ Image(systemName:"chevron.right").frame(width:44,height:44) }.accessibilityLabel("Verset suivant")
+                }
             }.padding(.horizontal,18)
+            HStack(spacing:18){
+                Button("A−"){fontSize=max(13,fontSize-1)}
+                Button("Réinitialiser"){fontSize=17}.font(.caption)
+                Button("A+"){fontSize=min(32,fontSize+1)}
+            }.buttonStyle(.borderless).padding(.vertical,6)
             Divider()
             if author==IbnKathirFR.id,parts.count==2 {IbnKathirReading(chapter:parts[0],verse:parts[1]).id(reference)}
             else if author==ImportedTafsirStore.authorID {ImportedTafsirView(reference:reference)}

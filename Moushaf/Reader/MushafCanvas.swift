@@ -53,6 +53,7 @@ enum MushafPageGeometry {
     var westernVerses=false
     var trackingID:String?
     var maskedIDs:Set<String>=[]
+    var letterID:String?=nil
     var visibleWordIDs:Set<String>?=nil
     var errorWordIDs:Set<String>=[]
     var annotations: [String:WordHighlight] = [:]
@@ -243,6 +244,15 @@ enum MushafPageGeometry {
                 }
             }
             if maskedIDs.contains(word.id),!word.isMarker {
+                if letterID==word.id,let letter=VerseCorpus.label(word).unicodeScalars.first(where: {CharacterSet.letters.contains($0) && (0x600...0x6ff).contains($0.value)}) {
+                    let glyph=String(letter) as NSString
+                    let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:min(25,height*0.56)),.foregroundColor:dark ? UIColor.white:UIColor.black]
+                    let size=glyph.size(withAttributes:attrs)
+                    let box=CGRect(x:hitRect.midX-size.width/2,y:hitRect.midY-size.height/2,width:size.width,height:size.height)
+                    UIColor.systemOrange.withAlphaComponent(0.25).setFill()
+                    UIBezierPath(roundedRect:box.insetBy(dx:-2,dy:0),cornerRadius:4).fill()
+                    glyph.draw(in:box,withAttributes:attrs)
+                }
                 x -= gap
                 continue
             }
@@ -406,6 +416,7 @@ struct ZoomableMushaf: UIViewRepresentable {
     let selectedID: String?
     var trackingID:String?=nil
     var maskedIDs:Set<String>=[]
+    var letterID:String?=nil
     var visibleWordIDs:Set<String>?=nil
     var errorWordIDs:Set<String>=[]
     let annotations: [String:WordHighlight]
@@ -438,7 +449,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         context.coordinator.bookPaging=bookPaging;context.coordinator.onZoomChanged=onZoomChanged
         scroll.panGestureRecognizer.isEnabled = !bookPaging || scroll.zoomScale>1.01
         for recognizer in canvas.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {recognizer.isEnabled = !bookPaging && scroll.zoomScale<=1.01}
-        let changed=canvas.westernVerses != westernVerses || canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings || canvas.lightInk != lightInk
+        let changed=canvas.westernVerses != westernVerses || canvas.page?.id != page.id || canvas.selectedID != selectedID || canvas.trackingID != trackingID || canvas.letterID != letterID || canvas.maskedIDs != maskedIDs || canvas.visibleWordIDs != visibleWordIDs || canvas.errorWordIDs != errorWordIDs || canvas.annotations != annotations || canvas.monochrome != monochrome || canvas.dark != dark || canvas.sepia != sepia || canvas.mode != mode || canvas.headings != headings || canvas.lightInk != lightInk
         let animate = !bookPaging && canvas.page != nil && canvas.page?.id != page.id && !UIAccessibility.isReduceMotionEnabled
         if canvas.page?.id != page.id { scroll.setZoomScale(1,animated:false);scroll.contentOffset = .zero }
         let apply = {
@@ -446,7 +457,7 @@ struct ZoomableMushaf: UIViewRepresentable {
         canvas.visibleWordIDs=visibleWordIDs
         canvas.lightInk=lightInk
         canvas.headings=headings
-        canvas.westernVerses=westernVerses;canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onPageTap=onPageTap;canvas.onBlank=onBlank;canvas.onPage=onPage
+        canvas.westernVerses=westernVerses;canvas.selectedID=selectedID;canvas.trackingID=trackingID;canvas.maskedIDs=maskedIDs;canvas.letterID=letterID;canvas.errorWordIDs=errorWordIDs;canvas.annotations=annotations;canvas.monochrome=monochrome;canvas.dark=dark;canvas.sepia=sepia;canvas.mode=mode;canvas.onWord=onWord;canvas.onPageTap=onPageTap;canvas.onBlank=onBlank;canvas.onPage=onPage
         if changed { canvas.setNeedsDisplay();scroll.setNeedsLayout();scroll.layoutIfNeeded();canvas.layer.displayIfNeeded() }
         }
         let coordinator=context.coordinator

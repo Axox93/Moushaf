@@ -20,6 +20,8 @@ import AVFoundation
     @State private var finished=false
     @State private var firstWin=false
     @State private var waiting=false
+    @State private var retryTime:TimeInterval=0
+    @State private var cycleID=UUID()
     @State private var transition=false
     @State private var hidden=false
     @State private var leaving=false
@@ -60,7 +62,7 @@ import AVFoundation
             guard !steps.isEmpty else{message="Passage indisponible";return}
             if moving {withAnimation(.easeInOut(duration:0.9).repeatForever()){pulse=true}}
             launch(0)
-        }.onChange(of:scene){_,p in if p != .active {halt()}}
+        }.onChange(of:scene){_,p in if p == .background || (p == .inactive && phase != 2) {halt()}}
         .onDisappear{if !leaving {halt()}}
         .interactiveDismissDisabled()
     }
@@ -71,7 +73,7 @@ import AVFoundation
                 else {
                     ArabicWordFlow(spacing:6){
                         ForEach(VerseCorpus.words(ref),id:\.id){w in
-                            TajwidWord(id:w.id,size:34).padding(2)
+                            TajwidWord(id:w.id,size:34,gardenColors:true).padding(2)
                                 .background(tracking==w.id ? Color.orange.opacity(0.24):.clear,in:RoundedRectangle(cornerRadius:6)).id(w.id)
                         }
                     }.padding(14)
@@ -100,7 +102,7 @@ import AVFoundation
             Spacer()
             Button{
                 if waiting {advance()}
-                else if paused {launch(position)}
+                else if paused {launch(position,resume:true)}
                 else {halt()}
             }label:{Image(systemName:paused || waiting ? "play.fill":"pause.fill").frame(width:48,height:48)}.accessibilityLabel(paused || waiting ? "Lecture":"Pause")
             Spacer()
@@ -118,7 +120,9 @@ import AVFoundation
     }
     func advance(){if position+1<steps.count {launch(position+1)}}
     func halt(){
-        job?.cancel();player?.stop();player=nil;paused=true;tracking=nil
+        guard !paused,!finished,!waiting else{return}
+        retryTime=player?.currentTime ?? 0
+        cycleID=UUID();job?.cancel();player?.stop();player=nil;paused=true;tracking=nil
         if !transition {
             transition=true
             Task{await voice.stop();transition=false}
@@ -129,8 +133,10 @@ import AVFoundation
         leaving=true;job?.cancel();player?.stop()
         Task{await voice.stop();dismiss()}
     }
-    func launch(_ i:Int){
+    func launch(_ i:Int,resume:Bool=false){
         guard steps.indices.contains(i),!leaving else{return}
+        if !resume {retryTime=0}
+        let token=UUID();cycleID=token
         job?.cancel();player?.stop();player=nil;waiting=false;paused=false;transition=true
         job=Task{
             await voice.stop()
@@ -142,7 +148,7 @@ import AVFoundation
                     let step=steps[position]
                     child.journey.chapter=c;child.journey.verse=step.verse;child.journey.resume=true
                     message="";phase=0;tracking=nil
-                    try await playVerse()
+                    try await playVerse(token)
                     try Task.checkCancellation()
                     if options.turn {try await myTurn()}
                     try Task.checkCancellation()
@@ -181,16 +187,29 @@ import AVFoundation
             }
         }
     }
-    func playVerse()async throws{
-        let file=try await GardenAudio.fetch(c,v)
+    func playVerse(_ token:UUID)async throws{
+        var cues=GardenAudio.times[ref] ?? []
+        let suspect=ref=="37:130" || ref=="2:146" || cues.isEmpty || (cues.first?[0] ?? 0)<0
+        let minshawi=Reciter("Minshawy_Murattal_128kbps","Al-Minshawi")
+        let file:URL
+        do{
+            if suspect {throw CocoaError(.fileReadCorruptFile)}
+            file=try await GardenAudio.fetch(c,v)
+        }catch{
+            try Task.checkCancellation()
+            file=try await AudioPlayer.shared.referenceFile(c,v,using:minshawi)
+            cues=minshawi.timings(chapter:c,verse:v)
+        }
         try Task.checkCancellation()
         let audio=try AVAudioPlayer(contentsOf:file)
         let session=AVAudioSession.sharedInstance()
         try session.setCategory(.playback,mode:.spokenAudio);try session.setActive(true)
-        player=audio;defer{audio.stop();player=nil;tracking=nil}
-        let cues=GardenAudio.times[ref] ?? []
-        let safe=ref != "37:130" && ref != "2:146" && !cues.isEmpty && cues.allSatisfy{$0.count==3 && Double($0[2])<=audio.duration*1000+120}
-        if !safe || !cues.contains(where:{$0[0]<0}) {message="Répétition guidée indisponible pour ce verset."}
+        player=audio;defer{audio.stop();if cycleID==token {player=nil;tracking=nil}}
+        if retryTime>0 && retryTime<audio.duration {audio.currentTime=retryTime}
+        retryTime=0
+        let safe = !cues.isEmpty && cues.allSatisfy{$0.count==3 && Double($0[2])<=audio.duration*1000+120}
+        if !options.voices && !safe && cues.contains(where:{$0[0]<0}) {throw CocoaError(.fileReadCorruptFile)}
+        if options.voices && (!safe || !cues.contains(where:{$0[0]<0})) {message="Répétition guidée indisponible pour ce verset."}
         guard audio.play() else{throw CocoaError(.fileReadUnknown)}
         while audio.isPlaying {
             try Task.checkCancellation()
@@ -200,14 +219,14 @@ import AVFoundation
                     if let next=cues.first(where:{$0[1]>ms && $0[0]>0}) {audio.currentTime=Double(next[1])/1000}
                     else {audio.stop();return}
                 }else{phase=cue[0]<0 ? 1:0;tracking="\(ref):\(abs(cue[0]))"}
-            }
+            }else{tracking=nil}
             try await Task.sleep(for:.milliseconds(32))
         }
         try Task.checkCancellation()
         guard audio.currentTime==0 || audio.currentTime+0.15>=audio.duration else{throw CocoaError(.fileReadUnknown)}
     }
     func myTurn()async throws{
-        phase=2;turnLeft=options.seconds
+        phase=2;turnLeft=options.seconds;message=""
         let permitted=await AVAudioApplication.requestRecordPermission()
         try Task.checkCancellation()
         var recorder:AVAudioEngine?
@@ -237,7 +256,11 @@ import AVFoundation
         recorder?.stop()
         if voice.active {
             await voice.stop()
-            if let report=voice.lastTake,!report.faults.isEmpty {message="On pourra réécouter ce verset ensemble."}
+            if let fault=voice.lastTake?.faults.first {
+                tracking=fault.location.wordID
+                message="À réécouter ensemble · mot \(fault.location.word)"
+                try await Task.sleep(for:.seconds(2))
+            }
         }
     }
 }

@@ -38,12 +38,13 @@ private enum ChildText {
 struct TajwidWord:View {
     let id:String
     var size:CGFloat=28
+    var gardenColors=false
     @Environment(\.colorScheme) var scheme
     @AppStorage("tajweed") var colors=true
     @AppStorage("readingTheme") var paper="Blanc"
     @AppStorage("madina1405") var old=false
     var body:some View {
-        if let w=VerseCorpus.word(id),let ink=MushafCanvas.excerpt(w,size:size,dark:scheme == .dark,sepia:paper=="Sépia",mono:!colors || paper=="Monochrome"){
+        if let w=VerseCorpus.word(id),let ink=MushafCanvas.excerpt(w,size:size,dark:!gardenColors && scheme == .dark,sepia:!gardenColors && paper=="Sépia",mono:!gardenColors && (!colors || paper=="Monochrome")){
             Image(uiImage:ink).renderingMode(.original).resizable().scaledToFit().frame(width:ink.size.width,height:ink.size.height).accessibilityLabel(VerseCorpus.label(w))
         }else if let w=VerseCorpus.word(id){Text(VerseCorpus.label(w)).font(.custom("AmiriQuran-Regular",size:size))}
         else {Text("Texte indisponible").font(.caption)}

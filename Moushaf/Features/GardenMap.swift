@@ -57,6 +57,7 @@ struct GardenMap:View{
     @State private var entering=false
     @State private var visible:Int?
     @State private var unlocking:Int?
+    @State private var reviewing=false
     private var active:Int{GardenProgress.route.firstIndex(of:child.journey.next ?? 2) ?? 113}
     private var world:Int{(visible ?? active)/10%6}
     private var enabled:Bool{!child.journey.muted.contains(world)}
@@ -75,7 +76,7 @@ struct GardenMap:View{
                 }.defaultScrollAnchor(.bottom).scrollPosition(id:$visible,anchor:.center)
                 .onAppear{proxy.scrollTo(active,anchor:.center)}
                 .onChange(of:visit?.id){old,new in
-                    guard let c=old,new==nil,child.journey.complete.contains(c),let previous=GardenProgress.route.firstIndex(of:c),previous+1==active else{return}
+                    guard !reviewing,let c=old,new==nil,child.journey.complete.contains(c),let previous=GardenProgress.route.firstIndex(of:c),previous+1==active else{return}
                     unlocking=active
                     withAnimation(motion ? .easeInOut(duration:0.8):nil){proxy.scrollTo(active,anchor:.center)}
                     Task{try? await Task.sleep(for:.seconds(1));withAnimation{unlocking=nil}}
@@ -96,6 +97,7 @@ struct GardenMap:View{
     }
     func enter(_ c:Int){
         guard !entering,child.journey.open(c) else{return}
+        reviewing=child.journey.complete.contains(c)
         entering=true;ambience.player?.setVolume(0,fadeDuration:0.28)
         Task{
             try? await Task.sleep(for:.milliseconds(300));ambience.stop()

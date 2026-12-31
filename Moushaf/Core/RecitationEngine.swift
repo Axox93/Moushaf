@@ -253,12 +253,27 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         for alert in alerts where seen.insert(alert.id).inserted {deferred.append(alert)}
         alerts=[]
     }
+    private var priorTail=Set<String>()
+    func advancePage(ids:[String],first:RecitationLocation)->Bool {
+        guard active,!leaving,let previous=location,
+              previous.wordID==pageGate?.ids.last,
+              previous.chapter==first.chapter,ids.first==first.wordID,
+              (first.verse,first.word)>(previous.verse,previous.word),
+              passage?.contains(chapter:first.chapter,verse:first.verse,word:first.word) != false else{return false}
+        // Keep the live stream, recording and take. Late checker verdicts may
+        // still arrive for the last few words of the previous page.
+        priorTail=Set(pageGate?.ids.suffix(5) ?? [])
+        pageGate=PageVoiceGate(ids:ids,continuing:true)
+        allowedWordIDs=Set(ids);visiblePageStart=first
+        relocationCandidate=nil;spanOrigin=nil;spanEnd=nil;location=nil
+        return true
+    }
     private var leaving=false
     func leavePage() async {
         leaving=true
         if active || state == .paused {await stop()}
         retainPageAlerts()
-        pageGate=nil;allowedWordIDs=[];location=nil;visiblePageStart=nil
+        priorTail=[];pageGate=nil;allowedWordIDs=[];location=nil;visiblePageStart=nil
         relocationCandidate=nil;coveredWords=[];spanOrigin=nil;spanEnd=nil
         leaving=false
     }
@@ -380,7 +395,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard !active else { return }
         guard !UserDefaults.standard.bool(forKey:"voiceManualProfile.v1") else { state = .idle;error="Ce profil utilise la récitation manuelle.";return }
         let token=UUID();generation=token;state = .preparing;progress=0
-        pageGate?.uncertain()
+        priorTail=[];pageGate?.uncertain()
         self.passage=passage
         if !resuming {originalPassage=passage;sessionID=UUID()}
         if let passage,location?.chapter != passage.chapter {location=nil;relocationCandidate=nil}
@@ -443,8 +458,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             cover(start,through:value)
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:pageGate?.uncertain();state = .uncertain
-        case .alert(let value):if correctionPolicy.allows(value.rule) && (allowedWordIDs?.contains(value.location.wordID) ?? true) && !handledAlerts.contains(value.id) {
-            guard pageGate?.allows(value.location.wordID) != false else{return}
+        case .alert(let value):if correctionPolicy.allows(value.rule) && (priorTail.contains(value.location.wordID) || (allowedWordIDs?.contains(value.location.wordID) ?? true)) && !handledAlerts.contains(value.id) {
+            guard priorTail.contains(value.location.wordID) || pageGate?.allows(value.location.wordID) != false else{return}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {

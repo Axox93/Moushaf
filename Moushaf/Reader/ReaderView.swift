@@ -383,11 +383,17 @@ import SwiftData
         guard let location=voice.location else { return }
         if voice.active {lastInteraction=Date()}
         guard model.page?.id==number,voice.allowedWordIDs?.contains(location.wordID) != false else{return}
-        if autoPage,voice.active,scenePhase == .active,voice.pageGate?.locked==true,voice.pageGate?.ids.last==location.wordID,number<604,
+        if autoPage,voice.active,scenePhase == .active,voice.pageGate?.ids.last==location.wordID,number<604,
            studySession==nil || studySession?.words.contains(where:{$0.page==number+1 && $0.chapter==location.chapter})==true {
-            let from=number
-            try? await Task.sleep(for:.milliseconds(280))
-            if from==number,voice.location==location,voice.active,scenePhase == .active {navigate(1)}
+            if let next=model.bookPages[number+1]?.page {
+                let allowed=studySession?.wordIDs
+                let words=next.words.filter{!$0.isMarker && allowed?.contains($0.id) != false}
+                if let first=words.first,voice.advancePage(ids:words.map(\.id),first:.init(chapter:first.chapter,verse:first.verse,word:first.position)) {
+                    continuousPage=number+1
+                    trackingID=nil
+                }
+            }
+            navigate(1)
             return
         }
         if voice.pageGate==nil,autoPage,voice.active,scenePhase == .active,
@@ -424,15 +430,18 @@ import SwiftData
             await voice.continuePassage(.init(chapter:next.id,firstVerse:1,lastVerse:next.verseCount));return
         }
     }
+    @State private var continuousPage:Int?
     @State private var restartOnPage=false
     private func load() async {
         let target=number
-        if voice.pageGate != nil {
+        let continuing=continuousPage==target && voice.active
+        continuousPage=nil
+        if !continuing,voice.pageGate != nil {
             restartOnPage=restartOnPage || voice.active
             await voice.leavePage()
         }
         guard !Task.isCancelled,number==target else{return}
-        voice.allowedWordIDs=[]
+        if !continuing {voice.allowedWordIDs=[]}
         let resume=lastWord
         await model.load(number)
         if let first=model.page?.words.first(where:{!$0.isMarker}) {
@@ -442,7 +451,7 @@ import SwiftData
         guard !Task.isCancelled,number==target,let visible=model.page else{return}
         let scope=studySession?.wordIDs
         let ids=visible.words.filter{!$0.isMarker && scope?.contains($0.id) != false}.map(\.id)
-        voice.pageGate=PageVoiceGate(ids:ids);voice.allowedWordIDs=Set(ids)
+        if !continuing {voice.pageGate=PageVoiceGate(ids:ids);voice.allowedWordIDs=Set(ids)}
         let shouldStart=(startReciting && !opened) || restartOnPage
         restartOnPage=false
         focusID=nil
@@ -458,7 +467,16 @@ import SwiftData
         if let focusID {model.recitationAnchor=model.page?.words.first {$0.id==focusID}}
         if voice.active,let location=voice.location,let current=model.page?.words.first(where:{$0.id==location.wordID}) {model.recitationAnchor=current;focusID=nil;if translationOpen {model.selected=current}}
         lastPage=number;hasRead=true;lastInteraction=Date();record(validated:false)
-        if shouldStart,!ids.isEmpty {await voice.start(passage:studySession==nil && !guidedReader ? nil:readerPassage)}
+        if continuing {
+            if voice.active,voice.location != nil {await followVoice()}
+        }else if shouldStart,!ids.isEmpty {
+            let first=visible.words.first{$0.id==ids.first}
+            var target=studySession==nil && !guidedReader ? nil:readerPassage
+            if let first,let bounds=target,bounds.chapter==first.chapter,first.verse>bounds.firstVerse {
+                target = .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:bounds.lastVerse,firstWord:first.position,lastWord:bounds.lastWord)
+            }
+            await voice.start(passage:target)
+        }
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}
         if CommandLine.arguments.contains("--uitest-masked") {textMasked=true}

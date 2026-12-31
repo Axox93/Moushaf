@@ -2,6 +2,8 @@ import Foundation
 
 struct PageVoiceGate {
     let ids:[String]
+    // A turn from a confirmed last word gives a reliable boundary, not a spoken word.
+    var continuing=false
     var last:Int?
     var candidate:Int?
     var streak=0
@@ -14,13 +16,17 @@ struct PageVoiceGate {
     }
     mutating func accept(_ id:String,start:String?)->Bool{
         guard let i=ids.firstIndex(of:id) else{uncertain();return false}
+        if continuing && i<3 {
+            continuing=false;locked=true;last=i;candidate=i;streak=1
+            return true
+        }
         if locked,let last,i>=last && i<=last+3 {self.last=i;candidate=i;return true}
         if candidate==i {return false}
         if let prev=candidate,i>prev && i<=prev+2 {streak+=1}
         else {streak=1}
         if let start,let a=ids.firstIndex(of:start),a<=i,i-a<5 {streak=max(streak,i-a+1)}
         candidate=i;locked=streak>=min(3,ids.count)
-        if locked {last=i}
+        if locked {last=i;continuing=false}
         return locked
     }
     func allows(_ id:String)->Bool{

@@ -6,6 +6,45 @@ import XCTest
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
         let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
     }
+    func testVoiceContinuity569To570()async throws{
+        let old=try await CorpusRepository.shared.page(569)
+        let next=try await CorpusRepository.shared.page(570)
+        let a=old.words.filter{!$0.isMarker}
+        let b=next.words.filter{!$0.isMarker}
+        let voice=RecitationController(notifyError:{})
+        voice.pageGate=PageVoiceGate(ids:a.map(\.id))
+        voice.allowedWordIDs=Set(a.map(\.id))
+        for w in a.suffix(4){
+            voice.consume(.position(.init(chapter:w.chapter,verse:w.verse,word:w.position),stable:true))
+        }
+        let last=try XCTUnwrap(voice.location)
+        XCTAssertEqual(last.chapter,70)
+        let head=try XCTUnwrap(b.first)
+        let start=RecitationLocation(chapter:head.chapter,verse:head.verse,word:head.position)
+        XCTAssertTrue(voice.advancePage(ids:b.map(\.id),first:start))
+        XCTAssertTrue(voice.active)
+        XCTAssertNil(voice.lastTake)
+        XCTAssertFalse(voice.readableWords.contains(head.id))
+        voice.consume(.position(last,stable:true))
+        XCTAssertNil(voice.location)
+        voice.consume(.position(start,stable:true))
+        XCTAssertEqual(voice.location,start)
+        XCTAssertTrue(voice.pageGate?.locked==true)
+        XCTAssertTrue(voice.readableWords.contains(head.id))
+        XCTAssertTrue(voice.readableWords.contains(last.wordID))
+        let alert=RecitationAlert(id:"late",location:last,rule:"wrong_word",label:"Mot")
+        voice.consume(.alert(alert))
+        XCTAssertTrue(voice.reviewQueue.contains(alert))
+        XCTAssertFalse(voice.readableWords.contains(last.wordID))
+        XCTAssertFalse(voice.advancePage(ids:a.map(\.id),first:last))
+        XCTAssertFalse(voice.advancePage(ids:["71:1:1"],first:.init(chapter:71,verse:1,word:1)))
+    }
+    func testContinuationDoesNotUnlockUnrelatedPosition(){
+        var gate=PageVoiceGate(ids:(1...12).map{"70:41:\($0)"},continuing:true)
+        XCTAssertFalse(gate.accept("70:41:9",start:nil))
+        XCTAssertFalse(gate.accept("70:41:10",start:nil))
+        XCTAssertTrue(gate.accept("70:41:11",start:nil))
+    }
     func testReaderRetainsUnresolvedAlertsAcrossPages()async {
         let voice=RecitationController()
         let a=RecitationAlert(id:"first",location:.init(chapter:1,verse:4,word:1),rule:"omitted_word",label:"Oubli")

@@ -2,6 +2,33 @@ import XCTest
 @testable import Moushaf
 
 @MainActor final class StudyTrackingTests:XCTestCase {
+    func testQuarterTotals()async throws{
+        let db=await store()
+        let nav=try QuranNavigation.bundled()
+        let first=db.words.filter{ExamDivision.range(1,quarters:1).contains($0.chapter*1000+$0.verse)}
+        let ids=Set(first.map(\.id))
+        let missing=try XCTUnwrap(first.last?.id)
+        try db.validateManual(wordIDs:ids.subtracting([missing]),block:.sabaq,assessment:.fluent)
+        func summary()->StudySummary {StudySummary.build(words:db.words,archive:db.archive,now:Date(),navigation:nav)}
+        XCTAssertEqual(summary().quarters,0)
+        try db.validateManual(wordIDs:ids,block:.sabaq,assessment:.fluent)
+        XCTAssertEqual(summary().quarters,1)
+        XCTAssertEqual(StudySummary.divisionLabel(41),"10 hizb et 1 roubou’")
+        XCTAssertEqual(StudySummary.divisionLabel(42),"10 hizb et 1 nisf")
+        XCTAssertEqual(StudySummary.divisionLabel(43),"10 hizb et 3 roubou’")
+        XCTAssertEqual(StudySummary.divisionLabel(240),"60 hizb")
+    }
+    func testGroupedPlanningUndo()async throws{
+        let db=await store(),date=Date()
+        try db.validatePlanning(wordIDs:["1:1:1"],block:.sabqi,assessment:.good,scheduled:date)
+        let ids=try db.validateReviews([(["1:1:1","1:1:2"],.sabqi),(["1:1:2","1:2:1"],.manzil)],on:date,assessment:.good)
+        XCTAssertEqual(ids.count,2)
+        XCTAssertEqual(db.planningCompleted(on:date,review:true).count,3)
+        try db.undoReviews(ids)
+        XCTAssertEqual(db.planningCompleted(on:date,review:true),["1:1:1"])
+        XCTAssertThrowsError(try db.validateReviews([(["1:1:2"],.sabqi),(["invalid"],.manzil)],on:date,assessment:.good))
+        XCTAssertEqual(db.planningCompleted(on:date,review:true),["1:1:1"])
+    }
     private func store()async->LearningProgramStore {let url=FileManager.default.temporaryDirectory.appendingPathComponent("study-\(UUID()).json");let store=LearningProgramStore(url:url);await store.prepare();return store}
     func testManualValidationDeduplicatesAndFailedLearningDoesNotGrantKnowledge()async throws {
         let store=await store(),ids=Set(["1:1:1","1:1:2"]),id=UUID()

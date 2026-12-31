@@ -50,25 +50,29 @@ enum ExamDivision {
     var body:some View {
         Group {
         if !segments.isEmpty && !finished {examPage}
-        else {Form{
-            if segments.isEmpty {
-                Section("Passage"){
-                    Picker("Sélection",selection:$scope){ForEach(["Page","Sourate","Roubou’","Nisf","Hizb","Juz","Page aléatoire"],id:\.self){Text($0)}}
-                    if scope != "Page aléatoire" {passageSummary}
-                    Toggle("Mes acquis uniquement",isOn:$learnedOnly)
-                    Button("Commencer l’examen"){prepare()}.disabled(store.words.isEmpty)
-                    Text(message).font(.caption)
+        else {
+            ScrollView {
+                VStack(alignment:.leading,spacing:16){
+                    if finished {resultPanel} else {setupPanel}
+                }.padding(16)
+            }.background(Palette.ivory)
+        }
+        }.navigationTitle(finished ? "Bilan de l’examen":"Examen").navigationBarTitleDisplayMode(.inline).tint(Palette.burgundy)
+        .sheet(item:$detail){item in
+            NavigationStack{
+                ScrollView{
+                    VStack(spacing:16){
+                        faultLabel(item)
+                        ComparisonPanel(location:item.location,rule:item.rule,take:store.recordedSession(takes[item.id]),deck:deck,retain:retain)
+                        Button("Réessayer ce verset"){deck.stop();retry=true}.buttonStyle(StudyPrimaryButton())
+                    }.padding()
+                }.navigationTitle("À vérifier").navigationBarTitleDisplayMode(.inline)
+                .toolbar{Button("Fermer"){detail=nil}}
+                .fullScreenCover(isPresented:$retry){
+                    VersePracticeSession(words:store.words.filter{$0.chapter==item.location.chapter && $0.verse==item.location.verse},title:"Réessayer ce verset")
                 }
-                Section("Derniers examens"){ForEach(history.indices,id:\.self){Text(history[$0]).font(.caption)}}
-            } else if finished {
-                Section("Bilan"){
-                    Text(message)
-                    ForEach(faults){f in Text("\(ChapterNames.name(f.location.chapter)) · verset \(f.location.verse) · mot \(f.location.word)")}
-                    Button("Nouvel examen"){segments=[];message=""}
-                }
-            }
-        }}
-        }.navigationTitle("Examen").tint(Palette.burgundy)
+            }.onDisappear{deck.stop()}
+        }
         .toolbar(running ? .hidden:.visible,for:.navigationBar)
         .toolbar(running ? .hidden:.visible,for:.tabBar)
         .sheet(isPresented:$choosing){ExamPicker(scope:scope,choices:choices,number:$number)}
@@ -85,6 +89,94 @@ enum ExamDivision {
             choices=ExamChoice.build(store.words,scope:scope,quarters:quarters)
         }
         .onDisappear{closed=true;generation=UUID();Task{await voice.stop()}}
+    }
+    @State private var takes=[String:String]()
+    @State private var detail:RecitationAlert?
+    @State private var deck=ClipDeck()
+    @State private var retry=false
+    @State private var randomPage=false
+    @AppStorage("voiceSaveTakes.v1") private var retain=false
+    private var setupPanel:some View {
+        VStack(alignment:.leading,spacing:12){
+            SunsetMosque().frame(height:96).clipShape(RoundedRectangle(cornerRadius:18))
+                .overlay(alignment:.leading){Text("Choisir le passage").studyHeading().padding(10).background(Palette.ivory.opacity(0.9),in:RoundedRectangle(cornerRadius:12)).padding(8)}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:8){
+                ForEach(["Page","Sourate","Juz","Hizb","Nisf","Roubou’"],id:\.self){name in
+                    formatButton(name)
+                }
+            }
+            VStack(alignment:.leading,spacing:10){
+                if scope=="Page" {Toggle("Page aléatoire",isOn:$randomPage)}
+                if scope != "Page" || !randomPage {passageSummary}
+                Divider()
+                Toggle("Mes acquis uniquement",isOn:$learnedOnly)
+            }.font(.subheadline).studyCard()
+            Button("Commencer l’examen",systemImage:"play.fill"){prepare()}.buttonStyle(StudyPrimaryButton()).disabled(store.words.isEmpty)
+            if !message.isEmpty {Text(message).font(.caption)}
+            Label("Derniers examens",systemImage:"clock.arrow.circlepath").studyHeading()
+            if history.isEmpty {Text("Aucun examen pour le moment.").font(.caption).foregroundStyle(.secondary)}
+            ForEach(history.indices,id:\.self){i in
+                let fields=history[i].components(separatedBy:" · ")
+                HStack{
+                    Image(systemName:"doc.text").foregroundStyle(Palette.burgundy)
+                    VStack(alignment:.leading,spacing:4){
+                        Text(fields.count>1 ? fields[1].replacingOccurrences(of:"p. ",with:"Page "):history[i]).font(.subheadline.bold())
+                        Text(([fields.first ?? ""]+Array(fields.dropFirst(2))).joined(separator:" · ")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }.studyCard()
+            }
+        }
+    }
+    private func formatButton(_ name:String)->some View {
+        let icon=["Page":"doc.text","Sourate":"book","Juz":"square.stack.3d.up","Hizb":"square.grid.2x2","Nisf":"circle.lefthalf.filled","Roubou’":"chart.pie"][name] ?? "book"
+        return Button{scope=name}label:{
+            VStack(spacing:5){Image(systemName:icon);Text(name).font(.caption.bold())}
+                .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(scope==name ? Color.white:Palette.burgundy)
+                .background(scope==name ? Palette.brand:Palette.surface,in:RoundedRectangle(cornerRadius:14))
+        }.buttonStyle(.plain)
+    }
+    private var resultPanel:some View {
+        let ids=Set(segments.flatMap{$0.map(\.id)})
+        let count=ids.intersection(accepted).count
+        let gold=Color(red:1,green:0.80,blue:0.46)
+        return VStack(alignment:.leading,spacing:16){
+            HStack(spacing:16){
+                ZStack{
+                    Circle().stroke(.white.opacity(0.15),lineWidth:9)
+                    Circle().trim(from:0,to:CGFloat(count)/CGFloat(max(1,ids.count))).stroke(gold,lineWidth:9).rotationEffect(.degrees(-90))
+                    VStack{Text("\(count) / \(ids.count)").font(.headline).foregroundStyle(gold);Text("mots reconnus").font(.caption2)}
+                        .lineLimit(1).minimumScaleFactor(0.55).padding(10)
+                }.frame(width:114,height:114)
+                VStack(alignment:.leading,spacing:9){
+                    if let first=segments.first?.first {Text("\(ChapterNames.name(first.chapter)) · p. \(first.page)").font(.subheadline.bold()).foregroundStyle(gold)}
+                    Text("\(ids.count-count) mots non reconnus")
+                    Label("\(faults.count) signalements",systemImage:"flag")
+                    Label(hints==1 ? "1 indice":"\(hints) indices",systemImage:"lightbulb")
+                }.font(.caption)
+                Spacer(minLength:0)
+            }.padding().foregroundStyle(.white).background(Palette.brand.gradient,in:RoundedRectangle(cornerRadius:20))
+            if !faults.isEmpty {
+                Text("À vérifier").studyHeading()
+                ForEach(faults){item in
+                    Button{detail=item}label:{faultLabel(item)}.buttonStyle(.plain)
+                }
+                Button("Revoir les signalements",systemImage:"flag"){detail=faults.first}.buttonStyle(StudyPrimaryButton())
+            }
+            Button("Nouvel examen",systemImage:"plus"){segments=[];message=""}.frame(maxWidth:.infinity,minHeight:48).overlay(RoundedRectangle(cornerRadius:14).stroke(Palette.burgundy))
+        }
+    }
+    private func faultLabel(_ item:RecitationAlert)->some View {
+        let loc=item.location
+        return HStack{
+            VStack(alignment:.leading){
+                Text("\(ChapterNames.name(loc.chapter)) · Verset \(loc.verse)").font(.subheadline.bold())
+                Text("Mot \(loc.word)").font(.caption)
+            }
+            Spacer()
+            TajwidWord(id:loc.wordID,size:25).padding(4).background(.orange.opacity(0.15),in:RoundedRectangle(cornerRadius:7))
+            Image(systemName:"waveform.circle.fill").font(.title2).foregroundStyle(Palette.burgundy)
+        }.studyCard().overlay(alignment:.leading){Capsule().fill(.orange).frame(width:3).padding(.vertical,10)}
     }
     @ViewBuilder private var passageSummary:some View {
         Button{choosing=true}label:{
@@ -177,7 +269,7 @@ enum ExamDivision {
     func prepare(){
         let known=store.learned
         let pool=store.words.filter{!learnedOnly || known.contains($0.id)}
-        let page=scope=="Page aléatoire" ? pool.randomElement()?.page ?? 0 : number
+        let page=(scope=="Page" && randomPage) ? pool.randomElement()?.page ?? 0 : number
         let bounds=ExamDivision.range(number,quarters:quarters)
         var groups=[[LearningWord]]()
         var prior:LearningWord?
@@ -188,7 +280,7 @@ enum ExamDivision {
             groups[groups.count-1].append(w);prior=w
         }
         guard !groups.isEmpty else{message="Aucun mot dans cette sélection.";return}
-        hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
+        takes=[:];hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
         cursor=0;hint=nil;reveal=false;paused=false;shownBeforePause=[];live=[];currentID=nil;voice.location=nil;voice.alerts=[]
     }
     func listen() async {
@@ -203,6 +295,7 @@ enum ExamDivision {
         guard let take=voice.lastTake else{return}
         shownBeforePause.formUnion(live)
         accepted.formUnion(take.words)
+        for fault in take.faults {takes[fault.id]=take.id}
         let previous=Set(faults.map(\.id))
         faults+=take.faults.filter{!previous.contains($0.id)}
         live=[]

@@ -114,6 +114,32 @@ extension PlannedLearning {
         next.dailyPlans=(next.dailyPlans ?? []).filter{$0.id != plan.id}+[plan]
         return tomorrow
     }
+    func validateReviews(_ groups:[(Set<String>,LearningBlock)],on date:Date,assessment:ManualAssessment)throws ->Set<UUID>{
+        ensureCurrentDayPlan()
+        var next=archive,seen=planningCompleted(on:date,review:true),created=Set<UUID>()
+        let lookup=Dictionary(uniqueKeysWithValues:words.map{($0.id,$0)})
+        for (ids,block) in groups {
+            guard block != .sabaq else{throw CocoaError(.fileReadCorruptFile)}
+            let pending=ids.subtracting(seen)
+            if pending.isEmpty {continue}
+            let part=pending.compactMap{lookup[$0]}.sorted{($0.chapter,$0.verse,$0.position)<($1.chapter,$1.verse,$1.position)}
+            guard part.count==pending.count else{throw CocoaError(.fileReadCorruptFile)}
+            let planned=reserveNextDay(pending,block:block,scheduled:date,next:&next)
+            guard clock.day(date)==clock.day(clock.now()) || planned != nil else{throw CocoaError(.fileReadCorruptFile)}
+            let interval=manualReviewInterval(wordIDs:pending,assessment:assessment)
+            let id=UUID()
+            next.results.append(.init(id:id,profileID:archive.profileID,passage:.init(words:part),block:block,grade:assessment.grade,completed:clock.now(),due:clock.adding(interval,to:planned ?? clock.now()),interval:interval,activeSeconds:0,hints:[],note:"Validation depuis le planning",manualValidation:true,unrated:false,plannedFor:planned))
+            seen.formUnion(pending)
+            created.insert(id)
+        }
+        if !created.isEmpty {try commit(next)}
+        return created
+    }
+    func undoReviews(_ ids:Set<UUID>)throws {
+        var next=archive
+        next.results.removeAll{ids.contains($0.id) && $0.profileID==archive.profileID && $0.block != .sabaq && $0.manualValidation==true}
+        try commit(next)
+    }
     func undoPlanning(wordIDs:Set<String>,review:Bool,on date:Date)throws {
         var next=archive
         next.results=archive.results.compactMap {result in

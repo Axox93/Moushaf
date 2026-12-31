@@ -22,6 +22,24 @@ enum PlanningScope:String,Identifiable {
     @Bindable var store:LearningProgramStore
     let open:(Int)->Void
     var scope:PlanningScope = .all
+    var inlineReader=false
+    @State private var selecting=false
+    @State private var picked=Set<String>()
+    @State private var undoIDs=Set<UUID>()
+    @State private var batch=false
+    private func resetSelection(){selecting=false;picked=[];batch=false}
+    private func submit(_ part:StudySessionDestination,_ grade:ManualAssessment)throws {
+        if batch {
+            let recent=Set(words(.sabqi).map(\.id))
+            var groups=[(Set<String>,LearningBlock)]()
+            for item in parts(part.words,block:.manzil) {
+                groups.append((item.wordIDs.intersection(recent),.sabqi))
+                groups.append((item.wordIDs.subtracting(recent),.manzil))
+            }
+            undoIDs=try store.validateReviews(groups,on:selected,assessment:grade)
+            resetSelection()
+        }else{try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:grade,scheduled:selected)}
+    }
     @State private var selected=Calendar.current.startOfDay(for:Date())
     @State private var week=Calendar.current.dateInterval(of:.weekOfYear,for:Date())?.start ?? Date()
     @State private var forecast:[DailyStudyGroup]=[]
@@ -56,6 +74,21 @@ enum PlanningScope:String,Identifiable {
             if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text(scope == .review ? "Les révisions utilisent tes échéances enregistrées." : scope == .learning ? "Prévision si les séances précédentes sont terminées." : "Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Les révisions utilisent tes échéances enregistrées.").font(.caption).foregroundStyle(.secondary)}
             if selected>store.clock.adding(30,to:store.clock.day(store.clock.now())) {Text("Les prévisions détaillées couvrent les 31 prochains jours.").font(.subheadline).foregroundStyle(.secondary)}
         }.padding(18)}.background(Palette.ivory).navigationTitle(scope.rawValue).navigationBarTitleDisplayMode(.inline)
+        .onChange(of:selected){resetSelection();undoIDs=[];message=nil}
+        .onChange(of:reviewFilter){picked=[]}
+        .safeAreaInset(edge:.bottom){
+            if selecting {
+                Button("Valider les passages (\(picked.count))"){
+                    let rows=parts(words(.sabqi)+words(.manzil),block:.manzil)
+                    let subset=rows.filter{picked.contains(groupKey($0))}.flatMap(\.words)
+                    batch=true;validationPart = .init(words:subset,block:.manzil)
+                }.buttonStyle(StudyPrimaryButton()).disabled(picked.isEmpty).padding().background(Palette.ivory)
+            }else if !undoIDs.isEmpty {
+                Button("Annuler la validation groupée",systemImage:"arrow.uturn.backward"){
+                    do{try store.undoReviews(undoIDs);undoIDs=[];message="Validation annulée"}catch{actionError=error.localizedDescription}
+                }.padding().frame(maxWidth:.infinity).background(Palette.ivory)
+            }
+        }
         .task(id:fingerprint) {await store.prepare();store.ensureCurrentDayPlan();forecast=PlannedLearning.grouped(store.forecast(days:31))}
         .fullScreenCover(item:$session) {target in if let first=target.words.first {ReaderView(initialPage:first.page,initialReference:first.id,studySession:target)}}
         .sheet(item:$validationPart) {part in
@@ -63,7 +96,7 @@ enum PlanningScope:String,Identifiable {
                 Text(part.block == .sabaq ? "Valider mon apprentissage" : "Valider ma révision").font(.headline)
                 ForEach(ManualAssessment.allCases) {assessment in
                     Button(assessment.rawValue) {
-                        do {try store.validatePlanning(wordIDs:part.wordIDs,block:part.block,assessment:assessment,scheduled:selected);message=selected>store.clock.day(store.clock.now()) ? "Avance enregistrée pour demain":"Validation enregistrée";validationPart=nil}
+                        do {try submit(part,assessment);message=selected>store.clock.day(store.clock.now()) ? "Avance enregistrée pour demain":"Validation enregistrée";validationPart=nil}
                         catch {actionError=error.localizedDescription;validationPart=nil}
                     }.font(.subheadline).padding(10)
                 }
@@ -84,17 +117,38 @@ enum PlanningScope:String,Identifiable {
         return d==today || d==store.clock.adding(1,to:today)
     }
     private func moveWeek(_ amount:Int) {if let next=Calendar.current.date(byAdding:.day,value:amount,to:week) {week=next;selected=next}}
+    private func groupKey(_ part:StudySessionDestination)->String{
+        guard let w=part.words.first else{return ""}
+        return "\(w.chapter):\(w.page)"
+    }
+    private func togglePart(_ part:StudySessionDestination){
+        let key=groupKey(part)
+        if !picked.insert(key).inserted {picked.remove(key)}
+    }
     private var revisionCard:some View {
         let recent=words(.sabqi),acquired=words(.manzil)
         var seen:Set<String>=[]
         let all=store.orderedReviews((recent+acquired).filter {seen.insert($0.id).inserted},on:selected)
         return VStack(alignment:.leading,spacing:14) {
+            HStack {
             Label("Réviser",systemImage:"arrow.triangle.2.circlepath").accessibilityIdentifier("heading-Réviser").font(.system(size:22,weight:.bold,design:.serif))
+                Spacer()
+                if canWork && !all.isEmpty {
+                    Button(selecting ? "Annuler":"Sélectionner"){
+                        if selecting {resetSelection()}else{reviewFilter=1;selecting=true}
+                    }.font(.subheadline)
+                }
+            }
+            if selecting {
+                let done=store.planningCompleted(on:selected,review:true)
+                let keys=Set(parts(all,block:.manzil).filter{!$0.wordIDs.isSubset(of:done)}.map{groupKey($0)})
+                Button(picked==keys ? "Tout désélectionner":"Tout sélectionner"){picked=picked==keys ? []:keys}.font(.subheadline).disabled(keys.isEmpty)
+            }
             totals(all,review:true)
-            filters(all,review:true)
+            if !selecting {filters(all,review:true)}
             if all.isEmpty {Text("Aucune révision prévue ce jour.").foregroundStyle(.secondary)}
             passages(all,block:.manzil,recentIDs:Set(recent.map(\.id)))
-            sessionButton(all,block:.manzil)
+            if !selecting {sessionButton(all,block:.manzil)}
         }.studyCard().accessibilityIdentifier("daily-revision-card")
     }
     private func dayCard(title:String,block:LearningBlock,items:[LearningWord])->some View {
@@ -147,14 +201,18 @@ enum PlanningScope:String,Identifiable {
             if filter==0 || (filter==1 && !done) || (filter==2 && done) {
                 if let first=part.words.first,let last=part.words.last {
                     HStack(spacing:8) {
-                        Button {if selected>store.clock.day(store.clock.now()) && canWork {session=part}else{open(first.page)}} label:{
+                        Button {if review && selecting {togglePart(part)}else if inlineReader || selected>store.clock.day(store.clock.now()) && canWork {session=part}else{open(first.page)}} label:{
                             VStack(alignment:.leading,spacing:5) {
                                 HStack{Text(ChapterNames.name(first.chapter)).font(.subheadline.bold());if part.block == .sabqi {Text("Récente").font(.caption2).foregroundStyle(.secondary)}}
                                 Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
                                 Label(done && selected>store.clock.day(store.clock.now()) ? "Faite en avance":done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                         }.buttonStyle(.plain)
+                        if review && selecting {
+                            Button{togglePart(part)}label:{Image(systemName:picked.contains(groupKey(part)) ? "checkmark.circle.fill":"circle").font(.title2).frame(width:44,height:44)}.accessibilityLabel("Sélectionner ce passage")
+                        }else{
                         Button {
+                            batch=false
                             if done {undoPart=part;undoPresented=true} else {validationPart=part}
                         } label:{
                             HStack(spacing:-6) {Image(systemName:done ? "checkmark" : "checkmark");if done && review {Image(systemName:"checkmark")}}
@@ -162,6 +220,7 @@ enum PlanningScope:String,Identifiable {
                         }.buttonStyle(.plain).disabled(!canWork)
                         .accessibilityLabel(done ? "Annuler la validation" : "Valider cette partie")
                         .accessibilityIdentifier("planning-validate-\(block.rawValue)-\(first.id)")
+                        }
                     }.padding(8).background(done ? Color.green.opacity(0.06) : .clear,in:RoundedRectangle(cornerRadius:11))
                     Divider()
                 }

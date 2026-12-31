@@ -28,6 +28,13 @@ struct StudySummary {
     var acquiredVerses=0
     var memorizedPages=0
     var completedJuzs=0
+    var quarters=0
+    static func divisionLabel(_ count:Int)->String {
+        let whole=count/4
+        let suffix=["","1 roubou’","1 nisf","3 roubou’"][count%4]
+        if whole==0 {return count==0 ? "0 hizb":suffix}
+        return "\(whole) hizb"+(suffix.isEmpty ? "":" et "+suffix)
+    }
     var juzs:[JuzStudySummary]=[]
     var chapters:[ChapterStudySummary]=[]
     static func build(words:[LearningWord],archive:LearningArchive,now:Date,navigation:QuranNavigation)->StudySummary {
@@ -45,6 +52,16 @@ struct StudySummary {
         }
         var result=StudySummary()
         result.acquiredVerses=full.count
+        let verseKeys=Set(words.map{$0.chapter*1000+$0.verse}).sorted()
+        var quarter=0,valid=verseKeys.count==6236
+        for key in verseKeys {
+            while quarter+1<ExamDivision.starts.count && key>=ExamDivision.starts[quarter+1] {
+                if valid {result.quarters+=1}
+                quarter+=1;valid=verseKeys.count==6236
+            }
+            if !full.contains("\(key/1000):\(key%1000)") {valid=false}
+        }
+        if valid {result.quarters+=1}
         result.memorizedPages=Dictionary(grouping:words,by:{$0.page}).values.filter {$0.allSatisfy {known.contains($0.id)}}.count
         result.chapters=Dictionary(grouping:words,by:{$0.chapter}).map {chapter($0.key,$0.value)}.sorted {$0.id<$1.id}
         let verseJuz=verseWords.mapValues {portion in let w=portion[0];return navigation.divisions(chapter:w.chapter,verse:w.verse).juz}

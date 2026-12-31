@@ -46,32 +46,75 @@ enum ReviewPacing {
     }
 }
 
+// Day boundaries use planningDay, including work reserved for tomorrow.
+struct ReviewRotation {
+    var start:Date
+    let clock:LearningClock
+    let duration:Int
+    var learned=[String:Date]()
+    var reviewed=[String:Date]()
+    var scheduled=[Date:Set<String>]()
+    init(_ archive:LearningArchive,clock:LearningClock){
+        self.clock=clock
+        let today=clock.day(clock.now())
+        duration=max(1,archive.configuration?.reviewCycleDays ?? 7)
+        let saved=(archive.dailyPlans ?? []).filter{$0.profileID==archive.profileID && $0.date<=today}.compactMap(\.rotationStart).max()
+        let firstPlan=(archive.dailyPlans ?? []).filter{$0.profileID==archive.profileID && $0.rotationStart != nil}.map(\.date).min() ?? today
+        let weekday=clock.calendar.component(.weekday,from:today)
+        start=saved ?? clock.adding(-min(duration-1,(weekday+5)%7),to:today)
+        for result in archive.results where result.profileID==archive.profileID {
+            let day=clock.day(result.planningDay)
+            if result.block == .sabaq {
+                guard result.grade != .forgotten else{continue}
+                let acquired=result.wasDeclared && day<=firstPlan ? min(day,clock.adding(-1,to:start)):day
+                for w in result.passage.words {learned[w.id]=min(learned[w.id] ?? .distantFuture,acquired)}
+            }else if !result.wasDeclared {
+                if day>=today {scheduled[day,default:[]].formUnion(result.passage.words.map(\.id))}
+                else {for w in result.passage.words {reviewed[w.id]=max(reviewed[w.id] ?? .distantPast,day)}}
+            }
+        }
+    }
+    static func ordered(_ words:[LearningWord])->[LearningWord]{
+        words.sorted{($0.page,$0.chapter,$0.verse,$0.position)<($1.page,$1.chapter,$1.verse,$1.position)}
+    }
+    static func milestone(_ age:Int)->Int {
+        if age<1 {return 0}
+        if age<3 {return 1}
+        return age<7 ? 3:age/7*7
+    }
+    mutating func day(_ date:Date,words:[LearningWord],limit:Int)->(main:[LearningWord],recent:[LearningWord]){
+        let d=clock.day(date)
+        if d>=clock.adding(duration,to:start) && !learned.contains(where:{$0.value<start && (reviewed[$0.key] ?? .distantPast)<start}) {start=d}
+        let done=scheduled[d] ?? []
+        var pages=Set(words.filter{done.contains($0.id) && (learned[$0.id] ?? .distantPast)<start}.map(\.page))
+        var main=[LearningWord](),recent=[LearningWord]()
+        var milestones=[Date:Date]()
+        for w in words {
+            guard let since=learned[w.id],since<d else{continue}
+            let last=reviewed[w.id] ?? .distantPast
+            if since<start {
+                if done.contains(w.id) || (last<start && (pages.contains(w.page) || pages.count<limit)) {
+                    main.append(w);pages.insert(w.page)
+                }
+            }else{
+                if milestones[since]==nil {
+                    let age=clock.calendar.dateComponents([.day],from:since,to:d).day ?? 0
+                    milestones[since]=clock.adding(Self.milestone(age),to:since)
+                }
+                if done.contains(w.id) || last<(milestones[since] ?? since){recent.append(w)}
+            }
+        }
+        for id in done {reviewed[id]=d}
+        return (main,recent)
+    }
+}
+
 @MainActor extension LearningProgramStore {
     func orderedReviews(_ items:[LearningWord],on date:Date)->[LearningWord]{
-        guard !items.isEmpty else {return []}
-        let start=clock.day(date),ids=Set(items.map(\.id))
-        var seen=Set<String>(),deadlines=[Int:Date]()
-        // Freeze order for the day even after a validation changes the next deadline.
-        let prior=archive.results.filter{$0.profileID==archive.profileID && $0.completed<start}.sorted{$0.completed>$1.completed}
-        for r in prior {
-            for w in r.passage.words where ids.contains(w.id) && seen.insert(w.id).inserted {
-                deadlines[w.page]=min(deadlines[w.page] ?? .distantFuture,r.due)
-            }
-            if seen.count==ids.count {break}
-        }
-        return ReviewPacing.grouped(items,deadlines:deadlines.mapValues{clock.day($0)})
+        ReviewRotation.ordered(items)
     }
     var reviewDailyPages:Int {
         guard let configuration=archive.configuration else {return 1}
         return max(1,configuration.reviewPagesPerDay ?? ReviewPacing.dailyPages(configuration:configuration,words:words,index:reviewWordIndex,clock:clock))
-    }
-    func pacedReviewWords(on date:Date,excluded:Set<String>=[])->[LearningWord] {
-        guard let configuration=archive.configuration,configuration.weekdays.contains(clock.calendar.component(.weekday,from:date)) else {return []}
-        let previous=(archive.dailyPlans ?? []).filter {$0.profileID==archive.profileID && $0.date<clock.day(date) && $0.schedulerVersion==2}.max {$0.date<$1.date}
-        let carry:[String]=previous.map {plan -> [String] in
-            let completed=planningCompleted(on:plan.date,review:true)
-            return (plan.recent+plan.acquired).filter {!completed.contains($0)}
-        } ?? []
-        return ReviewPacing.select(words:words,index:reviewWordIndex,date:date,clock:clock,limit:reviewLimit(on:date),done:planningCompleted(on:date,review:true),excluded:excluded,carry:carry)
     }
 }

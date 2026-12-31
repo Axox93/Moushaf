@@ -93,13 +93,14 @@ struct QuranDailyLinks:View {
         let count=pages.values.filter{$0.allSatisfy{done.contains($0.id)}}.count
         let pending=day.nextSession(review:review,completed:done)
         let remaining=day.pendingWords(review:review,completed:review ? []:done,words:store.words)
-            let words=review ? store.orderedReviews(remaining,on:day.date).filter{!done.contains($0.id)}:remaining
+            let main=Set(day.acquired).subtracting(done)
+            let words=review ? store.orderedReviews(remaining,on:day.date).filter{!done.contains($0.id) && (main.isEmpty || main.contains($0.id))}:remaining
         let first=words.first
         let color:Color=review ? .green:Palette.brand
         return Button {
             guard let pending else {planning=true;return}
 
-            if !words.isEmpty {session = .init(words:words,block:review && !day.acquired.isEmpty ? .manzil:pending.block,scheduledDate:day.date)}
+            if !words.isEmpty {session = .init(words:words,block:review ? (main.isEmpty ? .sabqi:.manzil):pending.block,scheduledDate:day.date)}
         } label:{
             VStack(alignment:.leading,spacing:7){
                 HStack(spacing:5){

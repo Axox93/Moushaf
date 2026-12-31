@@ -13,7 +13,9 @@ struct PlannedLearning:Identifiable {
         guard let config=archive.configuration else {return []}
         let nav=try? QuranNavigation.bundled(),start=clock.day(clock.now())
         let candidates=config.candidateWords(from:words,navigation:nav)
-        var known=learned,planned:[PlannedLearning]=[],projection=archive
+        var known=learned,planned:[PlannedLearning]=[]
+        var rotation=ReviewRotation(archive,clock:clock)
+        let ordered=ReviewRotation.ordered(words)
         let history=archive.results.filter {$0.profileID==archive.profileID}
         for offset in 0..<min(31,max(1,days)) {
             let date=clock.adding(offset,to:start)
@@ -27,23 +29,19 @@ struct PlannedLearning:Identifiable {
             if type != .busy,!archive.postponed.contains(dayKey(date)+LearningBlock.sabaq.rawValue),let passage=nextPassage {
                 planned.append(.init(date:date,block:.sabaq,passage:passage));known.formUnion(passage.words.map(\.id))
             }
-            let due: [LearningWord]
-            let index=StudyWordIndex(projection)
-            if let current {
-                let ids=Set(current.recent+current.acquired)
-                let done=planningCompleted(on:date,review:true)
-                due=words.filter {ids.contains($0.id) && !done.contains($0.id)}
-            } else {
-                due=ReviewPacing.select(words:words,index:index,date:date,clock:clock,limit:reviewLimit(on:date),done:[])
-            }
-            for block in [LearningBlock.sabqi,.manzil] {
-                let selected=due.filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=clock.adding(-7,to:date) : (index.acquired[word.id] ?? .distantPast)<clock.adding(-7,to:date)}
-                if !selected.isEmpty,!archive.postponed.contains(dayKey(date)+block.rawValue) {
-                    let passage=LearningPassage(words:selected)
-                    planned.append(.init(date:date,block:block,passage:passage))
-                    // A preview assumes this session succeeds. Only the local copy
-                    // advances: opening a calendar never validates personal data.
-                    projection.results.append(.init(id:UUID(),profileID:archive.profileID,passage:passage,block:block,grade:.correct,completed:date,due:clock.adding(config.reviewCycleDays ?? 7,to:date),interval:config.reviewCycleDays ?? 7,activeSeconds:0,hints:[],note:""))
+            let split=rotation.day(date,words:ordered,limit:reviewLimit(on:date))
+            let checked=rotation.scheduled[date] ?? []
+            for block in [LearningBlock.manzil,.sabqi] {
+                guard !archive.postponed.contains(dayKey(date)+block.rawValue) else{continue}
+                let rows:[LearningWord]
+                if let current {
+                    let keys=Set(current.ids(block))
+                    rows=ordered.filter{keys.contains($0.id)}
+                }else{rows=block == .sabqi ? split.recent:split.main}
+                let selected=rows.filter{!checked.contains($0.id)}
+                if !selected.isEmpty {
+                    planned.append(.init(date:date,block:block,passage:.init(words:selected)))
+                    for w in selected {rotation.reviewed[w.id]=date}
                 }
             }
         }

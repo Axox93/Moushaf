@@ -4,6 +4,44 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class AdaptivePlanningTests:XCTestCase {
+    func testSeparateRotationAndMilestones(){
+        let clock=LearningClock(),day=clock.day(Date())
+        let input=[601,575,574,576,572,573,500].map{p in LearningWord(id:"\(p)",page:p,line:1,chapter:1,verse:p,position:1)}
+        let sorted=ReviewRotation.ordered(input)
+        var rotation=ReviewRotation(LearningArchive(),clock:clock)
+        rotation.start=day
+        for w in input {rotation.learned[w.id]=clock.adding(w.page==500 ? 0:-1,to:day)}
+        let today=rotation.day(day,words:sorted,limit:4)
+        XCTAssertEqual(today.main.map(\.page),[572,573,574,575])
+        XCTAssertTrue(today.recent.isEmpty)
+        for w in today.main {rotation.reviewed[w.id]=day}
+        var reminders=[Int]()
+        for n in 1...15 {
+            let when=clock.adding(n,to:day)
+            let due=rotation.day(when,words:sorted,limit:4)
+            XCTAssertEqual(due.main.map(\.page),[576,601])
+            if !due.recent.isEmpty {
+                XCTAssertEqual(due.recent.map(\.page),[500])
+                reminders.append(n)
+                rotation.reviewed["500"]=when
+            }
+        }
+        XCTAssertEqual(reminders,[1,3,7,14])
+        for id in ["576","601"] {rotation.reviewed[id]=clock.adding(15,to:day)}
+        let next=rotation.day(clock.adding(16,to:day),words:sorted,limit:4)
+        XCTAssertEqual(next.main.map(\.page),[500,572,573,574])
+        XCTAssertTrue(next.recent.isEmpty)
+    }
+    func testSkippedRecentDatesCollapse(){
+        let clock=LearningClock(),day=clock.day(Date())
+        let item=LearningWord(id:"a",page:5,line:1,chapter:2,verse:1,position:1)
+        var r=ReviewRotation(LearningArchive(),clock:clock)
+        r.start=day;r.learned[item.id]=day
+        let date=clock.adding(4,to:day)
+        XCTAssertEqual(r.day(date,words:[item],limit:1).recent.count,1)
+        r.reviewed[item.id]=date
+        XCTAssertTrue(r.day(clock.adding(5,to:day),words:[item],limit:1).recent.isEmpty)
+    }
     func testNearestPagesStayTogetherByDeadline(){
         let words=[1,496,500,501,502,587].map{p in LearningWord(id:"\(p)",page:p,line:1,chapter:1,verse:p,position:1)}
         let sorted=ReviewPacing.grouped(words,deadlines:[501:.distantPast,1:Date()])

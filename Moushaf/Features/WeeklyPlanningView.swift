@@ -46,6 +46,8 @@ enum PlanningScope:String,Identifiable {
     @State private var session:StudySessionDestination?
     @State private var learningFilter=0
     @State private var reviewFilter=0
+    @State private var recentFilter=0
+    @State private var selectedBlock:LearningBlock = .manzil
     @State private var validationPart:StudySessionDestination?
     @State private var undoPart:StudySessionDestination?
     @State private var undoPresented=false
@@ -71,7 +73,7 @@ enum PlanningScope:String,Identifiable {
             Text(selected.formatted(date:.complete,time:.omitted).capitalized).studyHeading()
             if scope != .review {dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))}
             if scope != .learning {revisionCard}
-            if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text(scope == .review ? "Les révisions utilisent tes échéances enregistrées." : scope == .learning ? "Prévision si les séances précédentes sont terminées." : "Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Les révisions utilisent tes échéances enregistrées.").font(.caption).foregroundStyle(.secondary)}
+            if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text(scope == .review ? "Le cycle principal suit l’ordre du Moushaf. Les nouveaux acquis sont suivis séparément." : scope == .learning ? "Prévision si les séances précédentes sont terminées." : "Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Le cycle principal suit l’ordre du Moushaf. Les nouveaux acquis sont suivis séparément.").font(.caption).foregroundStyle(.secondary)}
             if selected>store.clock.adding(30,to:store.clock.day(store.clock.now())) {Text("Les prévisions détaillées couvrent les 31 prochains jours.").font(.subheadline).foregroundStyle(.secondary)}
         }.padding(18)}.background(Palette.ivory).navigationTitle(scope.rawValue).navigationBarTitleDisplayMode(.inline)
         .onChange(of:selected){resetSelection();undoIDs=[];message=nil}
@@ -79,9 +81,9 @@ enum PlanningScope:String,Identifiable {
         .safeAreaInset(edge:.bottom){
             if selecting {
                 Button("Valider les passages (\(picked.count))"){
-                    let rows=parts(words(.sabqi)+words(.manzil),block:.manzil)
+                    let rows=parts(words(selectedBlock),block:selectedBlock)
                     let subset=rows.filter{picked.contains(groupKey($0))}.flatMap(\.words)
-                    batch=true;validationPart = .init(words:subset,block:.manzil)
+                    batch=true;validationPart = .init(words:subset,block:selectedBlock)
                 }.buttonStyle(StudyPrimaryButton()).disabled(picked.isEmpty).padding().background(Palette.ivory)
             }else if !undoIDs.isEmpty {
                 Button("Annuler la validation groupée",systemImage:"arrow.uturn.backward"){
@@ -126,30 +128,43 @@ enum PlanningScope:String,Identifiable {
         if !picked.insert(key).inserted {picked.remove(key)}
     }
     private var revisionCard:some View {
-        let recent=words(.sabqi),acquired=words(.manzil)
-        var seen:Set<String>=[]
-        let all=store.orderedReviews((recent+acquired).filter {seen.insert($0.id).inserted},on:selected)
+        VStack(spacing:16){
+            reviewSection(.manzil)
+            reviewSection(.sabqi)
+        }
+    }
+    private func reviewSection(_ block:LearningBlock)->some View {
+        let recent=block == .sabqi
+        let all=store.orderedReviews(words(block),on:selected)
+        let editing=selecting && selectedBlock==block
         return VStack(alignment:.leading,spacing:14) {
-            HStack {
-            Label("Réviser",systemImage:"arrow.triangle.2.circlepath").accessibilityIdentifier("heading-Réviser").font(.system(size:22,weight:.bold,design:.serif))
+            HStack{
+                Label(recent ? "Révision des apprentissages récents":"Réviser",systemImage:recent ? "clock.arrow.circlepath":"arrow.triangle.2.circlepath")
+                    .accessibilityIdentifier(recent ? "heading-Récents":"heading-Réviser")
+                    .font(.system(size:recent ? 18:22,weight:.bold,design:.serif))
                 Spacer()
-                if canWork && !all.isEmpty {
-                    Button(selecting ? "Annuler":"Sélectionner"){
-                        if selecting {resetSelection()}else{reviewFilter=1;selecting=true}
+                if canWork && !all.isEmpty && (!selecting || editing) {
+                    Button(editing ? "Annuler":"Sélectionner"){
+                        if editing {resetSelection()}else{
+                            selectedBlock=block
+                            if recent {recentFilter=1}else{reviewFilter=1}
+                            selecting=true
+                        }
                     }.font(.subheadline)
                 }
             }
-            if selecting {
+            if recent {Text("J+1, J+3, J+7, puis chaque semaine jusqu’au prochain cycle. En plus de ton objectif.").font(.caption).foregroundStyle(.secondary)}
+            if editing {
                 let done=store.planningCompleted(on:selected,review:true)
-                let keys=Set(parts(all,block:.manzil).filter{!$0.wordIDs.isSubset(of:done)}.map{groupKey($0)})
+                let keys=Set(parts(all,block:block).filter{!$0.wordIDs.isSubset(of:done)}.map{groupKey($0)})
                 Button(picked==keys ? "Tout désélectionner":"Tout sélectionner"){picked=picked==keys ? []:keys}.font(.subheadline).disabled(keys.isEmpty)
             }
             totals(all,review:true)
-            if !selecting {filters(all,review:true)}
-            if all.isEmpty {Text("Aucune révision prévue ce jour.").foregroundStyle(.secondary)}
-            passages(all,block:.manzil,recentIDs:Set(recent.map(\.id)))
-            if !selecting {sessionButton(all,block:.manzil)}
-        }.studyCard().accessibilityIdentifier("daily-revision-card")
+            if !editing {filters(all,review:true,recent:recent)}
+            if all.isEmpty {Text(recent ? "Aucun apprentissage récent à revoir ce jour.":"Aucune révision prévue ce jour.").foregroundStyle(.secondary)}
+            passages(all,block:block)
+            if !selecting {sessionButton(all,block:block)}
+        }.studyCard().accessibilityIdentifier(recent ? "daily-recent-card":"daily-revision-card")
     }
     private func dayCard(title:String,block:LearningBlock,items:[LearningWord])->some View {
         VStack(alignment:.leading,spacing:14) {Label(title,systemImage:"book").accessibilityIdentifier("heading-Apprendre").font(.system(size:22,weight:.bold,design:.serif));totals(items,review:false);filters(items,review:false);if items.isEmpty {Text("Aucun nouvel apprentissage prévu ce jour.").foregroundStyle(.secondary)};passages(items,block:block);sessionButton(items,block:block)}.studyCard()
@@ -179,18 +194,18 @@ enum PlanningScope:String,Identifiable {
         }
         return keys.compactMap {key in groups[key].map {StudySessionDestination(words:$0,block:block,scheduledDate:selected)}}
     }
-    private func filters(_ items:[LearningWord],review:Bool)->some View {
+    private func filters(_ items:[LearningWord],review:Bool,recent:Bool=false)->some View {
         let done=store.planningCompleted(on:selected,review:review)
         let groups=parts(items,block:review ? .manzil : .sabaq)
         let finished=groups.filter {$0.wordIDs.isSubset(of:done)}.count
         let titles=["Toutes (\(groups.count))",review ? "À réviser (\(groups.count-finished))" : "À apprendre (\(groups.count-finished))",review ? "Révisées (\(finished))" : "Apprises (\(finished))"]
-        let binding=review ? $reviewFilter : $learningFilter
+        let binding=recent ? $recentFilter:review ? $reviewFilter : $learningFilter
         return Picker("Afficher",selection:binding) {ForEach(0..<3,id:\.self) {Text(titles[$0]).tag($0)}}.pickerStyle(.segmented)
     }
     private func passages(_ items:[LearningWord],block:LearningBlock,recentIDs:Set<String>=[])->some View {
         let review=block != .sabaq
         let ids=store.planningCompleted(on:selected,review:review)
-        let filter=review ? reviewFilter : learningFilter
+        let filter=block == .sabqi ? recentFilter:review ? reviewFilter : learningFilter
         let groups=parts(items,block:block).map {part -> StudySessionDestination in
             guard review,part.wordIDs.isSubset(of:recentIDs) else {return part}
             return .init(words:part.words,block:.sabqi,scheduledDate:selected)
@@ -201,14 +216,14 @@ enum PlanningScope:String,Identifiable {
             if filter==0 || (filter==1 && !done) || (filter==2 && done) {
                 if let first=part.words.first,let last=part.words.last {
                     HStack(spacing:8) {
-                        Button {if review && selecting {togglePart(part)}else if inlineReader || selected>store.clock.day(store.clock.now()) && canWork {session=part}else{open(first.page)}} label:{
+                        Button {if review && selecting && selectedBlock==block {togglePart(part)}else if inlineReader || selected>store.clock.day(store.clock.now()) && canWork {session=part}else{open(first.page)}} label:{
                             VStack(alignment:.leading,spacing:5) {
                                 HStack{Text(ChapterNames.name(first.chapter)).font(.subheadline.bold());if part.block == .sabqi {Text("Récente").font(.caption2).foregroundStyle(.secondary)}}
                                 Text("Versets \(first.verse)–\(last.verse) · p. \(first.page)").font(.caption).foregroundStyle(.secondary)
                                 Label(done && selected>store.clock.day(store.clock.now()) ? "Faite en avance":done ? (review ? (store.clock.calendar.isDateInToday(selected) ? "Révisée aujourd’hui" : "Révisée") : "Apprentissage terminé") : (review ? "À réviser" : "À apprendre"),systemImage:done ? "checkmark" : "clock").font(.system(size:10,weight:.medium)).foregroundStyle(done ? .green : .orange)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                         }.buttonStyle(.plain)
-                        if review && selecting {
+                        if review && selecting && selectedBlock==block {
                             Button{togglePart(part)}label:{Image(systemName:picked.contains(groupKey(part)) ? "checkmark.circle.fill":"circle").font(.title2).frame(width:44,height:44)}.accessibilityLabel("Sélectionner ce passage")
                         }else{
                         Button {

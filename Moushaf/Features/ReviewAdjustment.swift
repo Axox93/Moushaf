@@ -24,7 +24,7 @@ import SwiftUI
         VStack{Text("\(value)").font(.system(size:32,weight:.bold,design:.serif)).foregroundStyle(Color(red:1,green:0.80,blue:0.46));Text(label).font(.subheadline)}.frame(maxWidth:.infinity)
     }
     private var today:some View {
-        let ids=Set((store.currentDayPlan?.recent ?? [])+(store.currentDayPlan?.acquired ?? []))
+        let ids=Set(store.currentDayPlan?.acquired ?? [])
         let pages=Set(store.words.filter{ids.contains($0.id)}.map(\.page))
         let fragile=Set(store.archive.errors.filter{$0.profileID==store.archive.profileID && !$0.corrected && $0.recognitionError != true}.map(\.page))
         return VStack{
@@ -65,7 +65,7 @@ import SwiftUI
                     LabeledContent("Rythme habituel",value:"\(limit) pages / jour")
                     LabeledContent("Rythme allégé",value:"\(cap) pages / jour")
                     Divider()
-                    Text("Jusqu’à \(limit-cap) pages de moins par jour. Tes validations restent acquises. Les pages restantes sont reportées par priorité.").font(.caption).foregroundStyle(.secondary)
+                    Text("Jusqu’à \(limit-cap) pages de moins par jour. Les pages restantes sont reportées dans l’ordre. Le rythme des apprentissages récents reste inchangé.").font(.caption).foregroundStyle(.secondary)
                 }.font(.subheadline).studyCard()
                 Button(days==1 ? "Appliquer pour 1 jour":"Appliquer pour \(days) jours"){
                     UserDefaults.standard.set(["start":store.clock.day(start),"end":store.clock.day(end),"cap":cap,"kind":kind] as [String:Any],forKey:store.reducedKey);update()

@@ -21,6 +21,7 @@ struct DailyStudyPlan:Codable,Identifiable {
     var recent:[String]
     let acquired:[String]
     var schedulerVersion:Int?=nil
+    var rotationStart:Date?=nil
     var id:String {"\(profileID)-\(date.timeIntervalSince1970)"}
     func pendingWords(review:Bool,completed:Set<String>,words:[LearningWord])->[LearningWord]{
         let pending=Set(review ? recent+acquired:learning).subtracting(completed)
@@ -29,7 +30,7 @@ struct DailyStudyPlan:Codable,Identifiable {
         return learning.compactMap{lookup[$0]}
     }
     func nextSession(review:Bool,completed:Set<String>)->(block:LearningBlock,ids:Set<String>)? {
-        let blocks:[LearningBlock]=review ? [.sabqi,.manzil] : [.sabaq]
+        let blocks:[LearningBlock]=review ? [.manzil,.sabqi] : [.sabaq]
         for block in blocks {
             let remaining=Set(ids(block)).subtracting(completed)
             if !remaining.isEmpty {return (block,remaining)}
@@ -201,25 +202,31 @@ extension PlannedLearning {
         return words.filter {all.contains($0.id) && !done.contains($0.id)}
     }
     func ensureCurrentDayPlan(refreshReview:Bool=false) {
-        guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 2,!words.isEmpty,let config=archive.configuration else {return}
+        guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 3,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
         let previousLearning=currentDayPlan?.learning
         let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
         let passage=enabled && todayType != .busy ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
-        let index=reviewWordIndex
-        let reviews=pacedReviewWords(on:date)
+        var rotation=ReviewRotation(archive,clock:clock)
+        let split=rotation.day(date,words:ReviewRotation.ordered(words),limit:enabled ? reviewLimit(on:date):0)
         let completed=planningCompleted(on:date,review:true)
-        let allReviews=words.filter {completed.contains($0.id)}+reviews
-        let recent=clock.adding(-7,to:date)
-        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:previousLearning ?? (already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted()),recent:allReviews.filter {(index.acquired[$0.id] ?? .distantPast)>=recent}.map(\.id),acquired:allReviews.filter {(index.acquired[$0.id] ?? .distantPast)<recent}.map(\.id),schedulerVersion:2)
+        let recent=enabled ? split.recent.map(\.id):split.recent.map(\.id).filter{completed.contains($0)}
+        let main=split.main.map(\.id)
+        let extra=completed.subtracting(main).subtracting(recent)
+        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:previousLearning ?? (already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted()),recent:recent,acquired:main+extra.sorted(),schedulerVersion:3,rotationStart:rotation.start)
         var next=archive
         if next.configuration?.reviewPagesPerDay==nil {next.configuration?.reviewPagesPerDay=reviewDailyPages}
         next.dailyPlans=(next.dailyPlans ?? []).filter {$0.id != plan.id}+[plan]
         do {try commit(next)} catch {self.error=error.localizedDescription}
     }
     func reviewPassage(_ block:LearningBlock,on date:Date)->LearningPassage? {
-        let index=reviewWordIndex,day=clock.day(date),recent=clock.adding(-7,to:day)
-        let due=pacedReviewWords(on:day).filter {word in block == .sabqi ? (index.acquired[word.id] ?? .distantPast)>=recent : (index.acquired[word.id] ?? .distantPast)<recent}
+        let day=clock.day(date)
+        let due:[LearningWord]
+        if let plan=archive.dailyPlans?.last(where:{$0.profileID==archive.profileID && clock.day($0.date)==day}){
+            due=ReviewRotation.ordered(remainingWords(in:plan,block:block))
+        }else{
+            due=forecast(days:31).filter{$0.date==day && $0.block==block}.flatMap(\.passage.words)
+        }
         return due.isEmpty ? nil : .init(words:due)
     }
 }

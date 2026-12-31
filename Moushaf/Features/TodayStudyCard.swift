@@ -34,9 +34,14 @@ import SwiftUI
                 if today != nil {
                     HStack(spacing:8){
                     row("Apprentissage","book",learn,learned,review:false)
-                    row("Révision","arrow.triangle.2.circlepath",review,revised,review:true)
+                    row("Révision","arrow.triangle.2.circlepath",review.subtracting(recent),revised,review:true)
                     }
                 }
+            if !recent.isEmpty {
+                Button{scope = .review}label:{
+                    Label("Apprentissages récents · \(recent.subtracting(revised).isEmpty ? "terminés":"à réviser")",systemImage:"clock.arrow.circlepath").font(.caption.bold())
+                }
+            }
             if learn.isSubset(of:learned) && review.isSubset(of:revised) {
                 Label("Objectif atteint",systemImage:"checkmark.circle").font(.headline)
                 Text("Toutes tes séances sont terminées").font(.caption)

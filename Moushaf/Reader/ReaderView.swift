@@ -305,6 +305,9 @@ import SwiftData
     }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
         var result=learning.recoveryHighlights(page:page.id)
+        for word in page.words where textMasked && hints.contains(word.id) {
+            result[word.id] = .hesitation
+        }
         guard showAnnotations else {return result}
         for annotation in annotations where annotation.page==page.id {
             for word in AnnotationService.coveredWords(annotation,page:page) where result[word.id]==nil { result[word.id]=WordHighlight(category:AnnotationStyle.colorIndex(annotation),opacity:annotation.opacity,selectionID:annotation.id.uuidString) }
@@ -318,7 +321,11 @@ import SwiftData
         let words=page.words.filter {!$0.isMarker && (allowed?.contains($0.id) ?? true)}
         let start=words.firstIndex {$0.id == (trackingID ?? model.selected?.id ?? focusID)} ?? 0
         if let next=words.dropFirst(start).first(where:{hidden.contains($0.id)}) ?? words.first(where:{hidden.contains($0.id)}) {
-            if letter {letterID=next.id} else {letterID=nil;hints.insert(next.id)}
+            if letter {letterID=next.id;return}
+            letterID=nil
+            hints.insert(next.id)
+            do {try AnnotationService.recordHint(next.id,page:page.id,context:context)}
+            catch {self.error=error.localizedDescription}
         }
     }
     private var errorIDs:Set<String>{

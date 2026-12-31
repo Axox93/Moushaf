@@ -6,6 +6,19 @@ struct AnnotationUndo {
     let values:[Value]
 }
 @MainActor enum AnnotationService {
+    static func recordHint(_ id:String,page:Int,context:ModelContext)throws {
+        let request=FetchDescriptor<Annotation>(predicate:#Predicate<Annotation>{item in
+            item.startID == id && item.endID == id && item.category == 1 && !item.corrected
+        })
+        let existing=try context.fetch(request).first
+        let item=existing ?? Annotation(startID:id,endID:id,page:page,note:"",category:1,review:true)
+        if existing==nil {context.insert(item)}
+        item.highlighted=true
+        item.excludedWordIDs.removeAll{$0==id}
+        item.review=true
+        item.modified=Date()
+        do {try context.save()}catch{context.rollback();throw error}
+    }
     static func coveredWords(_ annotation:Annotation,page:QuranPage)->[QuranWord] {
         guard annotation.highlighted,annotation.page==page.id,
               let a=page.words.firstIndex(where:{$0.id==annotation.startID}),let b=page.words.firstIndex(where:{$0.id==annotation.endID}) else { return [] }

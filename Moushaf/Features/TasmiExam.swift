@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 // Verse keys from Library/quran-data.xml, hizbs/quarter, independent of page layout.
 enum ExamDivision {
@@ -11,12 +12,14 @@ enum ExamDivision {
 }
 @MainActor struct TasmiExam:View {
     let store:LearningProgramStore
+    @Environment(\.modelContext) private var hintContext
     @State private var voice=RecitationController(notifyError:{})
     @State private var scope="Page"
     @State private var number=1
     @State private var learnedOnly=false
     @State private var reader=ReaderModel()
     @State private var hint:String?
+    @State private var hintedIDs=Set<String>()
     @State private var hints=0
     @State private var cursor=0
     @State private var activePage=1
@@ -244,7 +247,8 @@ enum ExamDivision {
     private func highlights(_ page:QuranPage,_ correct:Set<String>)->[String:WordHighlight]{
         var output=[String:WordHighlight]()
         for w in page.words where !w.isMarker {
-            if w.id==hint || w.id==currentID {output[w.id] = .init(category:1,opacity:0.23,selectionID:"current")}
+            if hintedIDs.contains(w.id) && (hint==w.id || correct.contains(w.id) || reveal) {output[w.id] = .hesitation}
+            else if w.id==currentID {output[w.id] = .init(category:1,opacity:0.23,selectionID:"current")}
             else if correct.contains(w.id){output[w.id] = .init(category:3,opacity:0.15,selectionID:"correct")}
         }
         return output
@@ -255,7 +259,13 @@ enum ExamDivision {
             Spacer()
             Button{
                 if hint != nil {hint=nil}
-                else if words.indices.contains(cursor) {hint=words[cursor].id;activePage=words[cursor].page;hints+=1}
+                else if !reveal,words.indices.contains(cursor) {
+                    let word=words[cursor]
+                    hint=word.id;activePage=word.page;hints+=1
+                    hintedIDs.insert(word.id)
+                    do {try AnnotationService.recordHint(word.id,page:word.page,context:hintContext)}
+                    catch {message=error.localizedDescription}
+                }
             }label:{Image(systemName:hint==nil ? "lightbulb":"lightbulb.fill").frame(width:44,height:44)}.disabled(busy || reveal).accessibilityLabel("Indice")
             Spacer()
             Button{Task{await finish(early:true)}}label:{Image(systemName:"checkmark.circle").frame(width:44,height:44)}.disabled(busy || (!voice.active && !paused && accepted.isEmpty)).accessibilityLabel("Terminer l’examen")
@@ -280,7 +290,7 @@ enum ExamDivision {
             groups[groups.count-1].append(w);prior=w
         }
         guard !groups.isEmpty else{message="Aucun mot dans cette sélection.";return}
-        takes=[:];hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
+        takes=[:];hintedIDs=[];hints=0;activePage=groups[0][0].page;segments=groups;index=0;faults=[];accepted=[]
         cursor=0;hint=nil;reveal=false;paused=false;shownBeforePause=[];live=[];currentID=nil;voice.location=nil;voice.alerts=[]
     }
     func listen() async {

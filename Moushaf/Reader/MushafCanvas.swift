@@ -9,6 +9,7 @@ struct WordRegion {
     var inkRect:CGRect = .null
 }
 struct WordHighlight:Equatable {
+    static let hesitation=WordHighlight(category:1,opacity:0.30,selectionID:"hint")
     let category:Int
     let opacity:Double
     var selectionID:String=""

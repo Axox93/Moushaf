@@ -3,6 +3,32 @@ import SwiftData
 @testable import Moushaf
 
 @MainActor final class AnnotationMigrationTests:XCTestCase {
+    func testHintPreservesNotesAndDeduplicatesOpenHesitations()throws{
+        let db=try ModelContainer(for:Schema(versionedSchema:PersonalSchemaV2.self),configurations:[ModelConfiguration(isStoredInMemoryOnly:true)])
+        let context=db.mainContext
+        let id="2:3:1"
+        let note=Annotation(startID:id,endID:"2:3:2",page:2,note:"À garder",category:4,review:false)
+        context.insert(note)
+        try context.save()
+        for _ in 0..<2 {try AnnotationService.recordHint(id,page:2,context:context)}
+        let items=try context.fetch(FetchDescriptor<Annotation>())
+        XCTAssertEqual(items.count,2)
+        XCTAssertEqual(note.note,"À garder")
+        XCTAssertEqual(note.endID,"2:3:2")
+        let hint=try XCTUnwrap(items.first{$0.category==1})
+        XCTAssertTrue(hint.highlighted && hint.review)
+        XCTAssertEqual(hint.startID,id)
+        XCTAssertEqual(hint.endID,id)
+        XCTAssertEqual(hint.page,2)
+        hint.corrected=true
+        try context.save()
+        try AnnotationService.recordHint(id,page:2,context:context)
+        let reopened=ModelContext(db)
+        let history=try reopened.fetch(FetchDescriptor<Annotation>()).filter{$0.category==1}
+        XCTAssertEqual(history.count,2)
+        XCTAssertEqual(history.filter{$0.corrected}.count,1)
+        XCTAssertEqual(WordHighlight.hesitation.category,1)
+    }
     func testV1MigrationPreservesIDsNotesAndNeighborHighlight()throws {
         let folder=FileManager.default.temporaryDirectory.appendingPathComponent("migration-\(UUID())")
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)

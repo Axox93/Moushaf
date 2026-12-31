@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import AudioToolbox
 
 struct TestFeedbackSettings:View {
@@ -21,6 +22,7 @@ struct TestFeedbackSettings:View {
     let store:LearningProgramStore
     let questions:[MemoryTestQuestion]
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var hintContext
     @State private var voice=RecitationController()
     @State private var countdown=true
     @State private var index=0
@@ -145,8 +147,9 @@ struct TestFeedbackSettings:View {
         var result:[String:WordHighlight]=[:]
         for word in page.words where !word.isMarker {
             if promptIDs.contains(word.id) {result[word.id] = .init(category:5,opacity:0.08,selectionID:"prompt")}
+            else if hinted.contains(word.id) {result[word.id] = .hesitation}
             else if visible.contains(word.id) {result[word.id] = .init(category:3,opacity:0.16,selectionID:"recognized")}
-            else if hinted.contains(word.id) {result[word.id] = .init(category:2,opacity:0.15,selectionID:"hint")}
+
         }
         return result
     }
@@ -203,10 +206,12 @@ struct TestFeedbackSettings:View {
         await AudioPlayer.shared.playVerse(chapter:first.chapter,verse:first.verse);busy=false
     }
     private func showHint() {
-        guard let question else {return};hint=true
-        if let next=question.target.first(where:{!visible.contains($0.id) && !hinted.contains($0.id)}) {
-            hinted.formUnion(question.target.filter {$0.chapter==next.chapter && $0.verse==next.verse}.map(\.id))
-        }
+        guard let question,!revealAll,let next=question.target.first(where:{!visible.contains($0.id) && !hinted.contains($0.id)}) else{return}
+        hint=true
+        hinted.insert(next.id)
+        if activePage != next.page {turnPage(next.page)}
+        do {try AnnotationService.recordHint(next.id,page:next.page,context:hintContext)}
+        catch {message=error.localizedDescription}
     }
     private func updateEvidence() {
         guard voice.active,let question,result==nil else {return}

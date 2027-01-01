@@ -92,7 +92,7 @@ extension PlannedLearning {
     func planningCompleted(on date:Date,review:Bool)->Set<String> {
         Set(archive.results.filter {
             $0.profileID==archive.profileID && !$0.wasDeclared && ($0.block != .sabaq)==review &&
-            (!review || $0.completed >= (archive.restartAt ?? .distantPast)) && (review || $0.grade != .forgotten) && clock.calendar.isDate($0.planningDay,inSameDayAs:date)
+            (!review || clock.day(date)<clock.day(archive.restartAt ?? date) || $0.completed >= (archive.restartAt ?? .distantPast)) && (review || $0.grade != .forgotten) && clock.calendar.isDate($0.planningDay,inSameDayAs:date)
         }.flatMap {$0.passage.words.map(\.id)})
     }
     func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,scheduled:Date?=nil)throws {
@@ -199,7 +199,7 @@ extension PlannedLearning {
         if block == .sabaq {done=learned}
         else {done=planningCompleted(on:plan.date,review:true)}
         if block == .sabaq {return plan.pendingWords(review:false,completed:done,words:words)}
-        return words.filter {all.contains($0.id) && !done.contains($0.id)}
+        return orderedReviews(words.filter {all.contains($0.id) && !done.contains($0.id)},on:plan.date)
     }
     func ensureCurrentDayPlan(refreshReview:Bool=false) {
         guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 4,!words.isEmpty,let config=archive.configuration else {return}
@@ -223,7 +223,7 @@ extension PlannedLearning {
         let day=clock.day(date)
         let due:[LearningWord]
         if let plan=archive.dailyPlans?.last(where:{$0.profileID==archive.profileID && clock.day($0.date)==day}){
-            due=ReviewRotation.ordered(remainingWords(in:plan,block:block))
+            due=remainingWords(in:plan,block:block)
         }else{
             due=forecast(days:31).filter{$0.date==day && $0.block==block}.flatMap(\.passage.words)
         }

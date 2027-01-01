@@ -12,6 +12,8 @@ import UIKit
         for item in items {rotation.learned[item.id]=clock.adding(-1,to:day)}
         for p in 520...541 {rotation.reviewed[String(p)]=day}
         XCTAssertEqual(rotation.day(clock.adding(1,to:day),words:items,limit:16).main.map(\.page),Array(517...532))
+        for p in 517...532 {rotation.reviewed[String(p)]=clock.adding(1,to:day)}
+        XCTAssertEqual(rotation.day(clock.adding(2,to:day),words:items,limit:16).main.first?.page,533)
     }
     func testRecoveryScheduleAndPersistence()throws{
         let now=Date(),clock=LearningClock(now:{now})
@@ -37,6 +39,38 @@ import UIKit
             voice.consume(.position(.init(chapter:41,verse:word.verse,word:word.position),stable:true))
         }
         XCTAssertEqual(voice.alerts.map(\.location.reference),["41:40"])
+    }
+    func testInkMatchesPaper(){
+        for name in ["Blanc","Crème","Papier","Sépia"] {XCTAssertFalse(ReaderView.darkPaper(name))}
+        for name in ["Nuit","OLED"] {XCTAssertTrue(ReaderView.darkPaper(name))}
+    }
+    func testRecoveryFullSchedule()async throws{
+        let file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:file)}
+        var now=Date(timeIntervalSince1970:1_798_000_000)
+        let origin=now
+        let clock=LearningClock(now:{now})
+        let store=LearningProgramStore(url:file,clock:clock)
+        await store.prepare()
+        var plan=RecoveryPlan()
+        plan.scope = .juz
+        let first=plan.selection(store.words)
+        XCTAssertEqual(first.first?.chapter,1)
+        XCTAssertEqual(first.last?.verse,141)
+        plan.scope = .verses;plan.endVerse=3
+        plan.ids=plan.selection(store.words).map(\.id)
+        try store.saveRecovery(plan)
+        for day in 0...14 {
+            now=clock.adding(day,to:origin)
+            let current=try XCTUnwrap(store.archive.recoveryPlan)
+            let due=current.schedule(store.words,clock:clock)
+            XCTAssertEqual(due.portions.count+due.reviews.count,RecoveryPlan.steps.contains(day) ? 1:0)
+            for item in due.portions+due.reviews {try store.validateRecovery(item)}
+        }
+        let reload=LearningProgramStore(url:file,clock:clock)
+        await reload.prepare()
+        XCTAssertEqual(reload.archive.recoveryPlan?.restored.count,plan.ids.count)
+        XCTAssertTrue(Set(plan.ids).isSubset(of:reload.learned))
     }
     func testSeparateRotationAndMilestones(){
         let clock=LearningClock(),day=clock.day(Date())

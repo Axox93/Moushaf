@@ -77,8 +77,10 @@ import SwiftData
     @AppStorage("showAnnotations") private var showAnnotations=true
     @AppStorage("readingTheme") private var theme="Blanc"
     private let ticker=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false) { self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;_studySession=State(initialValue:studySession);_number=State(initialValue:initialPage) }
-    @Environment(\.colorScheme) private var interfaceScheme
+    var recoveryCompletion:(()->Void)?=nil
+    @State private var validateRecovery=false
+    init(initialPage:Int,initialReference:String?=nil,studySession:StudySessionDestination?=nil,startReciting:Bool=false,recoveryCompletion:(()->Void)?=nil) { self.recoveryCompletion=recoveryCompletion;self.startReciting=startReciting;self.initialPage=initialPage;self.initialReference=initialReference;_studySession=State(initialValue:studySession);_number=State(initialValue:initialPage) }
+
     @State private var topSpace:CGFloat=0
     @State private var bottomSpace:CGFloat=0
     @State private var normalSize=CGSize.zero
@@ -210,6 +212,9 @@ import SwiftData
         }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
+        .confirmationDialog("Valider ce passage de réapprentissage ?",isPresented:$validateRecovery,titleVisibility:.visible) {
+            Button("Valider le passage"){recoveryCompletion?()}
+        }
         .sheet(isPresented:$validationChoices) {PortionValidation(page:number,assignment:studySession,seconds:validationSeconds,through:through,review:pageEvidence.learned || pageEvidence.due) {next in
             workSeconds=0;studySeconds=0;validationChoices=false
             if let next {jump(next.page,next.id)}
@@ -282,7 +287,8 @@ import SwiftData
         default: isDark ? Color(white:0.08) : .white
         }
     }
-    private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
+    static func darkPaper(_ name:String)->Bool {name=="Nuit" || name=="OLED"}
+    private var isDark:Bool {Self.darkPaper(theme)}
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private var readerPassage:RecitationPassage? {
         if let studySession {
@@ -368,6 +374,7 @@ import SwiftData
         Task {
             defer {validationPreparing=false}
             await voice.stop();countStudyTake();flushReading(Date())
+            if recoveryCompletion != nil {validateRecovery=true;return}
             validationSeconds=max(workSeconds,studySeconds);validationChoices=true
         }
     }

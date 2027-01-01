@@ -65,10 +65,12 @@ extension View {
             else if !planned {Text("Jour de repos").font(.body)}
             else {
                 let plan=store.currentDayPlan
-                let learning=plan?.learning ?? [],reviews=(plan?.recent ?? [])+(plan?.acquired ?? [])
+                let learning=plan?.learning ?? [],reviews=plan?.acquired ?? []
                 dailyRow(.learning,symbol:"book",ids:learning,remaining:store.today(.sabaq)?.words.map(\.id) ?? [])
                 Divider()
-                dailyRow(.review,symbol:"arrow.triangle.2.circlepath",ids:reviews,remaining:(store.today(.sabqi)?.words.map(\.id) ?? [])+(store.today(.manzil)?.words.map(\.id) ?? []))
+                dailyRow(.review,symbol:"arrow.triangle.2.circlepath",ids:reviews,remaining:store.today(.manzil)?.words.map(\.id) ?? [])
+                Divider()
+                dailyRow(.recent,symbol:"clock",ids:plan?.recent ?? [],remaining:store.today(.sabqi)?.words.map(\.id) ?? [])
             }
 
         }.dashboardCard()
@@ -76,7 +78,7 @@ extension View {
     private func dailyRow(_ scope:PlanningScope,symbol:String,ids:[String],remaining:[String])->some View {
         let groups=Dictionary(grouping:ids,by:{$0.split(separator:":").prefix(2).joined(separator:":")})
         let pending=Set(remaining),total=groups.count,done=groups.values.filter {$0.allSatisfy {!pending.contains($0)}}.count
-        return Button(action:{show(scope)}) {HStack {Label(scope.rawValue,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}.accessibilityIdentifier(scope == .learning ? "open-learning" : "open-review")
+        return Button(action:{show(scope)}) {HStack {Label(scope.rawValue,systemImage:symbol).font(.subheadline.bold());Spacer();Text("\(done) / \(total) versets").font(.caption).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption)}}.accessibilityIdentifier(scope == .learning ? "open-learning" : scope == .recent ? "open-recent" : "open-review")
     }
 }
 

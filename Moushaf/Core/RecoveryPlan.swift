@@ -73,7 +73,7 @@ struct RecoveryPlan:Codable {
         remaining-=state.portions.count
         if !paused && !weekdays.isEmpty {
             var end=d
-            while remaining>0 {
+            while remaining>0 && !weekdays.isDisjoint(with:1...7) {
                 let next=clock.adding(1,to:end)
                 guard next>end else{break}
                 end=next
@@ -118,6 +118,9 @@ struct RecoveryPlan:Codable {
         var next=archive
         next.restartAt=clock.now()
         next.firstReviewPage=page
+        let now=clock.day(clock.now())
+        let profile=next.profileID
+        next.dailyPlans=next.dailyPlans?.filter{$0.profileID != profile || $0.date<=now}
         try commit(next)
         ensureCurrentDayPlan(refreshReview:true)
     }

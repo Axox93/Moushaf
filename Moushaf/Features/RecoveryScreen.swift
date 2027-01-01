@@ -63,7 +63,10 @@ import SwiftUI
         .fullScreenCover(item:$target){passage in
             if let w=passage.words.first {
                 NavigationStack {
-                    ReaderView(initialPage:w.page,initialReference:w.id)
+                    ReaderView(initialPage:w.page,initialReference:w.id,studySession:.init(words:passage.words,block:.sabqi),recoveryCompletion:{
+                        do{try store.validateRecovery(passage)}catch{message=error.localizedDescription}
+                        target=nil
+                    })
                         .safeAreaInset(edge:.bottom){Button("Retour au réapprentissage"){target=nil}.font(.caption.bold()).padding(8).background(.regularMaterial,in:Capsule())}
                 }
             }

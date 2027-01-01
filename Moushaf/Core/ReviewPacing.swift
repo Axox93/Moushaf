@@ -102,6 +102,9 @@ struct ReviewRotation {
         let done=scheduled[d] ?? []
         var pages=Set<Int>()
         var reachedBookmark=false
+        var boundary=start
+        var pageEnd=start
+        var lastPage:Int?
         let pivot=words.firstIndex{$0.page>=firstPage} ?? 0
         let sequence=Array(words[pivot...])+Array(words[..<pivot])
         var main=[LearningWord](),recent=[LearningWord]()
@@ -110,7 +113,11 @@ struct ReviewRotation {
             guard !excluded.contains(w.id),let since=learned[w.id],since<d else{continue}
             let last=reviewed[w.id] ?? .distantPast
             if since<start {
-                if last<start {reachedBookmark=true}
+                // Reviews done out of order before the previous page was reached
+                // remain in history but cannot advance tomorrow's bookmark.
+                if lastPage != w.page {boundary=pageEnd;lastPage=w.page}
+                if last<boundary {reachedBookmark=true}
+                if !reachedBookmark {pageEnd=max(pageEnd,last)}
                 if reachedBookmark && (pages.contains(w.page) || pages.count<limit) {
                     main.append(w);pages.insert(w.page)
                 }

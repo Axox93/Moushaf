@@ -251,7 +251,7 @@ enum LearningSchedule {
             (1...20).contains(test.requested) && !test.answers.isEmpty && test.answers.count<=test.requested &&
             test.answers.allSatisfy {!$0.question.prompt.isEmpty && !$0.question.target.isEmpty && ($0.question.prompt+$0.question.target).allSatisfy {(1...604).contains($0.page) && (1...114).contains($0.chapter) && $0.verse>0 && $0.position>0}}
         }) else {throw CocoaError(.fileReadCorruptFile)}
-        if archive.configuration==nil && archive.results.isEmpty { archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
+        if archive.configuration==nil && archive.results.isEmpty { archive.recoveryPlan=incoming.recoveryPlan;archive.firstReviewPage=incoming.firstReviewPage;archive.restartAt=incoming.restartAt;archive.profileID=incoming.profileID;archive.configuration=incoming.configuration;archive.draft=incoming.draft;archive.suspendedDrafts=incoming.suspendedDrafts }
         var ids=Set(archive.results.map(\.id));archive.results += incoming.results.filter { ids.insert($0.id).inserted }
         var errors=Set(archive.errors.map(\.id));archive.errors += incoming.errors.filter { errors.insert($0.id).inserted }
         var doubtIDs=Set((archive.doubts ?? []).map(\.id))

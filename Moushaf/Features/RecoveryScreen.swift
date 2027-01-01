@@ -27,7 +27,7 @@ import SwiftUI
     @State private var selected:LearningPassage?
     @State private var stopping=false
     @State private var expanded=false
-    @AppStorage("lastWord") private var last=""
+    private var last:String {UserDefaults.standard.string(forKey:"recoveryResume."+store.archive.profileID.uuidString) ?? ""}
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16){
@@ -81,7 +81,7 @@ import SwiftUI
             if let w=passage.words.first {
                 NavigationStack {
                     ReaderView(initialPage:w.page,initialReference:passage.words.first(where:{$0.id==last})?.id ?? w.id,studySession:.init(words:passage.words,block:.sabqi,isRecovery:true),recoveryCompletion:{
-                        do{try store.validateRecovery(passage)}catch{message=error.localizedDescription}
+                        validate(passage)
                         target=nil
                     })
                         .safeAreaInset(edge:.bottom){Button("Retour au réapprentissage"){target=nil}.font(.caption.bold()).padding(8).background(.regularMaterial,in:Capsule())}
@@ -117,7 +117,7 @@ import SwiftUI
             ForEach(Array(rows.enumerated()),id:\.element.id){i,item in
                 let chapter=item.words.first?.chapter ?? 1
                 let done=item.words.allSatisfy{plan.restored[$0.id] != nil}
-                let due=queue.first{$0.words.first?.page==item.words.first?.page && item.words.contains($0.words.first!)}
+                let due=queue.first{part in part.words.first.map{item.words.contains($0)} ?? false}
                 if i==0 || rows[i-1].words.first?.chapter != chapter {Text(ChapterNames.name(chapter)).bold()}
                 HStack{
                     Button{selected=item}label:{

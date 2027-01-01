@@ -66,6 +66,7 @@ import SwiftData
     @State private var learning=LearningProgramStore.shared
     @State private var history=ReadingHistoryStore.shared
     @Environment(\.colorScheme) private var scheme
+    @State private var voiceSearch=false
     @State private var reciting=false
     @State private var showProgress=false
     private var today:ReadingDay? {days.first {Calendar.current.isDateInToday($0.date)}}
@@ -88,7 +89,7 @@ import SwiftData
                     HStack {
                         Menu {
                             Button("Rechercher dans le Coran"){openTab?(1)}
-                            NavigationLink {FindByVoice(store:learning,open:{p,id in if let openPosition {openPosition(p,id)} else {open(p)}})} label:{Label("Trouver un verset à la voix",systemImage:"waveform").font(.caption)}
+                            Button("Trouver un verset à la voix",systemImage:"waveform"){voiceSearch=true}
                         }label:{shortcutLabel("Recherche","magnifyingglass")}
                         NavigationLink {BookmarksView(open:open,openPosition:openPosition)} label:{shortcutLabel("Signets","bookmark")}
                         shortcut("Réciter","mic") {reciting=true}
@@ -113,6 +114,7 @@ import SwiftData
                     }.font(.subheadline).padding(.bottom)
                 }.padding(.horizontal,18).padding(.vertical,12)
             }.background(Palette.ivory)
+                .navigationDestination(isPresented:$voiceSearch){FindByVoice(store:learning,open:{p,id in if let openPosition {openPosition(p,id)} else {open(p)}})}
                 .navigationTitle("Tilawa").navigationBarTitleDisplayMode(.inline)
                 .toolbar {ToolbarItem(placement:.topBarTrailing) {NavigationLink {SettingsView()} label:{Image(systemName:"gearshape").frame(width:40,height:40).background(Palette.surface,in:Circle())}.accessibilityLabel("Réglages")}}
                 .fullScreenCover(isPresented:$reciting) {ReaderView(initialPage:history.positions.first?.page ?? (hasRead ? lastPage : 1),initialReference:history.positions.first?.wordID,startReciting:true)}
@@ -145,7 +147,7 @@ import SwiftData
             }
         }.dashboardCard()
     }
-    private func statistic(_ value:String,_ label:String)->some View {VStack(alignment:.leading,spacing:8) {Text(value).font(.system(size:21,weight:.semibold)).foregroundStyle(Color(red:1,green:0.76,blue:0.44));Text(label).font(.caption).lineLimit(2)}.frame(maxWidth:.infinity,alignment:.leading)}
+    private func statistic(_ value:String,_ label:String)->some View {VStack(alignment:.leading,spacing:8) {Text(value).font(.system(size:21,weight:.semibold)).foregroundStyle(Palette.burgundy);Text(label).font(.caption).lineLimit(2)}.frame(maxWidth:.infinity,alignment:.leading)}
     private var week:some View {
         HStack {
             ForEach(0..<7,id:\.self) {offset in

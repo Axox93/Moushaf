@@ -21,7 +21,7 @@ struct DailyTask:Identifiable {
     @State private var destination:StudySessionDestination?
     @State private var recovering=false
     @State private var failure=""
-    @AppStorage("lastWord") private var last=""
+    private var last:String {UserDefaults.standard.string(forKey:"studyResume."+store.archive.profileID.uuidString) ?? ""}
     private var tasks:[DailyTask] {
         let d=store.currentDayPlan
         let now=store.clock.now()
@@ -38,12 +38,13 @@ struct DailyTask:Identifiable {
         let recovery=store.archive.recoveryPlan
         let day=recovery?.schedule(store.words,clock:store.clock)
         let rows=(day?.reviews ?? [])+(day?.portions ?? [])
+        let firstRecovery=rows.first{$0.words.contains{$0.id==last}} ?? rows.first
         let today=store.clock.day(now)
         let validated=day?.all.filter{unit in unit.words.contains{recovery?.history[$0.id]?.last==today}}.count ?? 0
         let count=recovery==nil ? "Commencer":recovery?.paused==true ? "En pause":rows.isEmpty && validated==0 ? "Repos":"\(validated) / \(validated+rows.count)"
         return [
             task("Apprendre","book",.green,.learning,.sabaq),
-            DailyTask(title:"Réapprendre",icon:"arrow.counterclockwise",color:.orange,scope:nil,block:.sabqi,pending:rows.first?.words ?? [],count:count,complete:validated>0 && rows.isEmpty),
+            DailyTask(title:"Réapprendre",icon:"arrow.counterclockwise",color:.orange,scope:nil,block:.sabqi,pending:firstRecovery?.words ?? [],count:count,complete:validated>0 && rows.isEmpty),
             task("Réviser","arrow.triangle.2.circlepath",.blue,.review,.manzil),
             task("Acquis récents","clock",.purple,.recent,.sabqi)
         ]
@@ -106,8 +107,9 @@ struct DailyTask:Identifiable {
                     destination=StudySessionDestination(words:next.pending,block:next.block,isRecovery:next.scope==nil)
                 }label:{Label(resume==nil ? "Commencer":"Reprendre",systemImage:"play.fill").font(.subheadline.bold()).padding(.horizontal,16).padding(.vertical,9).foregroundStyle(Palette.brand).background(Color(red:1,green:0.83,blue:0.54),in:Capsule())}
             } else {
-                Text(rows.contains{$0.complete} ? "Bravo, objectif atteint !":"Jour de repos").font(.system(.title2,design:.serif,weight:.bold))
-                Button("Reprendre ma lecture",action:read).buttonStyle(.bordered)
+                Text(rows.contains{$0.complete} ? "Bravo, objectif atteint !":store.archive.configuration==nil ? "Créer mon programme":"Jour de repos").font(.system(.title2,design:.serif,weight:.bold))
+                if store.archive.configuration==nil {Button("Configurer",action:plan).buttonStyle(.bordered)}
+                else {Button("Reprendre ma lecture",action:read).buttonStyle(.bordered)}
             }
         }.padding(18).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white)
             .background{ZStack{Palette.brand;ProgrammeOrnament()}}.clipShape(RoundedRectangle(cornerRadius:20))

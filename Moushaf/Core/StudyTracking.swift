@@ -150,7 +150,7 @@ extension PlannedLearning {
             let remaining=result.passage.words.filter {!wordIDs.contains($0.id)}
             guard !remaining.isEmpty else {return nil}
             let fraction=Double(remaining.count)/Double(max(1,result.passage.words.count))
-            return LearningResult(id:result.id,profileID:result.profileID,passage:.init(words:remaining),block:result.block,grade:result.grade,completed:result.completed,due:result.due,interval:result.interval,activeSeconds:result.activeSeconds*fraction,hints:result.hints,note:result.note,localizedWords:result.localizedWords?.filter {!wordIDs.contains($0)},declared:result.declared,manualValidation:result.manualValidation,unrated:result.unrated,plannedFor:result.plannedFor)
+            return LearningResult(id:result.id,profileID:result.profileID,passage:.init(words:remaining),block:result.block,grade:result.grade,completed:result.completed,due:result.due,interval:result.interval,activeSeconds:result.activeSeconds*fraction,hints:result.hints,note:result.note,localizedWords:result.localizedWords?.filter {!wordIDs.contains($0)},declared:result.declared,manualValidation:result.manualValidation,unrated:result.unrated,retired:result.retired,plannedFor:result.plannedFor)
         }
         try commit(next)
     }

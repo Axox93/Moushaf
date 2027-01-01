@@ -121,7 +121,7 @@ import SwiftData
                     ForEach([JuzStudyStatus.memorized,.learning,.fragile,.unstarted],id:\.rawValue) {status in HStack {RoundedRectangle(cornerRadius:4).fill(status.color.opacity(0.5)).frame(width:13,height:13);Text(status.rawValue).font(.caption)}}
                 }.studyCard()
             }.padding(18)
-        }.background(Palette.ivory).navigationTitle("Mes progrès").toolbar{ToolbarItem(placement:.topBarTrailing){Label("\(streak) j.",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)}}.navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
+        }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
     }
 }
 @MainActor struct JuzDetailView:View {
@@ -140,6 +140,6 @@ import SwiftData
             }.studyCard()
             HStack {Image(systemName:"calendar");VStack(alignment:.leading,spacing:5) {Text("Dernière révision").font(.headline);if let date=juz.lastReview {Text(date,format:.dateTime.day().month().year()).font(.subheadline)} else {Text("Non renseignée").foregroundStyle(.secondary).font(.subheadline)}}}.frame(maxWidth:.infinity,alignment:.leading).studyCard()
             Button {open(juz.page,juz.reference)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book")}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier("juz-open-mushaf")
-        }.padding(18)}.background(Palette.ivory).navigationTitle("Mes progrès").toolbar{ToolbarItem(placement:.topBarTrailing){Label("\(streak) j.",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)}}.navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
+        }.padding(18)}.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
     }
 }

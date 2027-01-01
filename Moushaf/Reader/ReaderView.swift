@@ -537,6 +537,11 @@ import SwiftData
         guard let page=model.page,page.id==number,
               let word=model.selected ?? page.words.first(where:{$0.id==trackingID}) ?? page.words.first(where:{$0.id==focusID}) ?? page.words.first(where:{$0.id==model.recitationAnchor?.id}) ?? page.words.first else { return }
         lastWord=word.id
+        if let studySession,studySession.wordIDs.contains(word.id) {
+            let key=learning.archive.profileID.uuidString
+            UserDefaults.standard.set(word.id,forKey:"studyResume."+key)
+            if studySession.isRecovery {UserDefaults.standard.set(word.id,forKey:"recoveryResume."+key)}
+        }
         ReadingHistoryStore.shared.record(chapter:word.chapter,verse:word.verse,page:number,session:session,wordID:word.id)
     }
     private func toggleBookmark() {bookmarkRequest=BookmarkTarget(page:number,word:nil)}

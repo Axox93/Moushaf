@@ -335,7 +335,7 @@ enum LearningSchedule {
     }
     var latest:[LearningResult] {
         var seen:Set<String>=[]
-        return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
+        return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && !$0.activeWords.isEmpty && seen.insert($0.passage.id).inserted }
     }
     var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq && $0.grade != .forgotten }.flatMap { $0.activeWords.map(\.id) }) }
     var uniqueLineCount:Int { let known=learned;return Set(words.filter { known.contains($0.id) }.map(\.lineKey)).count }

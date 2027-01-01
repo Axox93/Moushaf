@@ -4,6 +4,66 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class AdaptivePlanningTests:XCTestCase {
+    func testEditLuqmanPreservesHistory()async throws {
+        let file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:file)}
+        let store=LearningProgramStore(url:file)
+        await store.prepare()
+        let luqman=Set((1...34).map{"31:\($0)"})
+        let sajdah=Set((1...30).map{"32:\($0)"})
+        let both=luqman.union(sajdah)
+        let config=LearningConfiguration()
+        try store.applyProgramme(config,original:[],selection:both)
+        XCTAssertEqual(store.acquiredVerseCount,64)
+        let history=store.archive.results.count
+        try store.applyProgramme(config,original:both,selection:sajdah)
+        let reopened=LearningProgramStore(url:file)
+        await reopened.prepare()
+        XCTAssertEqual(reopened.acquiredVerseCount,30)
+        XCTAssertEqual(reopened.archive.results.count,history)
+        XCTAssertFalse(reopened.learned.contains("31:1:1"))
+        XCTAssertTrue(reopened.learned.contains("32:30:1"))
+        try reopened.applyProgramme(config,original:sajdah,selection:both)
+        try reopened.applyProgramme(config,original:both,selection:both.subtracting(["31:2"]))
+        XCTAssertEqual(reopened.acquiredVerseCount,63)
+        XCTAssertFalse(StudyWordIndex(reopened.archive).known.contains("31:2:1"))
+        XCTAssertFalse(ReviewRotation(reopened.archive,clock:reopened.clock).learned.keys.contains("31:2:1"))
+    }
+    func testAnbyaRecoveryOnlyReleasesFinishedPage()async throws {
+        let file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:file)}
+        let origin=Date()
+        var now=origin
+        let clock=LearningClock(now:{now})
+        let store=LearningProgramStore(url:file,clock:clock)
+        await store.prepare()
+        var config=LearningConfiguration()
+        config.weekdays=Set(1...7)
+        config.reviewCycleDays=7
+        config.reviewPagesPerDay=20
+        store.configure(config)
+        var plan=RecoveryPlan()
+        plan.scope = .surahs;plan.from=21;plan.to=21
+        plan.ids=plan.selection(store.words).map(\.id)
+        store.declareAcquired(wordIDs:Set(plan.ids))
+        store.ensureCurrentDayPlan()
+        XCTAssertFalse(store.currentDayPlan?.acquired.isEmpty ?? true)
+        try store.saveRecovery(plan)
+        let reload=LearningProgramStore(url:file,clock:clock)
+        await reload.prepare()
+        XCTAssertTrue(reload.currentDayPlan?.acquired.isEmpty ?? false)
+        for day in RecoveryPlan.steps {
+            now=clock.adding(day,to:origin)
+            let current=try XCTUnwrap(reload.archive.recoveryPlan)
+            let tasks=current.schedule(reload.words,clock:clock)
+            let item=try XCTUnwrap((tasks.reviews+tasks.portions).first{$0.pages==[322]})
+            try reload.validateRecovery(item)
+        }
+        now=clock.adding(15,to:origin)
+        reload.ensureCurrentDayPlan()
+        let ids=Set(reload.currentDayPlan?.acquired ?? [])
+        XCTAssertEqual(Set(reload.words.filter{ids.contains($0.id)}.map(\.page)),[322])
+    }
     func testContiguousReviewAfterScatteredHistory(){
         let clock=LearningClock(),day=clock.day(Date())
         let items=(517...545).map{LearningWord(id:String($0),page:$0,line:1,chapter:50,verse:1,position:1)}

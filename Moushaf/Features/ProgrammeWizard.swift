@@ -8,7 +8,7 @@ import SwiftUI
     @State private var step=0
     @State private var search=""
     @State private var known:Set<String>=[]
-    @State private var lockedKnown:Set<String>=[]
+    @State private var initialKnown:Set<String>=[]
     @State private var chapters:[NavigationChapter]=[]
     @State private var verseChapter:NavigationChapter?
     @State private var goal="Coran entier"
@@ -42,7 +42,7 @@ import SwiftUI
                 ToolbarItem(placement:.topBarLeading) { Button { dismiss() } label:{Image(systemName:"chevron.left").frame(width:32,height:36)}.accessibilityLabel("Fermer le programme") }
             }
             .task { await load() }
-            .sheet(item:$verseChapter) {chapter in KnownVersesEditor(chapter:chapter,known:$known,locked:lockedKnown)}
+            .sheet(item:$verseChapter) {chapter in KnownVersesEditor(chapter:chapter,known:$known)}
         }.tint(accent)
     }
     private func title(_ text:String)->some View { Text(text).font(.system(size:30,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy).fixedSize(horizontal:false,vertical:true) }
@@ -50,12 +50,12 @@ import SwiftUI
     private var knowledge:some View {
         VStack(alignment:.leading,spacing:18) {
             HStack { Text("Que connais-tu déjà ?").font(.system(size:24,weight:.bold,design:.serif)).foregroundStyle(Palette.burgundy);Spacer();Text("\(known.count) / 6 236").font(.caption.bold()).foregroundStyle(accent).accessibilityIdentifier("programme-known-verse-count") }
-            Text("Coche une sourate entière ou touche son nom pour choisir les versets. Tes acquis et tes anciens bilans sont conservés.").foregroundStyle(.secondary)
+            Text("Coche une sourate entière ou touche son nom pour choisir les versets. Le planning sera recalculé à la confirmation. Ton historique reste intact.").foregroundStyle(.secondary)
             Menu("Acquis par juz",systemImage:"checkmark.circle") {
                 ForEach(1...30,id:\.self) {juz in Button(juz==30 ? "Juz ’Amma" : juz==29 ? "Juz Tabarak" : "Juz \(juz)") {
                     guard let nav=try? QuranNavigation.bundled() else {return}
                     let keys=Set(store.words.filter {nav.divisions(chapter:$0.chapter,verse:$0.verse).juz==juz}.map {"\($0.chapter):\($0.verse)"})
-                    if keys.isSubset(of:known) {known.subtract(keys);known.formUnion(lockedKnown)} else {known.formUnion(keys)}
+                    if keys.isSubset(of:known) {known.subtract(keys)} else {known.formUnion(keys)}
                 }}
             }
             HStack { Image(systemName:"magnifyingglass");TextField("Rechercher une sourate",text:$search) }.padding(14).background(.gray.opacity(0.08),in:RoundedRectangle(cornerRadius:15))
@@ -130,8 +130,8 @@ import SwiftUI
         }
     }
     private var estimatedEnd:Date? {
-        let nav=try? QuranNavigation.bundled(),learned=store.learned
-        let words=config.candidateWords(from:store.words,navigation:nav).filter {!learned.contains($0.id) && !known.contains("\($0.chapter):\($0.verse)")}
+        let nav=try? QuranNavigation.bundled()
+        let words=config.candidateWords(from:store.words,navigation:nav).filter {!known.contains("\($0.chapter):\($0.verse)")}
         let count=effectiveUnit=="Pages" || effectiveUnit=="Fraction de page" ? Set(words.map(\.page)).count : effectiveUnit=="Versets" ? Set(words.map {"\($0.chapter):\($0.verse)"}).count : Set(words.map(\.lineKey)).count
         if count==0 {return store.clock.day(store.clock.now())}
         let sessions=Int(ceil(Double(count)/max(effectiveUnit=="Fraction de page" ? 0.25 : 1,config.quantity ?? 3)))
@@ -143,7 +143,6 @@ import SwiftUI
     private func toggleChapter(_ chapter:NavigationChapter) {
         let keys=Set((1...chapter.verseCount).map {"\(chapter.id):\($0)"})
         if keys.isSubset(of:known) {known.subtract(keys)} else {known.formUnion(keys)}
-        known.formUnion(lockedKnown)
     }
     private func chooseGoal(_ name:String) {
         goal=name;config.chapter=nil;config.juz=nil;config.selectedJuzs=nil;config.selectedChapters=nil;config.startPage=1;config.endPage=604;config.startReference=nil;config.endReference=nil
@@ -172,8 +171,8 @@ import SwiftUI
         config.dailyLines=effectiveUnit=="Pages" || effectiveUnit=="Fraction de page" ? max(1,Int(ceil((config.quantity ?? 1)*15))) : max(1,Int(config.quantity ?? 3))
         config.synchronizeDayQuantity()
         config.reviewCycleDays=min(365,cycle*(cycleUnit=="Jours" ? 1 : cycleUnit=="Semaines" ? 7 : 30))
-        store.configure(config)
-        store.declareAcquired(wordIDs:Set(store.words.filter {known.contains("\($0.chapter):\($0.verse)")}.map(\.id)))
+        do {try store.applyProgramme(config,original:initialKnown,selection:known)}
+        catch {message=error.localizedDescription;return}
         store.distributeReviewCycle(days:config.reviewCycleDays ?? 7)
         store.ensureCurrentDayPlan()
         if let error=store.error {message=error;return};dismiss()
@@ -183,7 +182,7 @@ import SwiftUI
         await store.prepare();config=store.archive.configuration ?? .init();chapters=(try? QuranNavigation.bundled().chapters) ?? []
         let acquired=store.learned,grouped=Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"})
         known=Set(grouped.filter {$0.value.allSatisfy {acquired.contains($0.id)}}.map(\.key))
-        lockedKnown=known
+        initialKnown=known
         if config.level==nil {config.setRhythm("Débutant")}
         unit=config.quantityMode ?? "Lignes"
         if config.quantity==nil {config.quantity=Double(config.dailyLines)}
@@ -201,7 +200,6 @@ import SwiftUI
 @MainActor private struct KnownVersesEditor:View {
     let chapter:NavigationChapter
     @Binding var known:Set<String>
-    let locked:Set<String>
     @Environment(\.dismiss) private var dismiss
     @State private var first=1
     @State private var last=1
@@ -211,10 +209,10 @@ import SwiftUI
         NavigationStack { List {
             Section("Ajouter une plage") {Stepper("Du verset \(first)",value:$first,in:1...chapter.verseCount).onChange(of:first) {_,v in last=max(last,v)};Stepper("Au verset \(last)",value:$last,in:first...chapter.verseCount);Button("Ajouter ces versets") {selection.formUnion((first...last).map {"\(chapter.id):\($0)"})}}
             Section("Versets acquis") {ForEach(1...chapter.verseCount,id:\.self) { verse in
-                Toggle(isOn:Binding(get:{selection.contains("\(chapter.id):\(verse)")},set:{value in let key="\(chapter.id):\(verse)";if value {selection.insert(key)} else {selection.remove(key)}})) {VStack(alignment:.leading,spacing:5) {Text("Verset \(verse)").font(.headline);if let text=FrenchTranslation.verse("\(chapter.id):\(verse)") {Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)}}}.disabled(locked.contains("\(chapter.id):\(verse)")).accessibilityIdentifier("known-verse-\(chapter.id):\(verse)")
+                Toggle(isOn:Binding(get:{selection.contains("\(chapter.id):\(verse)")},set:{value in let key="\(chapter.id):\(verse)";if value {selection.insert(key)} else {selection.remove(key)}})) {VStack(alignment:.leading,spacing:5) {Text("Verset \(verse)").font(.headline);if let text=FrenchTranslation.verse("\(chapter.id):\(verse)") {Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)}}}.accessibilityIdentifier("known-verse-\(chapter.id):\(verse)")
             }
             }
-        }.navigationTitle(chapter.name).toolbar {Button("Terminer") {known=selection.union(locked);dismiss()}} }
+        }.navigationTitle(chapter.name).toolbar {Button("Terminer") {known=selection;dismiss()}} }
             .interactiveDismissDisabled()
             .onAppear {if !initialized {selection=known;initialized=true}}
     }

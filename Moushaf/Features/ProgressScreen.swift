@@ -16,27 +16,49 @@ import SwiftData
     var body:some View {
         NavigationStack {
             VStack(spacing:0) {
-                Picker("Affichage",selection:$display) {ForEach(["Vue pages","Calendrier","Statistiques"],id:\.self) {Text($0).tag($0)}}.pickerStyle(.segmented).font(.caption).padding(.horizontal,18).padding(.vertical,8).accessibilityIdentifier("progress-display")
+                Picker("Affichage",selection:$display) {ForEach(["Vue pages","Calendrier","Statistiques"],id:\.self) {Text($0=="Vue pages" ? "Pages":$0).tag($0)}}.pickerStyle(.segmented).font(.caption).padding(.horizontal,18).padding(.vertical,8).accessibilityIdentifier("progress-display")
                 if display=="Statistiques" {statistics} else {PageProgressPanel(store:store,mode:display,open:open,acquired:summary.acquiredVerses)}
-            }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline)
+            }.background(Palette.ivory).navigationTitle("Mes progrès").toolbar{ToolbarItem(placement:.topBarTrailing){Label("\(streak) j.",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)}}.navigationBarTitleDisplayMode(.inline)
                 .task(id:fingerprint) {await refresh()}
         }.tint(Palette.burgundy).foregroundStyle(Palette.burgundy)
     }
     private var statistics:some View {
             ScrollView {
                 VStack(alignment:.leading,spacing:15) {
-                    Text("Ma progression").font(.system(size:28,weight:.bold,design:.serif))
                     globalCard
+                    Text("Mon activité").font(.system(.title2,design:.serif,weight:.bold))
                     Picker("Période",selection:$period) {ForEach(ProgressPeriod.allCases) {Text($0.rawValue).tag($0)}}.pickerStyle(.segmented).accessibilityIdentifier("progress-period")
                     metrics
                     juzCard
-                    NavigationLink {WeekReport(store:store)} label:{Label("Mon bilan hebdomadaire",systemImage:"doc.text")}.font(.subheadline).studyCard()
-                    NavigationLink {MemoryTestHistoryView(store:store)} label:{Label("Mes tests de mémorisation",systemImage:"graduationcap")}.font(.subheadline).studyCard()
-                    NavigationLink {RecordingsScreen(store:store)} label:{Label("Mes récitations enregistrées",systemImage:"waveform")}.font(.subheadline).studyCard().accessibilityIdentifier("progress-recordings")
-                    NavigationLink {ErrorsScreen(open:open)} label:{Label("Mes erreurs",systemImage:"exclamationmark.bubble")}.padding(.vertical,5)
+                    Text("Mon suivi").font(.system(.title2,design:.serif,weight:.bold))
+                    VStack(alignment:.leading,spacing:12) {
+                        NavigationLink {WeekReport(store:store)} label:{row("Bilan hebdomadaire","doc.text",.blue)}
+                        Divider()
+                        NavigationLink {MemoryTestHistoryView(store:store)} label:{row("Tests de mémorisation","graduationcap",.orange)}
+                        Divider()
+                        NavigationLink {RecordingsScreen(store:store)} label:{row("Récitations enregistrées","waveform",.green)}
+                        Divider()
+                        NavigationLink {ErrorsScreen(open:open)} label:{row("Erreurs et hésitations","exclamationmark.bubble",.red)}
+                    }.studyCard()
+                    reading
                     if let error=store.error {Text(error).font(.footnote).foregroundStyle(.red)}
                 }.padding(18)
             }
+    }
+    private func row(_ title:String,_ symbol:String,_ color:Color)->some View {
+        HStack{Image(systemName:symbol).foregroundStyle(color);Text(title).font(.subheadline.bold());Spacer();Image(systemName:"chevron.right").font(.caption)}
+    }
+    private var reading:some View {
+        let records=(store.archive.recitationPractices ?? []).filter{$0.profileID==store.archive.profileID}
+        let ids=Set(records.flatMap(\.wordIDs))
+        let count=Dictionary(grouping:store.words,by:{"\($0.chapter):\($0.verse)"}).values.filter{$0.allSatisfy{ids.contains($0.id)}}.count
+        let today=Set(records.filter{Calendar.current.isDateInToday($0.date)}.flatMap(\.wordIDs))
+        let letters=today.reduce(0){$0+(VerifiedVoiceWords.words[$1]?.filter{$0.isLetter}.count ?? 0)}
+        return VStack(alignment:.leading){
+            Text("Coran lu · \(count) / 6 236 versets").font(.subheadline.bold())
+            ProgressView(value:Double(count),total:6236)
+            Text("\(letters) lettres repérées aujourd’hui").font(.caption)
+        }.studyCard()
     }
     private var globalCard:some View {
         HStack(spacing:18) {
@@ -54,19 +76,22 @@ import SwiftData
         }.padding(20).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).accessibilityIdentifier("progress-global-card")
     }
     private var metrics:some View {
-        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
+        LazyVGrid(columns:[GridItem(.adaptive(minimum:83))],spacing:10) {
             metric("Nouveaux versets",learned,"chart.bar")
-            metric("Jours d’affilée",streak,"calendar.badge.checkmark")
             metric("Pages mémorisées",pages,"book.closed")
             metric("Révisions faites",reviews,"arrow.triangle.2.circlepath")
         }
     }
     private func metric(_ title:String,_ value:Int,_ symbol:String)->some View {
-        HStack(spacing:10) {Image(systemName:symbol).font(.system(size:20)).frame(width:31);VStack(alignment:.leading,spacing:4) {Text(title).font(.system(size:12)).lineLimit(2);Text("\(value)").font(.system(size:21,weight:.bold))};Spacer(minLength:0)}.frame(minHeight:43,alignment:.leading).studyCard()
+        VStack(spacing:6){
+            Image(systemName:symbol).foregroundStyle(symbol=="chart.bar" ? Color.green:symbol=="book.closed" ? Color.blue:Color.purple)
+            Text("\(value)").font(.title2.bold())
+            Text(title).font(.caption).multilineTextAlignment(.center)
+        }.frame(maxWidth:.infinity,minHeight:104).background(Palette.surface,in:RoundedRectangle(cornerRadius:14))
     }
     private var juzCard:some View {
         VStack(alignment:.leading,spacing:12) {
-            NavigationLink {JuzGridView(juzs:summary.juzs,open:open)} label:{HStack {Text("Progression par juz").font(.system(size:19,weight:.bold,design:.serif));Spacer();Image(systemName:"chevron.right")}}.accessibilityIdentifier("progress-juz-grid")
+            NavigationLink {JuzGridView(juzs:summary.juzs,open:open)} label:{HStack {Text("Progression par juz").font(.system(size:19,weight:.bold,design:.serif));Spacer();Text("Voir tout ›").font(.caption)}}.accessibilityIdentifier("progress-juz-grid")
             if let juz=summary.juzs.filter({$0.fraction>0}).sorted(by:{$0.fraction>$1.fraction}).first ?? summary.juzs.last {
                 NavigationLink {JuzDetailView(juz:juz,open:open)} label:{HStack {Image(systemName:"book.closed");VStack(alignment:.leading,spacing:7) {HStack {Text(juz.title).font(.subheadline.bold());Spacer();Text("\(Int(juz.fraction*100)) %").font(.subheadline.bold())};ProgressView(value:juz.fraction).tint(Palette.burgundy)}}}
             }
@@ -96,7 +121,7 @@ import SwiftData
                     ForEach([JuzStudyStatus.memorized,.learning,.fragile,.unstarted],id:\.rawValue) {status in HStack {RoundedRectangle(cornerRadius:4).fill(status.color.opacity(0.5)).frame(width:13,height:13);Text(status.rawValue).font(.caption)}}
                 }.studyCard()
             }.padding(18)
-        }.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
+        }.background(Palette.ivory).navigationTitle("Mes progrès").toolbar{ToolbarItem(placement:.topBarTrailing){Label("\(streak) j.",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)}}.navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
     }
 }
 @MainActor struct JuzDetailView:View {
@@ -115,6 +140,6 @@ import SwiftData
             }.studyCard()
             HStack {Image(systemName:"calendar");VStack(alignment:.leading,spacing:5) {Text("Dernière révision").font(.headline);if let date=juz.lastReview {Text(date,format:.dateTime.day().month().year()).font(.subheadline)} else {Text("Non renseignée").foregroundStyle(.secondary).font(.subheadline)}}}.frame(maxWidth:.infinity,alignment:.leading).studyCard()
             Button {open(juz.page,juz.reference)} label:{Label("Ouvrir dans le Moushaf",systemImage:"book")}.buttonStyle(StudyPrimaryButton()).accessibilityIdentifier("juz-open-mushaf")
-        }.padding(18)}.background(Palette.ivory).navigationTitle("Progrès").navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
+        }.padding(18)}.background(Palette.ivory).navigationTitle("Mes progrès").toolbar{ToolbarItem(placement:.topBarTrailing){Label("\(streak) j.",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)}}.navigationBarTitleDisplayMode(.inline).foregroundStyle(Palette.burgundy)
     }
 }

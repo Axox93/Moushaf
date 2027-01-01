@@ -24,46 +24,63 @@ import SwiftUI
     @State private var editing=false
     @State private var target:LearningPassage?
     @State private var message=""
+    @State private var selected:LearningPassage?
+    @State private var stopping=false
+    @State private var expanded=false
+    @AppStorage("lastWord") private var last=""
     var body:some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:16) {
+            VStack(alignment:.leading,spacing:16){
                 if let plan=store.archive.recoveryPlan {
                     let today=plan.schedule(store.words,clock:store.clock)
-                    VStack(alignment:.leading,spacing:10) {
-                        Label(plan.paused ? "En pause":"Mon parcours",systemImage:"arrow.counterclockwise").font(.title3.bold())
-                        Text("\(today.completed) / \(today.total) \(plan.quota==0 ? "demi-pages":"pages") retrouvées")
-                        ProgressView(value:Double(today.completed),total:Double(max(1,today.total)))
-                        if let end=today.finish {Text("Fin prévue le \(end.formatted(date:.long,time:.omitted))").font(.caption)}
-                        HStack {
-                            Button(plan.paused ? "Reprendre":"Suspendre"){
-                                var updated=plan
-                                updated.paused.toggle()
-                                do{try store.saveRecovery(updated)}catch{message=error.localizedDescription}
-                            }
-                            Spacer()
-                            Button("Modifier"){editing=true}
-                        }
-                    }.studyCard()
+                    header(plan,today)
                     if !plan.paused {
-                        group("À retrouver",today.portions)
-                        group("À consolider",today.reviews)
-                        if today.portions.isEmpty && today.reviews.isEmpty {
-                            Label(plan.ids.allSatisfy{plan.restored[$0] != nil} ? "Parcours terminé":"Rien de plus aujourd’hui",systemImage:"checkmark.circle")
+                        let queue=today.reviews+today.portions
+                        let next=queue.first{$0.words.contains{$0.id==last}} ?? queue.first
+                        if let next {
+                            heading("Prochaine séance")
+                            VStack(alignment:.leading,spacing:10) {
+                                details(next)
+                                HStack{
+                                    Button{target=next;selected=next}label:{
+                                        Label(next.words.contains{$0.id==last} ? "Reprendre":"Commencer",systemImage:"play.fill")
+                                    }.buttonStyle(StudyPrimaryButton())
+                                    Button{validate(next)}label:{Image(systemName:"checkmark.circle").font(.title2)}.accessibilityLabel("Valider manuellement")
+                                }
+                            }.padding().background(Color.orange.opacity(0.09),in:RoundedRectangle(cornerRadius:16))
+                        } else {
+                            Text(today.all.allSatisfy{$0.words.allSatisfy{plan.restored[$0.id] != nil}} ? "Parcours terminé":"À jour pour aujourd’hui")
                         }
+                        list(plan,today,queue)
+                        if let focus=selected ?? next ?? today.all.first {timeline(plan,focus)}
                     }
                 } else {
                     Text("Retrouve les passages oubliés à ton rythme, indépendamment de tes nouveaux apprentissages.").studyCard()
                     Button("Choisir mes passages"){editing=true}.buttonStyle(StudyPrimaryButton())
                 }
-                Text("Consolidation à J+1, J+2, J+4, J+7 et J+14. Les passages consolidés rejoignent le prochain cycle principal.").font(.caption).foregroundStyle(.secondary)
                 if !message.isEmpty {Text(message).foregroundStyle(.red)}
             }.padding()
         }.background(Palette.ivory).navigationTitle("Réapprentissage").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented:$editing){NavigationStack{RecoveryEditor(store:store,plan:store.archive.recoveryPlan ?? RecoveryPlan())}}
+        .toolbar {
+            if let plan=store.archive.recoveryPlan {
+                Menu{
+                    Button(plan.paused ? "Reprendre":"Suspendre"){
+                        var updated=plan
+                        updated.paused.toggle()
+                        do{try store.saveRecovery(updated)}catch{message=error.localizedDescription}
+                    }
+                    Button("Arrêter",role:.destructive){stopping=true}
+                }label:{Image(systemName:"ellipsis.circle")}
+            }
+        }
+        .confirmationDialog("Arrêter le parcours et rétablir les révisions classiques ?",isPresented:$stopping,titleVisibility:.visible){
+            Button("Arrêter",role:.destructive){do{try store.stopRecovery();selected=nil}catch{message=error.localizedDescription}}
+        }
+        .sheet(isPresented:$editing,onDismiss:{selected=nil}){NavigationStack{RecoveryEditor(store:store,plan:store.archive.recoveryPlan ?? RecoveryPlan())}}
         .fullScreenCover(item:$target){passage in
             if let w=passage.words.first {
                 NavigationStack {
-                    ReaderView(initialPage:w.page,initialReference:w.id,studySession:.init(words:passage.words,block:.sabqi),recoveryCompletion:{
+                    ReaderView(initialPage:w.page,initialReference:passage.words.first(where:{$0.id==last})?.id ?? w.id,studySession:.init(words:passage.words,block:.sabqi,isRecovery:true),recoveryCompletion:{
                         do{try store.validateRecovery(passage)}catch{message=error.localizedDescription}
                         target=nil
                     })
@@ -72,26 +89,72 @@ import SwiftUI
             }
         }
     }
-    @ViewBuilder private func group(_ title:String,_ rows:[LearningPassage])->some View {
-        if !rows.isEmpty {
-            VStack(alignment:.leading,spacing:10) {
-                Text(title).font(.headline)
-                ForEach(rows){item in
-                    HStack {
-                        Button{target=item}label:{
-                            VStack(alignment:.leading){
-                                Text(item.label).font(.subheadline.bold())
-                                Text("Page \(item.words.first?.page ?? 1) · lignes \(item.words.first?.line ?? 1)–\(item.words.last?.line ?? 1)").font(.caption)
-                            }
-                        }
-                        Spacer()
-                        Button{do{try store.validateRecovery(item)}catch{message=error.localizedDescription}}label:{
-                            Image(systemName:"checkmark.circle.fill").font(.title2).frame(width:44,height:44)
-                        }.accessibilityLabel("Valider ce passage")
-                    }
-                }
-            }.studyCard()
+    private func validate(_ item:LearningPassage) {
+        do{try store.validateRecovery(item);selected=item}catch{message=error.localizedDescription}
+    }
+    private func heading(_ title:String)->some View {Text(title).font(.system(.title2,design:.serif,weight:.bold)).foregroundStyle(Palette.burgundy)}
+    private func header(_ plan:RecoveryPlan,_ day:RecoveryPlan.Today)->some View {
+        VStack(alignment:.leading,spacing:10) {
+            Button{editing=true}label:{Label(plan.paused ? "En pause":"Mon parcours",systemImage:"pencil").font(.title3.bold())}
+            Text("\(day.completed) / \(day.total) \(plan.quota==0 ? "demi-pages":"pages") réapprises")
+            ProgressView(value:Double(day.completed),total:Double(max(1,day.total))).tint(.orange)
+            if let end=day.finish {Label("Fin prévue le \(end.formatted(date:.long,time:.omitted))",systemImage:"calendar").font(.caption)}
+        }.padding().frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).background{ZStack{Palette.brand;ProgrammeOrnament()}}.clipShape(RoundedRectangle(cornerRadius:18))
+    }
+    @ViewBuilder private func details(_ item:LearningPassage)->some View {
+        if let first=item.words.first,let end=item.words.last {
+            VStack(alignment:.leading){
+                Text(first.chapter==end.chapter ? "\(ChapterNames.name(first.chapter)) · Versets \(first.verse) à \(end.verse)":item.label).font(.subheadline.bold())
+                Text("Page \(first.page) · lignes \(first.line) à \(end.line)").font(.caption)
+            }
         }
+    }
+    private func list(_ plan:RecoveryPlan,_ day:RecoveryPlan.Today,_ queue:[LearningPassage])->some View {
+        let start=day.all.firstIndex{item in item.words.contains{plan.history[$0.id]==nil}} ?? 0
+        let rows=expanded ? day.all:Array(day.all.dropFirst(start).prefix(5))
+        return VStack(alignment:.leading,spacing:8) {
+            HStack{heading("Passages suivants");Spacer();Button(expanded ? "Réduire":"Voir tout"){expanded.toggle()}.font(.caption)}
+            ForEach(Array(rows.enumerated()),id:\.element.id){i,item in
+                let chapter=item.words.first?.chapter ?? 1
+                let done=item.words.allSatisfy{plan.restored[$0.id] != nil}
+                let due=queue.first{$0.words.first?.page==item.words.first?.page && item.words.contains($0.words.first!)}
+                if i==0 || rows[i-1].words.first?.chapter != chapter {Text(ChapterNames.name(chapter)).bold()}
+                HStack{
+                    Button{selected=item}label:{
+                        Image(systemName:done ? "checkmark.circle.fill":plan.history[item.words[0].id]==nil ? "circle":"clock")
+                            .foregroundStyle(done ? Color.green:Color.orange)
+                    }.accessibilityLabel("Afficher la consolidation")
+                    Button{selected=item;target=due ?? item}label:{details(item)}
+                    Spacer()
+                    if let due {Button("Valider"){validate(due)}.font(.caption.bold())}
+                }.frame(minHeight:44)
+                Divider()
+            }
+        }.studyCard()
+    }
+    private func timeline(_ plan:RecoveryPlan,_ item:LearningPassage)->some View {
+        let dates=plan.history[item.words.first?.id ?? ""] ?? []
+        let clock=store.clock
+        return VStack(alignment:.leading,spacing:10) {
+            Label("Consolidation",systemImage:"arrow.triangle.2.circlepath").font(.headline)
+            details(item)
+            HStack {
+                ForEach(1..<6,id:\.self){i in
+                    let step=RecoveryPlan.steps[i]
+                    let overdue=dates.count==i && clock.adding(step,to:dates[0])<clock.day(clock.now())
+                    VStack{
+                        Image(systemName:dates.count>i ? "checkmark.circle.fill":overdue ? "exclamationmark.circle":dates.count==i ? "clock":"circle")
+                            .foregroundStyle(dates.count>i ? Color.green:overdue ? Color.red:dates.count==i ? Color.orange:Color.secondary)
+                        Text("J+\(step)").font(.caption)
+                    }.frame(maxWidth:.infinity)
+                }
+            }
+            if let first=dates.first,dates.count<6 {
+                let due=clock.adding(RecoveryPlan.steps[dates.count],to:first)
+                Text((due<clock.day(clock.now()) ? "En retard depuis le ":"Prochaine échéance le ")+due.formatted(date:.abbreviated,time:.omitted)).font(.caption.bold())
+            }
+            Text("Après J+14, ce passage rejoindra le prochain cycle de révision.").font(.caption).foregroundStyle(.secondary)
+        }.studyCard()
     }
 }
 

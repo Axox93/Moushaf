@@ -105,6 +105,11 @@ struct LearningResult:Codable,Identifiable {
     var declared:Bool?=nil
     var manualValidation:Bool?=nil
     var unrated:Bool?=nil
+    var retired:Set<String>?=nil
+    var activeWords:[LearningWord] {
+        guard let retired else{return passage.words}
+        return passage.words.filter{!retired.contains($0.id)}
+    }
     var plannedFor:Date?=nil
     var planningDay:Date {plannedFor ?? completed}
     var wasDeclared:Bool {declared==true || (activeSeconds==0 && note.hasPrefix("Acquis déclarés"))}
@@ -271,6 +276,28 @@ enum LearningSchedule {
         if error != nil { throw CocoaError(.fileWriteUnknown) }
     }
     func configure(_ configuration:LearningConfiguration) { guard error==nil else { return };archive.configuration=configuration;archive.dailyPlans=(archive.dailyPlans ?? []).filter {!clock.calendar.isDate($0.date,inSameDayAs:clock.now()) || $0.profileID != archive.profileID};persist();replanReminders() }
+    func applyProgramme(_ configuration:LearningConfiguration,original:Set<String>,selection:Set<String>)throws {
+        var next=archive
+        let remove=original.subtracting(selection)
+        let ids=Set(words.filter{remove.contains("\($0.chapter):\($0.verse)")}.map(\.id))
+        let now=clock.now(),profile=next.profileID
+        if !ids.isEmpty {
+            for i in next.results.indices where next.results[i].profileID==profile {
+                let r=next.results[i]
+                let removed=ids.intersection(r.passage.words.map(\.id))
+                if !removed.isEmpty {next.results[i].retired=(r.retired ?? []).union(removed)}
+            }
+        }
+        let existing=learned
+        let additional=words.filter{selection.contains("\($0.chapter):\($0.verse)") && !existing.contains($0.id)}
+        for group in Dictionary(grouping:additional,by:\.page).values {
+            next.results.append(.init(id:UUID(),profileID:profile,passage:.init(words:group),block:.sabaq,grade:.correct,completed:now,due:clock.adding(3,to:now),interval:3,activeSeconds:0,hints:[],note:"Acquis déclarés dans mon programme",declared:true))
+        }
+        next.configuration=configuration
+        next.dailyPlans=next.dailyPlans?.filter{$0.profileID != profile || $0.date<clock.day(now)}
+        try commit(next)
+        replanReminders()
+    }
     func declareAcquired(wordIDs:Set<String>) {
         let known=learned;var group:[LearningWord]=[]
         func commit() {
@@ -310,7 +337,7 @@ enum LearningSchedule {
         var seen:Set<String>=[]
         return archive.results.sorted { $0.completed>$1.completed }.filter { $0.profileID==archive.profileID && seen.insert($0.passage.id).inserted }
     }
-    var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq && $0.grade != .forgotten }.flatMap { $0.passage.words.map(\.id) }) }
+    var learned:Set<String> { Set(archive.results.filter { $0.profileID==archive.profileID && $0.block == .sabaq && $0.grade != .forgotten }.flatMap { $0.activeWords.map(\.id) }) }
     var uniqueLineCount:Int { let known=learned;return Set(words.filter { known.contains($0.id) }.map(\.lineKey)).count }
     var activeSeconds:Double { archive.results.filter {$0.profileID==archive.profileID}.reduce(0) {$0+$1.activeSeconds} }
     var todayType:LearningDayType { archive.dayOverrides[dayKey(clock.now())] ?? archive.configuration?.dayType ?? .morning }

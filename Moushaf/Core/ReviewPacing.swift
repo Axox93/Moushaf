@@ -78,10 +78,10 @@ struct ReviewRotation {
             if result.block == .sabaq {
                 guard result.grade != .forgotten else{continue}
                 let acquired=result.wasDeclared && day<=firstPlan ? min(day,clock.adding(-1,to:start)):day
-                for w in result.passage.words {learned[w.id]=min(learned[w.id] ?? .distantFuture,acquired)}
+                for w in result.activeWords {learned[w.id]=min(learned[w.id] ?? .distantFuture,acquired)}
             }else if !result.wasDeclared && result.completed >= (archive.restartAt ?? .distantPast) {
-                if day>=today {scheduled[day,default:[]].formUnion(result.passage.words.map(\.id))}
-                else {for w in result.passage.words {reviewed[w.id]=max(reviewed[w.id] ?? .distantPast,day)}}
+                if day>=today {scheduled[day,default:[]].formUnion(result.activeWords.map(\.id))}
+                else {for w in result.activeWords {reviewed[w.id]=max(reviewed[w.id] ?? .distantPast,day)}}
             }
         }
     }

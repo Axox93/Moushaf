@@ -59,7 +59,7 @@ struct StudyWordIndex {
     init(_ archive:LearningArchive) {
         var known:Set<String>=[],latest:[String:LearningResult]=[:],dates:[String:Date]=[:]
         for result in archive.results.filter({$0.profileID==archive.profileID}).sorted(by:{$0.completed<$1.completed}) {
-            for word in result.passage.words {
+            for word in result.activeWords {
                 latest[word.id]=result
                 if result.block == .sabaq && result.grade != .forgotten {known.insert(word.id);if dates[word.id]==nil {dates[word.id]=result.completed}}
             }
@@ -206,7 +206,7 @@ extension PlannedLearning {
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
         let held=Set(archive.recoveryPlan?.ids ?? [])
         let previousLearning=currentDayPlan?.learning.filter{!held.contains($0)}
-        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
+        let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.activeWords.map(\.id)}
         let passage=enabled && todayType != .busy ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned.union(archive.recoveryPlan?.ids ?? []),navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
         var rotation=ReviewRotation(archive,clock:clock)
         let split=rotation.day(date,words:ReviewRotation.ordered(words),limit:enabled ? reviewLimit(on:date):0)

@@ -34,6 +34,7 @@ struct RecoveryPlan:Codable {
     }
 
     struct Today {
+        var all=[LearningPassage]()
         var portions=[LearningPassage]()
         var reviews=[LearningPassage]()
         var finish:Date?
@@ -56,6 +57,7 @@ struct RecoveryPlan:Codable {
         var remaining=0,todayCount=0
         for key in order {
             guard let unit=groups[key] else{continue}
+            state.all.append(.init(words:unit))
             state.total+=1
             let pending=unit.filter{history[$0.id]?.isEmpty != false}
             if pending.isEmpty {state.completed+=1}
@@ -89,6 +91,19 @@ struct RecoveryPlan:Codable {
     func saveRecovery(_ plan:RecoveryPlan)throws {
         var next=archive
         next.recoveryPlan=plan
+        let held=Set(plan.ids),profile=next.profileID,now=clock.day(clock.now())
+        var plans=next.dailyPlans ?? []
+        for i in plans.indices where plans[i].profileID==profile && plans[i].date>=now {
+            let item=plans[i]
+            plans[i]=DailyStudyPlan(profileID:profile,date:item.date,learning:item.learning.filter{!held.contains($0)},recent:item.recent.filter{!held.contains($0)},acquired:item.acquired.filter{!held.contains($0)},schedulerVersion:item.schedulerVersion,rotationStart:item.rotationStart)
+        }
+        next.dailyPlans=plans
+        try commit(next)
+        ensureCurrentDayPlan(refreshReview:true)
+    }
+    func stopRecovery()throws {
+        var next=archive
+        next.recoveryPlan=nil
         try commit(next)
         ensureCurrentDayPlan(refreshReview:true)
     }

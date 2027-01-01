@@ -32,15 +32,30 @@ extension View {
 
 @MainActor struct ProgrammeSummaryCard:View {
     let store:LearningProgramStore
+    var edit:(()->Void)?=nil
     private var config:LearningConfiguration? {store.archive.configuration}
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            Text(store.goalTitle).font(.system(size:26,weight:.bold,design:.serif))
+            HStack {
+                Text(store.goalTitle).font(.system(.title2,design:.serif,weight:.bold))
+                Spacer()
+                if let edit {Button(action:edit){Image(systemName:"pencil")}.accessibilityLabel("Modifier mon programme")}
+            }
+            let count=store.acquiredVerseCount
+            HStack {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.2),lineWidth:6)
+                    Circle().trim(from:0,to:Double(count)/6236).stroke(.orange,lineWidth:6).rotationEffect(.degrees(-90))
+                    Text(String(format:"%.1f %%",Double(count)/6236*100)).font(.caption.bold())
+                }.frame(width:72,height:72)
+                VStack(alignment:.leading,spacing:4){
             Text("\(config?.quantityLabel ?? "3 lignes") par séance").font(.body)
             Text(config?.reverseChapters==true ? "Des dernières sourates aux premières" : "Des premières sourates aux dernières").font(.subheadline)
-            ProgressView(value:Double(store.acquiredVerseCount),total:6236).tint(Color(red:1,green:0.76,blue:0.44))
+
             Text("\(store.acquiredVerseCount) / 6 236 versets acquis").font(.caption.bold()).accessibilityIdentifier("programme-acquired-summary")
             GoalFinishLabel(store:store)
+                }.font(.caption)
+            }
         }.padding(22).frame(maxWidth:.infinity,alignment:.leading)
             .foregroundStyle(.white)
             .background {ZStack {LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)] : [Palette.brand,Palette.brand.opacity(0.88)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}

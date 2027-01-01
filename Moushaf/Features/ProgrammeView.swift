@@ -24,9 +24,7 @@ import SwiftData
                 if (section==0 || section==1),store.archive.configuration != nil {WeeklyPlanningView(store:store,open:open)}
                 else {ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    MemoryTestEntry(store:store)
-                    NavigationLink {ReviewAdjustment(store:store)} label:{Label("Adapter mes révisions",systemImage:"calendar.badge.clock").studyCard()}
-                    NavigationLink {TasmiExam(store:store)} label:{Label("Examen de récitation",systemImage:"mic.badge.plus").studyCard()}
+                    if section != -1 || store.archive.configuration==nil {tools}
                     if section>=0 {Button("Mon programme",systemImage:"chevron.left") {section = -1};Picker("Programme",selection:$section) { Text("Aujourd’hui").tag(0);Text("Calendrier").tag(1);Text("Progression").tag(2);Text("Mes erreurs").tag(3);if section==4 {Text("Séances").tag(4)};if section==5 {Text("Journée").tag(5)} }.pickerStyle(.segmented)}
                     if let error=store.error { Text(error).foregroundStyle(.red) }
                     if store.archive.configuration==nil {
@@ -79,13 +77,25 @@ import SwiftData
             .fullScreenCover(item:$presentedDraft) {draft in LearningSessionView(draft:draft)}
         }
     }
+    private func tool(_ name:String,_ symbol:String)->some View {
+        VStack(spacing:8){Image(systemName:symbol).font(.title2);Text(name).font(.caption.bold()).multilineTextAlignment(.center)}
+            .frame(maxWidth:.infinity,minHeight:90).background(Palette.surface,in:RoundedRectangle(cornerRadius:14))
+    }
+    private var tools:some View {
+        VStack(alignment:.leading){
+            Text("Outils").font(.system(.title2,design:.serif,weight:.bold))
+            HStack(alignment:.top){
+                NavigationLink{MemoryTestSetup(store:store)}label:{tool("Tester mes acquis","graduationcap.fill")}
+                NavigationLink{ReviewAdjustment(store:store)}label:{tool("Adapter mes révisions","calendar.badge.clock")}
+                NavigationLink{TasmiExam(store:store)}label:{tool("Examen de récitation","mic.fill")}
+            }
+        }
+    }
     private var overview:some View {
         VStack(alignment:.leading,spacing:22) {
-            ProgrammeSummaryCard(store:store)
-            NavigationLink {RecoveryScreen(store:store)} label:{
-                Label("Réapprentissage",systemImage:"arrow.counterclockwise").frame(maxWidth:.infinity,alignment:.leading).studyCard()
-            }
-            PlanningCard(store:store,configure:{setup=true},show:{weekly=$0})
+            TodayStudyCard(store:store,plan:{weekly = .all},read:{},home:false)
+            ProgrammeSummaryCard(store:store,edit:{setup=true})
+            tools
             VStack(alignment:.leading,spacing:16) {
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
                 ReviewRestart(store:store)

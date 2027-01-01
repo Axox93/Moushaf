@@ -30,7 +30,7 @@ struct ProgressStatistics {
     var calendar:Calendar = .current
     private var results:[LearningResult] {archive.results.filter {$0.profileID==archive.profileID && $0.completed<=now}}
     private var groups:[String:[LearningWord]] {Dictionary(grouping:words,by:{"\($0.chapter):\($0.verse)"})}
-    var learnedIDs:Set<String> {Set(results.filter {$0.block == .sabaq && $0.grade != .forgotten}.flatMap {$0.passage.words.map(\.id)})}
+    var learnedIDs:Set<String> {Set(results.filter {$0.block == .sabaq && $0.grade != .forgotten}.flatMap {$0.activeWords.map(\.id)})}
     func completeVerses(_ ids:Set<String>)->Set<String> {Set(groups.filter {!$0.value.isEmpty && $0.value.allSatisfy {ids.contains($0.id)}}.keys)}
     var verses:Set<String> {completeVerses(learnedIDs)}
     var pages:Int {let known=learnedIDs;return Dictionary(grouping:words,by:{$0.page}).values.filter {!$0.isEmpty && $0.allSatisfy {known.contains($0.id)}}.count}

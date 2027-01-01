@@ -3,7 +3,8 @@ import SwiftUI
 struct StudySessionDestination:Identifiable {
     let id=UUID();let words:[LearningWord];let block:LearningBlock
     var scheduledDate:Date?=nil
-    var title:String {block == .sabaq ? "Mon apprentissage" : "Ma révision"}
+    var isRecovery=false
+    var title:String {isRecovery ? "Réapprentissage" : block == .sabaq ? "Mon apprentissage" : "Ma révision"}
     var wordIDs:Set<String> {Set(words.map(\.id))}
     var chapters:[Int] {var seen:Set<Int>=[];return words.map(\.chapter).filter {seen.insert($0).inserted}}
     func passage(chapter:Int)->RecitationPassage? {

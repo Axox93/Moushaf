@@ -85,20 +85,21 @@ import SwiftData
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
-                    TimelineView(.everyMinute) {tick in hero(at:tick.date)}
                     HStack {
-                        shortcut("Recherche","magnifyingglass") {openTab?(1)}
+                        Menu {
+                            Button("Rechercher dans le Coran"){openTab?(1)}
+                            NavigationLink {FindByVoice(store:learning,open:{p,id in if let openPosition {openPosition(p,id)} else {open(p)}})} label:{Label("Trouver un verset à la voix",systemImage:"waveform").font(.caption)}
+                        }label:{shortcutLabel("Recherche","magnifyingglass")}
                         NavigationLink {BookmarksView(open:open,openPosition:openPosition)} label:{shortcutLabel("Signets","bookmark")}
                         shortcut("Réciter","mic") {reciting=true}
                         NavigationLink {MemoryTestSetup(store:learning)} label:{shortcutLabel("Test","checklist")}
                     }
                     TodayStudyCard(store:learning,plan:{openProgramme?(0)},read:{open(history.positions.first?.page ?? lastPage)})
                     PriorityPractice(store:learning)
-                    NavigationLink {FindByVoice(store:learning,open:{p,id in if let openPosition {openPosition(p,id)} else {open(p)}})} label:{Label("Trouver un verset à la voix",systemImage:"waveform").font(.caption)}
                     Button {showProgress=true} label:{statistics}.buttonStyle(.plain)
                     Button {openProgramme?(1)} label:{week.dashboardCard()}.buttonStyle(.plain)
+                    TimelineView(.everyMinute) {tick in hero(at:tick.date)}
                     HomeObjectiveCard(store:learning,open:{openProgramme?(0)})
-                    Button("Bilan") {showProgress=true}
                     Text("Lus récemment").font(.system(size:23,weight:.bold,design:.serif))
                     if history.positions.isEmpty {Text("Tes dernières lectures apparaîtront ici.").foregroundStyle(.secondary)}
                     ForEach(Array(history.positions.prefix(3))) {position in
@@ -141,13 +142,8 @@ import SwiftData
             HStack(alignment:.top) {
                 statistic(ActiveTime.label(today?.activeSeconds ?? 0),"Temps actif")
                 statistic("\(verseCount(todaySpoken))","Versets récités")
-                statistic("\(todaySpoken.reduce(0) {$0+(VerifiedVoiceWords.words[$1]?.filter {$0.isLetter}.count ?? 0)})","Lettres repérées")
             }
-            HStack {Text("Coran lu");Spacer();Text("\(verseCount(spoken)) / 6 236 versets")}.font(.caption)
-            ProgressView(value:Double(verseCount(spoken)),total:6236).tint(Color(red:1,green:0.76,blue:0.44))
-        }.padding(15).foregroundStyle(.white)
-            .background {ZStack {LinearGradient(colors:AppTheme.shared.name=="Bordeaux" ? [Color(red:0.23,green:0.07,blue:0.18),Color(red:0.43,green:0.15,blue:0.27)] : [Palette.brand,Palette.brand.opacity(0.88)],startPoint:.leading,endPoint:.trailing);ProgrammeOrnament()}}
-            .clipShape(RoundedRectangle(cornerRadius:24))
+        }.dashboardCard()
     }
     private func statistic(_ value:String,_ label:String)->some View {VStack(alignment:.leading,spacing:8) {Text(value).font(.system(size:21,weight:.semibold)).foregroundStyle(Color(red:1,green:0.76,blue:0.44));Text(label).font(.caption).lineLimit(2)}.frame(maxWidth:.infinity,alignment:.leading)}
     private var week:some View {

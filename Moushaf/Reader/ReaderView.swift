@@ -91,7 +91,11 @@ import SwiftData
                 .onChange(of:proxy.size,initial:true) {_,size in if !immersive {normalSize=size}}
         }.background(pageBackground.ignoresSafeArea()).statusBarHidden(immersive)
     }
-    private var readerContent:some View {
+    private var visibleFaults:Set<String> {
+        let ids=voice.alerts.filter{$0.rule != "skipped_passage"}.map{$0.location.wordID}
+        return Set(ids.filter{VerifiedVoiceWords.words[$0] != nil})
+    }
+    private var readerLayout:some View {
         VStack(spacing:0) {
             if immersive { Color.clear.frame(height:topSpace) } else {
             VStack(spacing:0) {
@@ -127,7 +131,7 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),letterID:letterID,errorWordIDs:Set(voice.alerts.filter{$0.rule != "skipped_passage"}.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),letterID:letterID,errorWordIDs:visibleFaults,annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
@@ -186,7 +190,9 @@ import SwiftData
         .accessibilityAction(named:Text(immersive ? "Afficher les commandes" : "Plein écran")) {toggleImmersion()}
         .environment(\.colorScheme,isDark ? .dark : .light)
         .preferredColorScheme(isDark ? .dark : .light)
-        .keepReading().task(id:number) { await load() }
+    }
+    private var monitoredReader:some View {
+        readerLayout.keepReading().task(id:number) { await load() }
         .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
             pageEvidence=calculatePageEvidence()
         }
@@ -212,8 +218,10 @@ import SwiftData
         }
         .onChange(of:voice.location) { _,_ in Task { await followVoice() } }
         .onChange(of:voice.lastTake?.id) {_,_ in countStudyTake()}
-        .confirmationDialog("Valider ce passage de réapprentissage ?",isPresented:$validateRecovery,titleVisibility:.visible) {
-            Button("Valider le passage"){recoveryCompletion?()}
+    }
+    private var readerContent:some View {
+        monitoredReader.confirmationDialog("Valider ce passage de réapprentissage ?",isPresented:$validateRecovery,titleVisibility:.visible) {
+            Button("Valider le passage"){if let recoveryCompletion {recoveryCompletion()}}
         }
         .sheet(isPresented:$validationChoices) {PortionValidation(page:number,assignment:studySession,seconds:validationSeconds,through:through,review:pageEvidence.learned || pageEvidence.due) {next in
             workSeconds=0;studySeconds=0;validationChoices=false

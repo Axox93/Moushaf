@@ -4,6 +4,40 @@ import UIKit
 @testable import Moushaf
 
 @MainActor final class AdaptivePlanningTests:XCTestCase {
+    func testContiguousReviewAfterScatteredHistory(){
+        let clock=LearningClock(),day=clock.day(Date())
+        let items=(517...545).map{LearningWord(id:String($0),page:$0,line:1,chapter:50,verse:1,position:1)}
+        var rotation=ReviewRotation(LearningArchive(),clock:clock)
+        rotation.start=day
+        for item in items {rotation.learned[item.id]=clock.adding(-1,to:day)}
+        for p in 520...541 {rotation.reviewed[String(p)]=day}
+        XCTAssertEqual(rotation.day(clock.adding(1,to:day),words:items,limit:16).main.map(\.page),Array(517...532))
+    }
+    func testRecoveryScheduleAndPersistence()throws{
+        let now=Date(),clock=LearningClock(now:{now})
+        let items=(1...4).map{LearningWord(id:String($0),page:$0,line:1,chapter:1,verse:$0,position:1)}
+        var plan=RecoveryPlan()
+        plan.to=4
+        plan.ids=plan.selection(items).map(\.id)
+        plan.history["1"]=[clock.day(now)]
+        XCTAssertEqual(plan.schedule(items,clock:clock).portions.map(\.id),["2-2"])
+        let later=LearningClock(now:{clock.adding(3,to:now)})
+        let copy=try JSONDecoder().decode(RecoveryPlan.self,from:JSONEncoder().encode(plan))
+        let rows=copy.schedule(items,clock:later)
+        XCTAssertEqual(rows.portions.map(\.id),["2-2","3-3"])
+        XCTAssertEqual(rows.reviews.map(\.id),["1-1"])
+    }
+    func testSkippedFussilatVerse()async throws{
+        let page=try await CorpusRepository.shared.page(481)
+        let words=page.words.filter{!$0.isMarker}
+        let voice=RecitationController(notifyError:{})
+        voice.pageGate=PageVoiceGate(ids:words.map(\.id))
+        voice.allowedWordIDs=Set(words.map(\.id))
+        for word in words where word.chapter==41 && [39,41].contains(word.verse) {
+            voice.consume(.position(.init(chapter:41,verse:word.verse,word:word.position),stable:true))
+        }
+        XCTAssertEqual(voice.alerts.map(\.location.reference),["41:40"])
+    }
     func testSeparateRotationAndMilestones(){
         let clock=LearningClock(),day=clock.day(Date())
         let input=[601,575,574,576,572,573,500].map{p in LearningWord(id:"\(p)",page:p,line:1,chapter:1,verse:p,position:1)}

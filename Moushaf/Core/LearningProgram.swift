@@ -160,6 +160,9 @@ struct VoiceDoubt:Codable,Identifiable {
     var resolved=false
 }
 struct LearningArchive:Codable {
+    var restartAt:Date?=nil
+    var firstReviewPage:Int?=nil
+    var recoveryPlan:RecoveryPlan?=nil
     var doubts:[VoiceDoubt]?=nil
     var version=1
     var profileID=UUID()

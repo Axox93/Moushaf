@@ -51,6 +51,9 @@ struct ReviewRotation {
     var start:Date
     let clock:LearningClock
     let duration:Int
+    var firstPage=1
+    var excluded=Set<String>()
+    var restored=[String:Date]()
     var learned=[String:Date]()
     var reviewed=[String:Date]()
     var scheduled=[Date:Set<String>]()
@@ -62,13 +65,21 @@ struct ReviewRotation {
         let firstPlan=(archive.dailyPlans ?? []).filter{$0.profileID==archive.profileID && $0.rotationStart != nil}.map(\.date).min() ?? today
         let weekday=clock.calendar.component(.weekday,from:today)
         start=saved ?? clock.adding(-min(duration-1,(weekday+5)%7),to:today)
+        if let reset=archive.restartAt {
+            start=max(start,clock.day(reset))
+            firstPage=archive.firstReviewPage ?? 1
+        }
+        if let plan=archive.recoveryPlan {
+            excluded=Set(plan.ids)
+            restored=plan.restored
+        }
         for result in archive.results where result.profileID==archive.profileID {
             let day=clock.day(result.planningDay)
             if result.block == .sabaq {
                 guard result.grade != .forgotten else{continue}
                 let acquired=result.wasDeclared && day<=firstPlan ? min(day,clock.adding(-1,to:start)):day
                 for w in result.passage.words {learned[w.id]=min(learned[w.id] ?? .distantFuture,acquired)}
-            }else if !result.wasDeclared {
+            }else if !result.wasDeclared && result.completed >= (archive.restartAt ?? .distantPast) {
                 if day>=today {scheduled[day,default:[]].formUnion(result.passage.words.map(\.id))}
                 else {for w in result.passage.words {reviewed[w.id]=max(reviewed[w.id] ?? .distantPast,day)}}
             }
@@ -84,16 +95,23 @@ struct ReviewRotation {
     }
     mutating func day(_ date:Date,words:[LearningWord],limit:Int)->(main:[LearningWord],recent:[LearningWord]){
         let d=clock.day(date)
-        if d>=clock.adding(duration,to:start) && !learned.contains(where:{$0.value<start && (reviewed[$0.key] ?? .distantPast)<start}) {start=d}
+        if d>=clock.adding(duration,to:start) && !learned.contains(where:{
+            $0.value<start && (!excluded.contains($0.key) || (restored[$0.key] ?? .distantFuture)<start) && (reviewed[$0.key] ?? .distantPast)<start
+        }) {start=d}
+        excluded=excluded.filter{(restored[$0] ?? .distantFuture)>=start}
         let done=scheduled[d] ?? []
-        var pages=Set(words.filter{done.contains($0.id) && (learned[$0.id] ?? .distantPast)<start}.map(\.page))
+        var pages=Set<Int>()
+        var reachedBookmark=false
+        let pivot=words.firstIndex{$0.page>=firstPage} ?? 0
+        let sequence=Array(words[pivot...])+Array(words[..<pivot])
         var main=[LearningWord](),recent=[LearningWord]()
         var milestones=[Date:Date]()
-        for w in words {
-            guard let since=learned[w.id],since<d else{continue}
+        for w in sequence {
+            guard !excluded.contains(w.id),let since=learned[w.id],since<d else{continue}
             let last=reviewed[w.id] ?? .distantPast
             if since<start {
-                if done.contains(w.id) || (last<start && (pages.contains(w.page) || pages.count<limit)) {
+                if last<start {reachedBookmark=true}
+                if reachedBookmark && (pages.contains(w.page) || pages.count<limit) {
                     main.append(w);pages.insert(w.page)
                 }
             }else{
@@ -111,7 +129,9 @@ struct ReviewRotation {
 
 @MainActor extension LearningProgramStore {
     func orderedReviews(_ items:[LearningWord],on date:Date)->[LearningWord]{
-        ReviewRotation.ordered(items)
+        let sorted=ReviewRotation.ordered(items)
+        let first=archive.firstReviewPage ?? 1
+        return sorted.filter{$0.page>=first}+sorted.filter{$0.page<first}
     }
     var reviewDailyPages:Int {
         guard let configuration=archive.configuration else {return 1}

@@ -82,9 +82,13 @@ import SwiftData
     private var overview:some View {
         VStack(alignment:.leading,spacing:22) {
             ProgrammeSummaryCard(store:store)
+            NavigationLink {RecoveryScreen(store:store)} label:{
+                Label("Réapprentissage",systemImage:"arrow.counterclockwise").frame(maxWidth:.infinity,alignment:.leading).studyCard()
+            }
             PlanningCard(store:store,configure:{setup=true},show:{weekly=$0})
             VStack(alignment:.leading,spacing:16) {
                 Label("Cycle de révision",systemImage:"calendar").font(.headline)
+                ReviewRestart(store:store)
                 Divider()
                 Text("Tous mes acquis en \(store.reviewCycleLabel)")
                 Text("Jusqu’à \(store.reviewDailyPages) pages par jour dans l’ordre du Moushaf. Les nouveaux apprentissages sont révisés séparément à J+1, J+3, J+7, puis chaque semaine jusqu’au prochain cycle.").font(.subheadline).foregroundStyle(.secondary)

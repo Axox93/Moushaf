@@ -88,12 +88,16 @@ private struct StudyDaySelection:Identifiable {let id:Date;let results:[Learning
                 Text("Tout").tag(0);Text("Aujourd’hui").tag(1);Text("Jamais révisées").tag(2);Text("Récidives").tag(3)
             }.pickerStyle(.menu)
             let repeated=recurringPages
+            let plan=store.archive.recoveryPlan
+            let held=Set(plan?.ids ?? []).subtracting(plan?.restored.keys.map{$0} ?? [])
+            let recovering=Set(store.words.filter{held.contains($0.id)}.map(\.page))
+            if !recovering.isEmpty {Label("En réapprentissage",systemImage:"circle.fill").font(.caption).foregroundStyle(.purple)}
             let filtered=scope.filter { matches($0,repeated) }
             Text("\(filtered.count) pages · \(filtered.filter{$0.status == .good || $0.status == .perfect}.count) solides · \(filtered.filter{repeated.contains($0.id)}.count) avec erreurs récurrentes").font(.caption)
             if filtered.isEmpty {Text("Aucune page pour ces filtres.").font(.caption).foregroundStyle(.secondary)}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:6),spacing:6) {
                 ForEach(filtered) {page in
-                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(repeated.contains(page.id) ? Color.red.opacity(0.35) : page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect && !repeated.contains(page.id) ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
+                    Button {selectedPage=page} label:{Text("\(page.id)").font(.system(size:11,weight:.medium)).frame(maxWidth:.infinity,minHeight:34).background(recovering.contains(page.id) ? Color.purple.opacity(0.35) : repeated.contains(page.id) ? Color.red.opacity(0.35) : page.status.color,in:RoundedRectangle(cornerRadius:7)).foregroundStyle(page.status == .perfect && !repeated.contains(page.id) ? .white : Palette.burgundy)}.buttonStyle(.plain).accessibilityIdentifier("page-mastery-\(page.id)").accessibilityLabel("Page \(page.id)").accessibilityValue(page.status.rawValue)
                 }
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),alignment:.leading,spacing:9) {ForEach(PageMastery.allCases,id:\.rawValue) {status in HStack(spacing:4) {Circle().fill(status.color).frame(width:9,height:9);Text(status.rawValue).font(.system(size:10)).lineLimit(2)}}}

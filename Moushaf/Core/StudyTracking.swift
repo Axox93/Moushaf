@@ -92,7 +92,7 @@ extension PlannedLearning {
     func planningCompleted(on date:Date,review:Bool)->Set<String> {
         Set(archive.results.filter {
             $0.profileID==archive.profileID && !$0.wasDeclared && ($0.block != .sabaq)==review &&
-            (review || $0.grade != .forgotten) && clock.calendar.isDate($0.planningDay,inSameDayAs:date)
+            (!review || $0.completed >= (archive.restartAt ?? .distantPast)) && (review || $0.grade != .forgotten) && clock.calendar.isDate($0.planningDay,inSameDayAs:date)
         }.flatMap {$0.passage.words.map(\.id)})
     }
     func validatePlanning(wordIDs:Set<String>,block:LearningBlock,assessment:ManualAssessment,scheduled:Date?=nil)throws {
@@ -202,18 +202,18 @@ extension PlannedLearning {
         return words.filter {all.contains($0.id) && !done.contains($0.id)}
     }
     func ensureCurrentDayPlan(refreshReview:Bool=false) {
-        guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 3,!words.isEmpty,let config=archive.configuration else {return}
+        guard error==nil,refreshReview || currentDayPlan?.schedulerVersion != 4,!words.isEmpty,let config=archive.configuration else {return}
         let date=clock.day(clock.now()),enabled=config.weekdays.contains(clock.calendar.component(.weekday,from:date))
-        let previousLearning=currentDayPlan?.learning
+        let held=Set(archive.recoveryPlan?.ids ?? [])
+        let previousLearning=currentDayPlan?.learning.filter{!held.contains($0)}
         let already=archive.results.filter {$0.profileID==archive.profileID && $0.block == .sabaq && !$0.wasDeclared && $0.grade != .forgotten && clock.calendar.isDate($0.planningDay,inSameDayAs:date)}.flatMap {$0.passage.words.map(\.id)}
-        let passage=enabled && todayType != .busy ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned,navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
+        let passage=enabled && todayType != .busy ? LearningSchedule.nextPassage(config:config,words:words,acquired:learned.union(archive.recoveryPlan?.ids ?? []),navigation:try? QuranNavigation.bundled(),settings:todaySettings) : nil
         var rotation=ReviewRotation(archive,clock:clock)
         let split=rotation.day(date,words:ReviewRotation.ordered(words),limit:enabled ? reviewLimit(on:date):0)
         let completed=planningCompleted(on:date,review:true)
         let recent=enabled ? split.recent.map(\.id):split.recent.map(\.id).filter{completed.contains($0)}
         let main=split.main.map(\.id)
-        let extra=completed.subtracting(main).subtracting(recent)
-        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:previousLearning ?? (already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted()),recent:recent,acquired:main+extra.sorted(),schedulerVersion:3,rotationStart:rotation.start)
+        let plan=DailyStudyPlan(profileID:archive.profileID,date:date,learning:previousLearning ?? (already.isEmpty ? passage?.words.map(\.id) ?? [] : Array(Set(already)).sorted()),recent:recent,acquired:main,schedulerVersion:4,rotationStart:rotation.start)
         var next=archive
         if next.configuration?.reviewPagesPerDay==nil {next.configuration?.reviewPagesPerDay=reviewDailyPages}
         next.dailyPlans=(next.dailyPlans ?? []).filter {$0.id != plan.id}+[plan]

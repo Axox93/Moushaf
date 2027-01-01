@@ -442,7 +442,14 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         case .position(let value,let stable,let start):
             guard stable else {pageGate?.uncertain();return}
             if pageGate != nil {
+                let previousIndex=pageGate?.last ?? (pageGate?.continuing == true ? -1:nil)
                 guard !leaving,pageGate?.accept(value.wordID,start:start?.wordID)==true else {state = .uncertain;return}
+                if let gate=pageGate,let a=previousIndex,let b=gate.last {
+                    for missed in gate.omissions(after:a,through:b) {
+                        let key="\(sessionID)-gap-\(missed.reference)"
+                        consume(.alert(.init(id:key,location:missed,rule:"skipped_passage",label:"Verset oublié · \(missed.reference)")))
+                    }
+                }
                 relocationCandidate=nil;location=value;state = .listening
                 cover(start,through:value);stableWords.insert(value.wordID);return
             }
@@ -459,7 +466,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             if (allowedWordIDs?.contains(value.wordID) ?? true) && (passage==nil || passage?.contains(chapter:value.chapter,verse:value.verse,word:value.word)==true) {stableWords.insert(value.wordID)}
         case .uncertain:pageGate?.uncertain();state = .uncertain
         case .alert(let value):if correctionPolicy.allows(value.rule) && (priorTail.contains(value.location.wordID) || (allowedWordIDs?.contains(value.location.wordID) ?? true)) && !handledAlerts.contains(value.id) {
-            guard priorTail.contains(value.location.wordID) || pageGate?.allows(value.location.wordID) != false else{return}
+            if value.rule=="skipped_passage",alerts.contains(where:{$0.rule==value.rule && $0.location.reference==value.location.reference && $0.id != value.id}) {return}
+            guard value.id.hasPrefix("\(sessionID)-gap-") || priorTail.contains(value.location.wordID) || pageGate?.allows(value.location.wordID) != false else{return}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {

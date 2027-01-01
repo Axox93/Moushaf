@@ -125,7 +125,7 @@ import SwiftData
             #endif
             if model.loading && model.page == nil { Spacer();ProgressView("Chargement du Moushaf…");Spacer() }
             else if let page=model.page,let vectors=model.vectors {
-                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),letterID:letterID,errorWordIDs:Set(voice.alerts.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
+                MushafBookView(page:page,requestedPage:number,pages:model.bookPages,bismillah:model.bismillah,bismillahVectors:model.bismillahVectors,headings:Dictionary(uniqueKeysWithValues:(model.navigation?.chapters ?? []).map { ($0.id,$0.arabicName) }),selectedID:model.selected?.id ?? focusID,trackingID:AudioPlayer.shared.wordID ?? trackingID,maskedIDs:maskedWords(page),letterID:letterID,errorWordIDs:Set(voice.alerts.filter{$0.rule != "skipped_passage"}.map {$0.location.wordID}.filter {VerifiedVoiceWords.words[$0] != nil}),annotations:wordHighlights(page),monochrome:!tajweed,dark:isDark,sepia:isSepia,mode:(isDark || isSepia) ? .vector : RenderMode(rawValue:renderMode) ?? .vector,onWord:select,onBlank:{ focusID=nil;lastInteraction=Date() },onPage:navigate,onPageTap:toggleImmersion,highlightsForPage:wordHighlights,maskForPage:maskedWords,paper:pageBackground,allowsPaging:!model.loading).id(curl).blur(radius:readerMenu ? 5 : 0)
                     .background(pageBackground)
             } else {
                 ContentUnavailableView("Page indisponible",systemImage:"book.closed",description:Text(model.error ?? "Importez le corpus."))
@@ -182,7 +182,8 @@ import SwiftData
         .statusBarHidden(immersive)
         .persistentSystemOverlays(immersive ? .hidden : .automatic)
         .accessibilityAction(named:Text(immersive ? "Afficher les commandes" : "Plein écran")) {toggleImmersion()}
-        .preferredColorScheme(theme=="Blanc" ? nil : (isDark ? .dark : .light))
+        .environment(\.colorScheme,isDark ? .dark : .light)
+        .preferredColorScheme(isDark ? .dark : .light)
         .keepReading().task(id:number) { await load() }
         .task(id:"\(number)-\(model.page?.id ?? 0)-\(learning.revision)-\(learning.words.count)-\(learning.dayKey(learning.clock.now()))") {
             pageEvidence=calculatePageEvidence()
@@ -281,7 +282,7 @@ import SwiftData
         default: isDark ? Color(white:0.08) : .white
         }
     }
-    private var isDark:Bool { theme=="Nuit" || theme=="OLED" || (theme=="Blanc" && interfaceScheme == .dark) }
+    private var isDark:Bool { theme=="Nuit" || theme=="OLED" }
     private var isSepia:Bool { theme=="Sépia" || theme=="Papier" }
     private var readerPassage:RecitationPassage? {
         if let studySession {
@@ -305,6 +306,10 @@ import SwiftData
     }
     private func wordHighlights(_ page:QuranPage)->[String:WordHighlight] {
         var result=learning.recoveryHighlights(page:page.id)
+        let skipped=Set(voice.alerts.filter{$0.rule=="skipped_passage"}.map{$0.location.reference})
+        for word in page.words where !skipped.isEmpty && !word.isMarker && skipped.contains(word.id.split(separator:":").prefix(2).joined(separator:":")) {
+            result[word.id] = .hesitation
+        }
         for word in page.words where textMasked && hints.contains(word.id) {
             result[word.id] = .hesitation
         }

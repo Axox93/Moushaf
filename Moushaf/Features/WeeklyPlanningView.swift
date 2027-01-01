@@ -14,7 +14,7 @@ struct StudySessionDestination:Identifiable {
     func nextChapter(after chapter:Int)->Int? {guard let index=chapters.firstIndex(of:chapter),chapters.indices.contains(index+1) else {return nil};return chapters[index+1]}
 }
 enum PlanningScope:String,Identifiable {
-    case all="Mon planning",learning="Apprendre",review="Réviser"
+    case all="Mon planning",learning="Apprendre",review="Réviser",recent="Acquis récents"
     var id:String {rawValue}
 }
 @MainActor struct WeeklyPlanningView:View {
@@ -71,7 +71,7 @@ enum PlanningScope:String,Identifiable {
                 HStack(spacing:4) {ForEach(days,id:\.self) {date in let active=Calendar.current.isDate(date,inSameDayAs:selected);Button {selected=date} label:{VStack(spacing:10) {Text(date,format:.dateTime.weekday(.narrow)).font(.caption);Text(date,format:.dateTime.day()).font(.headline)}.frame(maxWidth:.infinity).padding(.vertical,10).background(active ? .white.opacity(0.18) : Color.clear,in:RoundedRectangle(cornerRadius:13))}.accessibilityLabel(date.formatted(date:.complete,time:.omitted))}}
             }.padding(12).background(Palette.brand,in:RoundedRectangle(cornerRadius:20)).foregroundStyle(.white)
             Text(selected.formatted(date:.complete,time:.omitted).capitalized).studyHeading()
-            if scope != .review {dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))}
+            if scope == .all || scope == .learning {dayCard(title:"Apprendre",block:.sabaq,items:words(.sabaq))}
             if scope != .learning {revisionCard}
             if selected>store.clock.calendar.startOfDay(for:store.clock.now()) {Text(scope == .review ? "Le cycle principal suit l’ordre du Moushaf. Les nouveaux acquis sont suivis séparément." : scope == .learning ? "Prévision si les séances précédentes sont terminées." : "Prévision : les passages d’apprentissage supposent les séances précédentes terminées. Le cycle principal suit l’ordre du Moushaf. Les nouveaux acquis sont suivis séparément.").font(.caption).foregroundStyle(.secondary)}
             if selected>store.clock.adding(30,to:store.clock.day(store.clock.now())) {Text("Les prévisions détaillées couvrent les 31 prochains jours.").font(.subheadline).foregroundStyle(.secondary)}
@@ -129,8 +129,8 @@ enum PlanningScope:String,Identifiable {
     }
     private var revisionCard:some View {
         VStack(spacing:16){
-            reviewSection(.manzil)
-            reviewSection(.sabqi)
+            if scope != .recent {reviewSection(.manzil)}
+            if scope != .review {reviewSection(.sabqi)}
         }
     }
     private func reviewSection(_ block:LearningBlock)->some View {

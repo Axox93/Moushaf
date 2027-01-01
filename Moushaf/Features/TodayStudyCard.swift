@@ -16,6 +16,14 @@ import SwiftUI
         let revised=store.planningCompleted(on:now,review:true)
         VStack(alignment:.leading,spacing:10) {
             Button(action:plan) {Label("Ma séance du jour",systemImage:"calendar").font(.system(.headline,design:.serif))}
+            HStack(spacing:8) {
+                Button{scope = .recent}label:{
+                    Label("Acquis récents · \(recent.subtracting(revised).isEmpty ? "à jour":"à revoir")",systemImage:"clock").frame(maxWidth:.infinity,minHeight:52).background(Palette.burgundy.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
+                }
+                NavigationLink{RecoveryScreen(store:store)}label:{
+                    Label("Réapprentissage",systemImage:"arrow.counterclockwise").frame(maxWidth:.infinity,minHeight:52).background(Color.purple.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
+                }
+            }.font(.caption.bold())
             if store.archive.configuration == nil {
                 Button("Créer mon programme",action:plan).buttonStyle(StudyPrimaryButton())
             } else if learn.isEmpty && review.isEmpty {
@@ -37,12 +45,7 @@ import SwiftUI
                     row("Révision","arrow.triangle.2.circlepath",review.subtracting(recent),revised,review:true)
                     }
                 }
-            if !recent.isEmpty {
-                Button{scope = .review}label:{
-                    Label("Apprentissages récents · \(recent.subtracting(revised).isEmpty ? "terminés":"à réviser")",systemImage:"clock.arrow.circlepath").font(.caption.bold())
-                }
-            }
-            if learn.isSubset(of:learned) && review.isSubset(of:revised) {
+            if store.archive.recoveryPlan==nil && learn.isSubset(of:learned) && review.isSubset(of:revised) {
                 Label("Objectif atteint",systemImage:"checkmark.circle").font(.headline)
                 Text("Toutes tes séances sont terminées").font(.caption)
                 NavigationLink {MemoryTestSetup(store:store)} label:{Label("Tester ma mémoire",systemImage:"brain")}.buttonStyle(StudyPrimaryButton())

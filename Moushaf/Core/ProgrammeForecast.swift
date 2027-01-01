@@ -13,7 +13,7 @@ struct PlannedLearning:Identifiable {
         guard let config=archive.configuration else {return []}
         let nav=try? QuranNavigation.bundled(),start=clock.day(clock.now())
         let candidates=config.candidateWords(from:words,navigation:nav)
-        var known=learned,planned:[PlannedLearning]=[]
+        var known=learned.union(archive.recoveryPlan?.ids ?? []),planned:[PlannedLearning]=[]
         var rotation=ReviewRotation(archive,clock:clock)
         let ordered=ReviewRotation.ordered(words)
         let history=archive.results.filter {$0.profileID==archive.profileID}

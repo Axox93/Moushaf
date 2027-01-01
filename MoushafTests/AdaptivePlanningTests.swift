@@ -38,7 +38,7 @@ import UIKit
         let store=LearningProgramStore(url:file,clock:clock)
         await store.prepare()
         var config=LearningConfiguration()
-        config.weekdays=Set(1...7)
+        config.weekdays=Array(1...7)
         config.reviewCycleDays=7
         config.reviewPagesPerDay=20
         store.configure(config)

@@ -246,7 +246,76 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     static func releaseWarmCache()async {let old=warmSDK;warmSDK=nil;await old?.sdk.dispose()}
 }
 
+// Uses monotonic time. Quiet buffers are healthy input, not a stalled microphone.
+struct ReaderVoiceHealth {
+    var lastBuffer:TimeInterval
+    var lastProgress:TimeInterval
+    var spoken:TimeInterval=0
+    var ended=false
+    init(_ now:TimeInterval=ProcessInfo.processInfo.systemUptime) {
+        lastBuffer=now;lastProgress=now
+    }
+    mutating func buffer(_ level:Double,at now:TimeInterval) {
+        if level>0.22 {spoken+=max(0,min(0.25,now-lastBuffer))}
+        lastBuffer=now
+    }
+    func stalled(at now:TimeInterval)->Bool {
+        ended || now-lastBuffer>=6 || (now-lastProgress>=9 && spoken>=3)
+    }
+}
+
 @MainActor @Observable final class RecitationController {
+    @ObservationIgnored private var health=ReaderVoiceHealth()
+    @ObservationIgnored private var watchdog:Task<Void,Never>?
+    private var retries=0
+    private var recovering=false
+    private var sessionErrors=[String:String]()
+    var sessionFaultWords:Set<String> {Set(sessionErrors.values)}
+    private func monitorPage(_ token:UUID) {
+        watchdog?.cancel()
+        health=ReaderVoiceHealth()
+        guard pageGate != nil else{return}
+        watchdog=Task { [weak self] in
+            while !Task.isCancelled {
+                do{try await Task.sleep(for:.seconds(1))}catch{return}
+                guard let self,self.generation==token,self.active,!self.leaving else{return}
+                if self.health.stalled(at:ProcessInfo.processInfo.systemUptime) {
+                    self.watchdog=nil
+                    await self.restartReader()
+                    return
+                }
+            }
+        }
+    }
+    func restartReader()async {
+        guard active,!recovering,!leaving,let gate=pageGate,!gate.ids.isEmpty else{return}
+        recovering=true
+        defer{recovering=false}
+        let anchor=min((gate.last ?? -1)+1,gate.ids.count-1)
+        let components=gate.ids[anchor].split(separator:":").compactMap{Int($0)}
+        var next=passage
+        if components.count==3 {
+            let chapter=components[0],verse=components[1]
+            let last=gate.ids.reversed().first{$0.hasPrefix("\(chapter):")}?.split(separator:":").compactMap{Int($0)}
+            if let scope=passage,scope.chapter==chapter,scope.lastVerse>=verse {
+                next = .init(chapter:chapter,firstVerse:verse,lastVerse:scope.lastVerse,firstWord:components[2],lastWord:scope.lastWord)
+            } else if let chapterInfo=(try? QuranNavigation.bundled())?.chapter(chapter) {
+                next = .init(chapter:chapter,firstVerse:verse,lastVerse:chapterInfo.verseCount,firstWord:components[2])
+            } else if let last,last.count==3 {
+                next = .init(chapter:chapter,firstVerse:verse,lastVerse:last[1],firstWord:components[2],lastWord:last[2])
+            }
+        }
+        let token=UUID();generation=token
+        await finishTake(token:token)
+        guard generation==token,!leaving,!Task.isCancelled else{return}
+        guard retries<3 else {
+            retainPageAlerts()
+            state = .failed;error="Suivi interrompu. Relance le micro pour reprendre ici."
+            return
+        }
+        retries+=1
+        await start(passage:originalPassage==nil && retries>1 ? nil:next,resuming:true)
+    }
     var pageGate:PageVoiceGate?
     private func retainPageAlerts() {
         var seen=Set(deferred.map(\.id))
@@ -262,6 +331,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
               passage?.contains(chapter:first.chapter,verse:first.verse,word:first.word) != false else{return false}
         // Keep the live stream, recording and take. Late checker verdicts may
         // still arrive for the last few words of the previous page.
+        health=ReaderVoiceHealth();retries=0
         priorTail=Set(pageGate?.ids.suffix(5) ?? [])
         pageGate=PageVoiceGate(ids:ids,continuing:true)
         allowedWordIDs=Set(ids);visiblePageStart=first
@@ -346,6 +416,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     private let notifyError:@MainActor ()->Void
     private var task:Task<Void,Never>?
     private var passage:RecitationPassage?
+    var usingGuidedPassage:Bool {passage != nil}
     private var originalPassage:RecitationPassage?
     private var relocationCandidate:RecitationLocation?
     private var handledAlerts:Set<String>=[]
@@ -397,7 +468,8 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         let token=UUID();generation=token;state = .preparing;progress=0
         priorTail=[];pageGate?.uncertain()
         self.passage=passage
-        if !resuming {originalPassage=passage;sessionID=UUID()}
+        if !resuming {originalPassage=passage;sessionID=UUID();sessionErrors=[:];retries=0}
+        else if let passage,originalPassage != nil,passage.chapter != originalPassage?.chapter {originalPassage=passage}
         if let passage,location?.chapter != passage.chapter {location=nil;relocationCandidate=nil}
         denied=false;error=nil
         let allowed=await requestPermission()
@@ -422,15 +494,20 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
             lastTake=nil;startedAt=Date()
             guard generation==token else { await engine.stop();return }
             state = .searching
+            monitorPage(token)
             task=Task {
                 do {
                     for try await signal in events {
                         guard generation==token,!Task.isCancelled else { return }
                         consume(signal)
                     }
-                    if generation==token { await stop() }
+                    if generation==token {
+                        if pageGate != nil {health.ended=true}
+                        else {await stop()}
+                    }
                 } catch {
                     guard generation==token else { return }
+                    if pageGate != nil {health.ended=true;return}
                     await engine.stop();AudioSessionCoordinator.shared.release(owner);state = .failed;self.error=error.localizedDescription
                 }
             }
@@ -438,12 +515,13 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
     }
     func consume(_ signal:RecitationSignal) {
         switch signal {
-        case .level(let value):level=value
+        case .level(let value):level=value;health.buffer(value,at:ProcessInfo.processInfo.systemUptime)
         case .position(let value,let stable,let start):
             guard stable else {pageGate?.uncertain();return}
             if pageGate != nil {
                 let previousIndex=pageGate?.last ?? (pageGate?.continuing == true ? -1:nil)
                 guard !leaving,pageGate?.accept(value.wordID,start:start?.wordID)==true else {state = .uncertain;return}
+                if value != location {health=ReaderVoiceHealth();retries=0}
                 if let gate=pageGate,let a=previousIndex,let b=gate.last {
                     for missed in gate.omissions(after:a,through:b) {
                         let key="\(sessionID)-gap-\(missed.reference)"
@@ -468,6 +546,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         case .alert(let value):if correctionPolicy.allows(value.rule) && (priorTail.contains(value.location.wordID) || (allowedWordIDs?.contains(value.location.wordID) ?? true)) && !handledAlerts.contains(value.id) {
             if value.rule=="skipped_passage",alerts.contains(where:{$0.rule==value.rule && $0.location.reference==value.location.reference && $0.id != value.id}) {return}
             guard value.id.hasPrefix("\(sessionID)-gap-") || priorTail.contains(value.location.wordID) || pageGate?.allows(value.location.wordID) != false else{return}
+            if value.rule != "skipped_passage" {sessionErrors[value.id]=value.location.wordID}
             takeFaults[value.id]=value
             if let index=alerts.firstIndex(where:{$0.id==value.id}) {alerts[index]=value}
             else {
@@ -484,7 +563,7 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
                 }
             }
         }
-        case .withdrawn(let id):takeFaults.removeValue(forKey:id);handledAlerts.insert(id);alerts.removeAll { $0.id==id }
+        case .withdrawn(let id):sessionErrors[id]=nil;takeFaults.removeValue(forKey:id);handledAlerts.insert(id);alerts.removeAll { $0.id==id }
         }
     }
     func pause() async { await stop();state = .paused }
@@ -508,9 +587,10 @@ extension RecitationEngine { var recordedTake:RecordedTake? {nil};var verifierAs
         guard active else {return}
         let token=UUID();generation=token;await finishTake(token:token)
         guard generation==token else {return}
-        await start(passage:next)
+        await start(passage:next,resuming:pageGate != nil)
     }
     private func finishTake(token:UUID)async {
+        watchdog?.cancel();watchdog=nil
         task?.cancel();task=nil
         let finalSignals=await engine.finish()
         guard generation==token else {return}

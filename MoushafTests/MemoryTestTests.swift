@@ -6,6 +6,54 @@ import XCTest
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID()).json")
         let store=LearningProgramStore(url:url);await store.prepare();return (store,url)
     }
+    func testReaderBadgeUsesRecoveryDates() {
+        var calendar=Calendar(identifier:.gregorian)
+        calendar.timeZone=TimeZone(secondsFromGMT:0)!
+        let friday=calendar.date(from:DateComponents(year:2027,month:1,day:1))!
+        let clock=LearningClock(now:{friday},calendar:calendar)
+        let words=(322...324).map{LearningWord(id:"\($0)",page:$0,line:1,chapter:21,verse:1,position:1)}
+        var plan=RecoveryPlan()
+        plan.ids=words.map(\.id);plan.quota=1;plan.weekdays=[2,3,4,5,6]
+        XCTAssertEqual(plan.badge(for:["323"],words:words,clock:clock),RecoveryBadge(strengthening:false,planned:clock.adding(3,to:friday)))
+        plan.history["322"]=[friday]
+        XCTAssertEqual(plan.badge(for:["322"],words:words,clock:clock),RecoveryBadge(strengthening:true,planned:clock.adding(3,to:friday)))
+        XCTAssertEqual(plan.badge(for:["323"],words:words,clock:clock)?.planned,clock.adding(3,to:friday))
+        plan.restored["322"]=friday
+        XCTAssertNil(plan.badge(for:["322"],words:words,clock:clock))
+        XCTAssertNil(plan.badge(for:["325"],words:words,clock:clock))
+    }
+    func testReaderHealthSilenceAndStall(){
+        var health=ReaderVoiceHealth(0)
+        for i in 1...150 {health.buffer(0.01,at:Double(i)/10)}
+        XCTAssertFalse(health.stalled(at:15))
+        XCTAssertTrue(health.stalled(at:22))
+        for i in 151...193 {health.buffer(0.6,at:Double(i)/10)}
+        XCTAssertTrue(health.stalled(at:19.3))
+    }
+    func testAutomaticMicrophoneRecovery()async throws {
+        let engine=InterruptibleReaderEngine()
+        let controller=RecitationController(engine:engine,requestPermission:{true},notifyError:{})
+        controller.privatePractice=true
+        let ids=(1...4).map{"1:2:\($0)"}
+        controller.pageGate=PageVoiceGate(ids:ids,continuing:true)
+        controller.allowedWordIDs=Set(ids)
+        await controller.start(passage:.init(chapter:1,firstVerse:2,lastVerse:7))
+        let first=RecitationLocation(chapter:1,verse:2,word:1)
+        controller.consume(.position(first,stable:true))
+        let alert=RecitationAlert(id:"wrong",location:first,rule:"wrong_word",label:"Mot")
+        controller.consume(.alert(alert))
+        XCTAssertTrue(controller.sessionFaultWords.contains(first.wordID))
+        engine.stream?.finish()
+        for _ in 0..<40 where engine.starts.count<2 {try await Task.sleep(for:.milliseconds(100))}
+        XCTAssertEqual(engine.starts.count,2)
+        XCTAssertEqual(engine.starts.last.flatMap{$0}?.firstWord,2)
+        XCTAssertTrue(controller.active)
+        XCTAssertTrue(controller.sessionFaultWords.contains(first.wordID))
+        XCTAssertEqual(controller.reviewQueue,[alert])
+        await controller.pause()
+        XCTAssertFalse(controller.active)
+        await controller.dispose()
+    }
     func testVoiceContinuity569To570()async throws{
         let old=try await CorpusRepository.shared.page(569)
         let next=try await CorpusRepository.shared.page(570)
@@ -229,4 +277,17 @@ import XCTest
         let foreign=MemoryTestResult(id:UUID(),profileID:UUID(),completed:Date(),requested:1,finished:true,answers:[answer])
         XCTAssertThrowsError(try store.saveMemoryTest(foreign))
     }
+}
+
+@MainActor private final class InterruptibleReaderEngine:RecitationEngine {
+    var starts=[RecitationPassage?]()
+    var stream:AsyncThrowingStream<RecitationSignal,Error>.Continuation?
+    func prepare(progress:@escaping @Sendable (Double)->Void)async throws {}
+    func start(passage:RecitationPassage?,pronunciation:Bool)async throws ->AsyncThrowingStream<RecitationSignal,Error>{
+        starts.append(passage)
+        let pair=AsyncThrowingStream<RecitationSignal,Error>.makeStream()
+        stream=pair.continuation
+        return pair.stream
+    }
+    func stop()async {stream?.finish();stream=nil}
 }

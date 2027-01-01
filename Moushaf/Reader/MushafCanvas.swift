@@ -143,7 +143,7 @@ enum MushafPageGeometry {
         }
         accessibilityElements = regions.map { region -> UIAccessibilityElement in
             let element = WordAccessibilityElement(accessibilityContainer:self)
-            if maskedIDs.contains(region.word.id),!region.word.isMarker {
+            if maskedIDs.contains(region.word.id),!errorWordIDs.contains(region.word.id),!region.word.isMarker {
                 element.accessibilityLabel="Mot masqué, sourate \(region.word.chapter), verset \(region.word.verse). Touchez pour révéler un indice."
             } else {
                 element.accessibilityLabel = region.word.unicode ?? "\(region.word.isMarker ? "Fin du verset" : "Mot \(region.word.position)"), sourate \(region.word.chapter), verset \(region.word.verse)"
@@ -244,7 +244,7 @@ enum MushafPageGeometry {
                     outline.fill();UIColor.systemRed.withAlphaComponent(0.65).setStroke();outline.lineWidth=1.2;outline.stroke()
                 }
             }
-            if maskedIDs.contains(word.id),!word.isMarker {
+            if maskedIDs.contains(word.id),!errorWordIDs.contains(word.id),!word.isMarker {
                 if letterID==word.id,let letter=VerseCorpus.label(word).unicodeScalars.first(where: {CharacterSet.letters.contains($0) && (0x600...0x6ff).contains($0.value)}) {
                     let glyph=String(letter) as NSString
                     let attrs:[NSAttributedString.Key:Any]=[.font:UIFont.systemFont(ofSize:min(25,height*0.56)),.foregroundColor:dark ? UIColor.white:UIColor.black]

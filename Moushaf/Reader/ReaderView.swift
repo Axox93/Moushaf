@@ -93,7 +93,7 @@ import SwiftData
     }
     private var visibleFaults:Set<String> {
         let ids=voice.alerts.filter{$0.rule != "skipped_passage"}.map{$0.location.wordID}
-        return Set(ids.filter{VerifiedVoiceWords.words[$0] != nil})
+        return voice.sessionFaultWords.union(ids.filter{VerifiedVoiceWords.words[$0] != nil})
     }
     private var readerLayout:some View {
         VStack(spacing:0) {
@@ -107,7 +107,7 @@ import SwiftData
                         }
                     Spacer()
                     Button { browsing=true } label:{ VStack(spacing:3) { HStack(spacing:5) { Text(model.title).font(.system(size:23,weight:.bold,design:.serif));Image(systemName:"chevron.down").font(.caption) };Text("Page \(number) · \(model.divisionLabel)").font(.caption).foregroundStyle(.secondary)
-                        if showBadge && (studySession?.words.contains(where:{$0.page==number})==true || pageEvidence.nextLearning != nil || pageEvidence.nextReview != nil || pageEvidence.due || pageEvidence.learned || pageEvidence.reviewedToday) {
+                        if showBadge && (pageEvidence.recovery != nil || studySession?.words.contains(where:{$0.page==number})==true || pageEvidence.nextLearning != nil || pageEvidence.nextReview != nil || pageEvidence.due || pageEvidence.learned || pageEvidence.reviewedToday) {
                             Text(pageStudyLabel).font(.system(size:10,weight:.medium)).foregroundStyle(pageStudyColor).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal,8).padding(.vertical,2).background(pageStudyColor.opacity(0.11),in:Capsule()).accessibilityLabel(Text(verbatim:pageStudyLabel)).accessibilityIdentifier("page-study-status")
                         }
                     } }.foregroundStyle(.primary)
@@ -212,7 +212,7 @@ import SwiftData
         .onDisappear {flushReading(Date());rememberPosition();if studySession != nil {AudioPlayer.shared.pause()};Task { await voice.dispose() } }
         .onChange(of:voice.alerts) {_,alerts in if textMasked {revealed.subtract(alerts.map {$0.location.wordID})}}
         .onChange(of:voice.readableWords) {old,ids in
-            if textMasked && ids.isEmpty && voice.alerts.isEmpty && voice.lastTake == nil {
+            if textMasked && ids.isEmpty {
                 revealed.formUnion(old)
             }
         }
@@ -354,10 +354,10 @@ import SwiftData
     private func maskedWords(_ page:QuranPage)->Set<String>{
         let words=page.words.filter{!$0.isMarker}
         let manual=Set(words.filter{hiddenVerses.contains($0.verseKey)}.map(\.id))
-        guard textMasked else{return manual}
+        guard textMasked else{return manual.subtracting(visibleFaults)}
         let targets=maskMode.targets(words.map(\.id),percent:Int(percent),errors:maskMode == .errors ? errorIDs:[])
         let read=revealed.union(voice.readableWords).subtracting(voice.alerts.map{$0.location.wordID})
-        return manual.union(targets.subtracting(read)).subtracting(hints)
+        return manual.union(targets.subtracting(read)).subtracting(hints).subtracting(visibleFaults)
     }
     private func countStudyTake() {if studySession != nil,let take=voice.lastTake,studyTakes.insert(take.id).inserted {studySeconds+=take.seconds}}
     private func calculatePageEvidence()->ReaderStudyStatus {
@@ -368,10 +368,11 @@ import SwiftData
     }
     private var pageStudyColor:Color {
         let state=pageEvidence
+        if let badge=state.recovery {return badge.strengthening ? .purple:.orange}
         return state.reviewedToday ? .green : state.due ? .orange : state.learned ? .green : Palette.burgundy
     }
     private var pageStudySymbol:String {
-        pageEvidence.due && !pageEvidence.reviewedToday ? "clock" : "checkmark"
+        pageEvidence.recovery != nil || (pageEvidence.due && !pageEvidence.reviewedToday) ? "clock" : "checkmark"
     }
     private var pageStudyLabel:String {
         pageEvidence.label(reviewContext:studySession.map {$0.block != .sabaq} ?? false,now:learning.clock.now(),calendar:learning.clock.calendar)
@@ -444,12 +445,12 @@ import SwiftData
             if let next=studySession.nextChapter(after:location.chapter),let word=studySession.words.first(where:{$0.chapter==next}),let passage=studySession.passage(chapter:next) {
                 pendingReference=word.id
                 if number != word.page {restartOnPage=true;number=word.page}
-                else {focusID=word.id;pendingReference=nil;await voice.start(passage:passage)}
+                else {focusID=word.id;pendingReference=nil;await voice.start(passage:passage,resuming:true)}
             }
             advancingStudy=false
             return
         }
-        if studySession==nil,guidedReader,voice.active,scenePhase == .active,
+        if studySession==nil,(guidedReader || voice.usingGuidedPassage),voice.active,scenePhase == .active,
            let chapter=model.navigation?.chapter(location.chapter),location.verse==chapter.verseCount,
            VerifiedVoiceWords.words[location.wordID] != nil,
            VerifiedVoiceWords.words["\(location.reference):\(location.word+1)"]==nil,
@@ -464,6 +465,8 @@ import SwiftData
         let continuing=continuousPage==target && voice.active
         continuousPage=nil
         if !continuing,voice.pageGate != nil {
+            if textMasked {revealed.formUnion(voice.readableWords)}
+            trackingID=nil
             restartOnPage=restartOnPage || voice.active
             await voice.leavePage()
         }
@@ -479,7 +482,8 @@ import SwiftData
         let scope=studySession?.wordIDs
         let ids=visible.words.filter{!$0.isMarker && scope?.contains($0.id) != false}.map(\.id)
         if !continuing {voice.pageGate=PageVoiceGate(ids:ids);voice.allowedWordIDs=Set(ids)}
-        let shouldStart=(startReciting && !opened) || restartOnPage
+        let resumePage=restartOnPage
+        let shouldStart=(startReciting && !opened) || resumePage
         restartOnPage=false
         focusID=nil
         if !opened {
@@ -502,7 +506,16 @@ import SwiftData
             if let first,let bounds=target,bounds.chapter==first.chapter,first.verse>bounds.firstVerse {
                 target = .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:bounds.lastVerse,firstWord:first.position,lastWord:bounds.lastWord)
             }
-            await voice.start(passage:target)
+            if resumePage,let first {
+                if let studySession {target=studySession.passage(chapter:first.chapter)}
+                else if guidedReader,let chapter=model.navigation?.chapter(first.chapter){
+                    target = .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:chapter.verseCount,firstWord:first.position)
+                }
+                if let bounds=target,bounds.chapter==first.chapter,bounds.lastVerse>=first.verse {
+                    target = .init(chapter:first.chapter,firstVerse:first.verse,lastVerse:bounds.lastVerse,firstWord:first.position,lastWord:bounds.lastWord)
+                }
+            }
+            await voice.start(passage:target,resuming:resumePage)
         }
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-translation") {openTranslation()}

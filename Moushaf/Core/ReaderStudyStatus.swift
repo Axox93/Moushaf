@@ -12,7 +12,58 @@ enum StudyDateLabel {
     }
 }
 
+struct RecoveryBadge:Equatable {
+    let strengthening:Bool
+    let planned:Date?
+    var paused=false
+    func label(now:Date,calendar:Calendar)->String {
+        let title=strengthening ? "À renforcer":"À réapprendre"
+        if paused {return title+" · en pause"}
+        return StudyDateLabel.action(title,date:planned,now:now,calendar:calendar)
+    }
+}
+extension RecoveryPlan {
+    func badge(for subset:Set<String>,words:[LearningWord],clock:LearningClock)->RecoveryBadge? {
+        let matches=subset.intersection(ids).filter{restored[$0]==nil}
+        guard !matches.isEmpty else{return nil}
+        let today=clock.day(clock.now())
+        func working(_ date:Date)->Bool {weekdays.contains(clock.calendar.component(.weekday,from:date))}
+        func nextDay(_ date:Date)->Date {
+            for i in 1...7 {
+                let candidate=clock.adding(i,to:date)
+                if working(candidate){return candidate}
+            }
+            return date
+        }
+        var options=[RecoveryBadge]()
+        let due=matches.compactMap {id -> Date? in
+            guard let dates=history[id],let first=dates.first,dates.count<Self.steps.count else{return nil}
+            let raw=clock.adding(Self.steps[dates.count],to:first)
+            return working(raw) ? raw:nextDay(raw)
+        }.min()
+        if let due {options.append(.init(strengthening:true,planned:due,paused:paused))}
+        if matches.contains(where:{history[$0]?.isEmpty != false}) {
+            let units=schedule(words,clock:clock).all
+            let limit=max(1,quota)
+            var remaining=working(today) ? limit-units.filter{unit in unit.words.contains{history[$0.id]?.first==today}}.count:0
+            var date=today
+            for unit in units {
+                let pending=unit.words.filter{history[$0.id]?.isEmpty != false}
+                if pending.isEmpty {continue}
+                if remaining<=0 {date=nextDay(date);remaining=limit}
+                if pending.contains(where:{matches.contains($0.id)}) {
+                    options.append(.init(strengthening:false,planned:date,paused:paused))
+                    break
+                }
+                remaining-=1
+            }
+        }
+        return options.min{($0.planned ?? .distantFuture)<($1.planned ?? .distantFuture)}
+    }
+}
+
 struct ReaderStudyStatus {
+    var recovery:RecoveryBadge?=nil
     var learned=false
     var due=false
     var reviewedToday=false
@@ -20,6 +71,7 @@ struct ReaderStudyStatus {
     var nextLearning:Date?
     var nextReview:Date?
     func label(reviewContext:Bool,now:Date,calendar:Calendar)->String {
+        if let recovery {return recovery.label(now:now,calendar:calendar)}
         if reviewedToday {return "Révisée aujourd’hui"}
         if due || reviewContext {return StudyDateLabel.action("À réviser",date:nextReview,now:now,calendar:calendar)}
         if learned {
@@ -36,6 +88,9 @@ struct ReaderStudyStatus {
     func readerStatus(wordIDs:Set<String>,block:LearningBlock?=nil,scheduledDate:Date?=nil)->ReaderStudyStatus {
         guard !wordIDs.isEmpty else {return .init()}
         let now=clock.now(),day=clock.day(now),index=reviewWordIndex
+        if let badge=archive.recoveryPlan?.badge(for:wordIDs,words:words,clock:clock) {
+            return ReaderStudyStatus(recovery:badge)
+        }
         let reviews=archive.results.filter {$0.profileID==archive.profileID && !$0.wasDeclared && $0.block != .sabaq}
         let today=Set(reviews.filter {clock.calendar.isDate($0.planningDay,inSameDayAs:now)}.flatMap {$0.passage.words.map(\.id)})
         let last=reviews.filter {$0.passage.words.contains {wordIDs.contains($0.id)}}.map(\.completed).max()

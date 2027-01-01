@@ -83,19 +83,34 @@ import Tilawa
     func testFinishingOneReviewDoesNotHideTheOtherReviewsDueToday()async throws {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("reviews-\(UUID()).json")
         defer {try? FileManager.default.removeItem(at:url)}
-        var now=Date()
+        try await checkRemainingReview(.manzil,url:url)
+    }
+    func testRemainingRecentAfterOneValidation()async throws {
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:url)}
+        try await checkRemainingReview(.sabqi,url:url)
+    }
+    private func checkRemainingReview(_ block:LearningBlock,url:URL)async throws {
+        var now=try XCTUnwrap(Calendar.current.date(from:DateComponents(year:2027,month:1,day:4,hour:12)))
         let store=LearningProgramStore(url:url,clock:LearningClock(now:{now}));await store.prepare();var config=LearningConfiguration();config.reviewPagesPerDay=2;store.configure(config)
-        store.declareAcquired(wordIDs:Set(store.words.filter {$0.page<=2}.map(\.id)))
+        let words=store.words.filter{$0.page<=2}
+        if block == .manzil {store.declareAcquired(wordIDs:Set(words.map(\.id)))}
+        else {
+            store.begin(.sabaq,passage:.init(words:words))
+            store.complete(try XCTUnwrap(store.archive.draft),grade:.correct,note:"Apprentissage",tomorrow:false)
+        }
         now=store.clock.adding(4,to:now)
-        let grouped=try XCTUnwrap(store.today(.sabqi))
+        store.ensureCurrentDayPlan()
+        let grouped=try XCTUnwrap(store.today(block))
         XCTAssertEqual(grouped.pages.count,2,"Completing one part keeps the rest of the daily budget available")
         let firstPage=try XCTUnwrap(grouped.pages.first)
         let first=LearningPassage(words:grouped.words.filter {$0.page==firstPage})
-        store.begin(.sabqi,passage:first)
+        store.begin(block,passage:first)
         let draft=try XCTUnwrap(store.archive.draft)
         store.complete(draft,grade:.correct,note:"Révision",tomorrow:false)
-        let second=try XCTUnwrap(store.today(.sabqi))
+        let second=try XCTUnwrap(store.today(block))
         XCTAssertNotEqual(first.id,second.id)
+        XCTAssertEqual(second.pages,[2])
     }
     func testIntensiveAlwaysUsesPagesAndReverseStartFollowsChapterOrder() {
         var config=LearningConfiguration();config.setRhythm("Intensif",unit:"Versets")
